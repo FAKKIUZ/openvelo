@@ -23,6 +23,7 @@
  *   di2 <front> <rear> [batt%]      feed a synthetic Shimano Di2 page 0
  *   di2 speeds <ftot> <rtot>        feed a synthetic Di2 page 0x11 (the gear counts)
  *   heap              print free heap
+ *   ble on|off|(none) BLE spike (only with -DOV_BLE_SPIKE, docs/NOTIFICHE.md): start, stop, state + heap
  * The host script of the original project (tools/devcon.py) is not in this repository: send the lines and read the replies
  * on the serial port yourself. */
 

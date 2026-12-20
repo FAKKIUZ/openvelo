@@ -1,7 +1,12 @@
+# openvelo: BLE spike (BLE=1 DEV=1 in tools/app_build/run.sh): one source, never in a release (the bt component is linked below)
+set(OV_BLE_SRCS "")
+if(OV_BLE)
+    set(OV_BLE_SRCS "ov_ble_spike.c" "ov_notify.c")
+endif()
 # openvelo: our screens and what they need, shared with the PC preview
 set(OV "${CMAKE_CURRENT_LIST_DIR}/../../firmware/components")
 idf_component_register(
-    SRCS "main.c" "lcd.c" "backlight.c" "nrf_link.c" "ui_port.c" "ui.c" "gps.c" "sdcard.c" "tracklog.c" "fit.c" "utc.c" "usb_msc.c" "touch.c" "ant.c" "sensor_list.c" "stats.c" "units.c" "fields.c" "config.c" "datapage.c" "devcon.c" "theme.c" "ride.c" "trip.c" "mapfile.c" "mapview.c" "mapnames.c" "route.c" "trail.c" "sun.c" "fitread.c" "history.c" "health.c" "shifting.c" "dbglog.c" "wifi_aid.c" "ov_slot.c" "ov_store.c" "ov_ride.c" "ov_climb.c" "ov_profile.c" "ov_actpages.c" "ov_climbpage.c" "ov_grid.c" "ov_fieldfmt.c" "ov_towns.c" "ov_townsign.c" "ov_turns.c" "ov_nav.c" "ov_router.c" "ov_back.c" "ov_recover.c" "ov_totals.c" "ov_goal.c" "ov_beep.c" "ov_upload.c" "ov_keys.c" "ov_form.c" "ov_t9.c" "ov_scan.c" "ov_calib.c" "ov_tr.c" "ov_wifi.c" "ov_wifi_store.c" "ov_upload_name.c" "ov_mapfiles.c" "ov_mapdl.c" "ov_mapdl_esp.c" "ov_mapnet.c" "ov_sha256.c" "ov_update.c" "ov_update_sig.c" "ov_update_write.c" "ov_update_flash.c" "ov_home.c" "ov_bikes.c" "ov_autobl.c" "ov_pages.c" "ov_lock.c" "ov_power.c" "ov_icons.c" "ov_lvmem.c" "ov_button.c"
+    SRCS "main.c" "lcd.c" "backlight.c" "nrf_link.c" "ui_port.c" "ui.c" "gps.c" "sdcard.c" "tracklog.c" "fit.c" "utc.c" "usb_msc.c" "touch.c" "ant.c" "sensor_list.c" "stats.c" "units.c" "fields.c" "config.c" "datapage.c" "devcon.c" "theme.c" "ride.c" "trip.c" "mapfile.c" "mapview.c" "mapnames.c" "route.c" "trail.c" "sun.c" "fitread.c" "history.c" "health.c" "shifting.c" "dbglog.c" "wifi_aid.c" "ov_slot.c" "ov_store.c" "ov_ride.c" "ov_climb.c" "ov_profile.c" "ov_actpages.c" "ov_climbpage.c" "ov_grid.c" "ov_fieldfmt.c" "ov_towns.c" "ov_townsign.c" "ov_turns.c" "ov_nav.c" "ov_router.c" "ov_back.c" "ov_recover.c" "ov_totals.c" "ov_goal.c" "ov_beep.c" "ov_upload.c" "ov_keys.c" "ov_form.c" "ov_t9.c" "ov_scan.c" "ov_calib.c" "ov_tr.c" "ov_wifi.c" "ov_wifi_store.c" "ov_upload_name.c" "ov_mapfiles.c" "ov_mapdl.c" "ov_mapdl_esp.c" "ov_mapnet.c" "ov_sha256.c" "ov_update.c" "ov_update_sig.c" "ov_update_write.c" "ov_update_flash.c" "ov_home.c" "ov_bikes.c" "ov_autobl.c" "ov_pages.c" "ov_lock.c" "ov_power.c" "ov_icons.c" "ov_lvmem.c" "ov_button.c" ${OV_BLE_SRCS}
          "${OV}/ui_engine/src/ov_screen.c" "${OV}/ui_engine/src/ov_style.c" "${OV}/ui_engine/src/ov_mini.c" "${OV}/ui_engine/src/ov_theme.c"
          "${OV}/ui_engine/src/ov_glyph.c" "${OV}/ui_engine/src/ov_fonts.c"
          "${OV}/core/src/datasource.c" "${OV}/nav/src/ovclimb.c" "${OV}/nav/src/ovgpx.c" "${OV}/nav/src/ovutil.c" "gps_aid_protocol.c"
@@ -20,6 +25,10 @@ target_link_libraries(${lvgl_lib} PRIVATE ${COMPONENT_LIB})
 # Development build (tools/app_build/run.sh, DEV=1): the developer console and the screen copy for `shot`. Never in a release.
 if(OV_DEV)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE OV_DEVCON=1 OV_SCREEN_MIRROR=1)
+endif()
+if(OV_BLE)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE OV_BLE_SPIKE=1)
+    target_link_libraries(${COMPONENT_LIB} PRIVATE idf::bt)   # REQUIRES is read before -D variables exist, so it is added here
 endif()
 
 # The map reader and rasteriser are the hot loops of a map render: -O2 there
