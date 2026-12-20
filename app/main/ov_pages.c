@@ -1996,8 +1996,9 @@ static void ride_build(lv_obj_t *root, int idx)
         lv_obj_set_style_line_width(ln, 3, 0);
         lv_obj_set_style_line_rounded(ln, true, 0);
         lv_obj_set_style_line_color(ln, theme_colors()->accent, 0);
-        marker(box, s_pts[0].x, s_pts[0].y, MK_START);
-        marker(box, s_pts[n - 1].x, s_pts[n - 1].y, MK_END);
+        lv_obj_t *mk_a = marker(box, s_pts[0].x, s_pts[0].y, MK_START);
+        lv_obj_t *mk_b = marker(box, s_pts[n - 1].x, s_pts[n - 1].y, MK_END);
+        snap_start(box, ln, mk_a, mk_b, s_ride.x20, s_ride.y20, n);
     }
 
     char d[16], t[16], v[16], c[16];
@@ -2030,7 +2031,11 @@ static void ride_build(lv_obj_t *root, int idx)
     if (!h->vendor) lv_obj_set_width(ov_button(bar, B_RED, NULL, "Elimina", BTN_H, ride_del_cb, (void *)(intptr_t)idx), ok && s_ride.n >= 2 ? 86 : 220);
 }
 
-static void ride_close(void) { route_info_free(&s_ride); }
+static void ride_close(void)
+{
+    snap_close();
+    route_info_free(&s_ride);
+}
 static void ride_open_async(void *u) { push(ride_build, (int)(intptr_t)u, NULL, ride_close); }
 static void hist_tap(int i) { lv_async_call(ride_open_async, (void *)(intptr_t)i); }
 
