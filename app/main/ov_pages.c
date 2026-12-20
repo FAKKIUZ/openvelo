@@ -55,6 +55,7 @@
 #include "ov_townsign.h"
 #include "ov_nav.h"
 #include "mapview.h"
+#include "ov_fit.h"
 #include "route.h"
 #include "sun.h"
 #include "theme.h"
@@ -1087,7 +1088,8 @@ static void route_del(int i)
 static void route_detail_build(lv_obj_t *root, int idx);
 static void route_choose_build(lv_obj_t *root, int idx);
 
-static void route_open_detail_async(void *u) { push(route_detail_build, (int)(intptr_t)u, NULL, NULL); }
+static void snap_close(void);
+static void route_open_detail_async(void *u) { push(route_detail_build, (int)(intptr_t)u, NULL, snap_close); }
 
 static void route_tap_browse(int i) { lv_async_call(route_open_detail_async, (void *)(intptr_t)i); }
 
@@ -1422,6 +1424,100 @@ static lv_obj_t *marker(lv_obj_t *parent, int x, int y, lv_color_t col)
     return m;
 }
 
+/* ---- the map behind an outline (detail of a route or of a ride) ----
+ * The outline shows at once; the map is drawn by the map task (mapview_snapshot) and, when it arrives, goes behind it:
+ * the outline is placed again at the zoom of the map. No map there: nothing changes.
+ * One picture buffer and s_pts serve every detail page, so only one such page may be on screen at a time (they are
+ * opened one from the list, never one over another); snap_close, run when a page goes or is built again, drops what is late. */
+#define SNAP_PTS    100
+#define SNAP_PX_MAX (LCD_H_RES * 110)   /* the biggest box: full width, 110 px high */
+_Static_assert((SNAP_PX_MAX * 2) % 4 == 0, "the point arrays follow the picture");
+static struct {
+    uint16_t *px;                     /* PSRAM, one block taken on first use: the picture, then x20 and y20 of the points */
+    int32_t *x20, *y20;
+    lv_image_dsc_t dsc;
+    lv_obj_t *box, *img, *casing, *line, *mk_a, *mk_b;
+    int32_t bx0, bx1, by0, by1;       /* box of the points, zoom 20 pixels */
+    size_t n;
+    int w, h;
+    uintptr_t gen;                    /* a picture that arrives for another page is dropped */
+} s_snap;
+
+static void snap_close(void)
+{
+    s_snap.gen++;
+    s_snap.box = s_snap.img = s_snap.casing = s_snap.line = s_snap.mk_a = s_snap.mk_b = NULL;
+}
+
+static void snap_done(void *ctx, bool ok)   /* in the map task, interface lock held */
+{
+    if ((uintptr_t)ctx != s_snap.gen || !ok || !s_snap.box) return;
+    double cx, cy;
+    uint8_t z = ov_fit_view(s_snap.bx0, s_snap.bx1, s_snap.by0, s_snap.by1, s_snap.w, s_snap.h,
+                            OV_FIT_MARGIN, OV_FIT_ZMIN, OV_FIT_ZMAX, &cx, &cy);
+    double k = 1.0 / (double)((int64_t)1 << (20 - z));
+    for (size_t i = 0; i < s_snap.n; i++) {
+        s_pts[i].x = (int32_t)(s_snap.w / 2.0 + (s_snap.x20[i] - cx) * k + 0.5);
+        s_pts[i].y = (int32_t)(s_snap.h / 2.0 + (s_snap.y20[i] - cy) * k + 0.5);
+    }
+    lv_image_cache_drop(&s_snap.dsc);
+    s_snap.img = lv_image_create(s_snap.box);
+    lv_image_set_src(s_snap.img, &s_snap.dsc);
+    lv_obj_set_pos(s_snap.img, 0, 0);
+    lv_obj_move_to_index(s_snap.img, 0);                 /* behind the outline and the markers */
+    lv_obj_set_style_clip_corner(s_snap.box, true, 0);   /* the picture follows the rounded corners */
+    s_snap.casing = lv_line_create(s_snap.box);          /* the outline reads on any map */
+    lv_line_set_points(s_snap.casing, s_pts, s_snap.n);
+    lv_obj_set_style_line_width(s_snap.casing, 7, 0);
+    lv_obj_set_style_line_rounded(s_snap.casing, true, 0);
+    lv_obj_set_style_line_color(s_snap.casing, theme_colors()->bg, 0);
+    lv_obj_move_to_index(s_snap.casing, 1);
+    lv_line_set_points(s_snap.line, s_pts, s_snap.n);
+    if (s_snap.mk_a) lv_obj_set_pos(s_snap.mk_a, s_pts[0].x - 6, s_pts[0].y - 6);
+    if (s_snap.mk_b) lv_obj_set_pos(s_snap.mk_b, s_pts[s_snap.n - 1].x - 6, s_pts[s_snap.n - 1].y - 6);
+    lv_obj_invalidate(s_snap.box);
+}
+
+/* box: the panel the outline is in (the picture fills it); line, ma, mb: the outline and its two markers */
+static void snap_start(lv_obj_t *box, lv_obj_t *line, lv_obj_t *ma, lv_obj_t *mb,
+                       const int32_t *x20, const int32_t *y20, size_t n)
+{
+    snap_close();   /* a new page: nothing of an older one may arrive here */
+    if (n < 2 || n > SNAP_PTS) return;
+    lv_obj_update_layout(box);
+    int w = lv_obj_get_width(box), h = lv_obj_get_height(box);
+    if (w < 1 || h < 1 || (size_t)w * h > SNAP_PX_MAX) return;
+    if (!s_snap.px) {
+        uint8_t *m = heap_caps_malloc((size_t)SNAP_PX_MAX * 2 + 2 * SNAP_PTS * sizeof(int32_t), MALLOC_CAP_SPIRAM);
+        if (!m) return;
+        s_snap.px = (uint16_t *)m;
+        s_snap.x20 = (int32_t *)(m + (size_t)SNAP_PX_MAX * 2);
+        s_snap.y20 = s_snap.x20 + SNAP_PTS;
+    }
+    s_snap.bx0 = s_snap.bx1 = x20[0];
+    s_snap.by0 = s_snap.by1 = y20[0];
+    for (size_t i = 0; i < n; i++) {
+        s_snap.x20[i] = x20[i];
+        s_snap.y20[i] = y20[i];
+        if (x20[i] < s_snap.bx0) s_snap.bx0 = x20[i];
+        if (x20[i] > s_snap.bx1) s_snap.bx1 = x20[i];
+        if (y20[i] < s_snap.by0) s_snap.by0 = y20[i];
+        if (y20[i] > s_snap.by1) s_snap.by1 = y20[i];
+    }
+    s_snap.n = n;
+    s_snap.w = w;
+    s_snap.h = h;
+    s_snap.dsc = (lv_image_dsc_t){ .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RGB565,
+                                               .w = (uint32_t)w, .h = (uint32_t)h, .stride = (uint32_t)w * 2 },
+                                   .data_size = (uint32_t)w * h * 2, .data = (const uint8_t *)s_snap.px };
+    s_snap.box = box;
+    s_snap.line = line;
+    s_snap.mk_a = ma;
+    s_snap.mk_b = mb;
+    if (!mapview_snapshot(s_snap.bx0, s_snap.bx1, s_snap.by0, s_snap.by1, w, h, s_snap.px, snap_done, (void *)s_snap.gen))
+        s_snap.box = NULL;   /* no map to draw: no callback will come */
+}
+
 static void route_detail_build(lv_obj_t *root, int idx)
 {
     char name[ROUTE_NAME_MAX];
@@ -1490,6 +1586,7 @@ static void route_detail_build(lv_obj_t *root, int idx)
         snprintf(s_up_txt, sizeof s_up_txt, "%s", info.has_ele ? a : "--");
         s_mk_first = marker(box, s_pts[0].x, s_pts[0].y, MK_START);
         s_mk_last = marker(box, s_pts[n - 1].x, s_pts[n - 1].y, MK_END);
+        snap_start(box, ln, s_mk_first, s_mk_last, info.x20, info.y20, n);
         if (info.has_ele) {   /* second row: descent and the altitude range */
             lv_obj_t *row2 = plain(list);
             lv_obj_set_size(row2, LV_PCT(100), LV_SIZE_CONTENT);

@@ -3,6 +3,10 @@
 #pragma once
 #include <stdint.h>
 
+#define OV_FIT_MARGIN 12   /* free pixels around the track in a snapshot */
+#define OV_FIT_ZMIN   8
+#define OV_FIT_ZMAX   17
+
 /* Highest zoom in [zmin, zmax] where the box x0..x1, y0..y1 fits a w x h picture with `margin` pixels free on every side
  * (the lowest if none does). The centre of the box comes back in *cx, *cy (zoom 20 pixels). */
 static inline uint8_t ov_fit_view(int32_t x0, int32_t x1, int32_t y0, int32_t y1, int w, int h, int margin,

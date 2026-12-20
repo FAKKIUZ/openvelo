@@ -51,9 +51,6 @@ static const char *TAG = "mapview";
 #define ZOOM_MIN     MAP_ZOOM_MIN
 #define ZOOM_MAX     MAP_ZOOM_MAX
 #define ZOOM_DEFAULT MAP_ZOOM_NORMAL
-#define SNAP_MARGIN   12   /* free pixels around the track in a snapshot */
-#define SNAP_ZOOM_MIN 8
-#define SNAP_ZOOM_MAX 17
 #define MOVE_PX      12          /* re-render once the position moved this far */
 #define REFRESH_MS   500
 #define TRAIL_REFRESH_MS 5000    /* new trail points alone re-render at most this often */
@@ -1145,7 +1142,7 @@ static void snapshot_run(const snap_job_t *j)
     s_h = j->h;
     s_dark = theme_current() == THEME_DARK;
     double cx, cy;
-    uint8_t zoom = ov_fit_view(j->x0, j->x1, j->y0, j->y1, j->w, j->h, SNAP_MARGIN, SNAP_ZOOM_MIN, SNAP_ZOOM_MAX, &cx, &cy);
+    uint8_t zoom = ov_fit_view(j->x0, j->x1, j->y0, j->y1, j->w, j->h, OV_FIT_MARGIN, OV_FIT_ZMIN, OV_FIT_ZMAX, &cx, &cy);
     double lat = mapfile_py_to_lat(cy, 20), lon = mapfile_px_to_lon(cx, 20);
     rotate_view(0);
     pick_maps(lat, lon);
