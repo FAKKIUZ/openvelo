@@ -30,7 +30,7 @@ Policy: [docs/adr/003-upstream-code-policy.md](docs/adr/003-upstream-code-policy
 `config`, `fields`, `datapage`, `menu`, `ui`, `theme`, `l10n` (aggiunto l'italiano: `l10n_it.inc`), `main`, `mapview` (rewritten: see docs/architecture/overview.md), fonts. `layouts` (c606-oss layout table) was removed on 2026-12-15: pages are now a 2x5 widget grid (`ov_grid.c`).
 
 ## Changes in `app/` (11/12/2026)
-`fit.c`/`fit.h`: `fit_raw()`. `tracklog.c`/`tracklog.h`: interrupted ride recovery (reader in our own `ov_recover.c`), summer time, activity name in the sport message. `fitread.c`/`fitread.h`: reads the sport message name. `fields.c`/`fields.h`: data field `FIELD_GOAL` (`ov_goal.c`). `ui.c`, `ui_port.c`, `main.c`: buzzer calls (`ov_beep.c`).
+`fit.c`/`fit.h`: `fit_raw()`. `tracklog.c`/`tracklog.h`: interrupted ride recovery (reader in our own `ov_recover.c`), summer time, activity name in the sport message. `fitread.c`/`fitread.h`: reads the sport message name; temperature, grade, average altitude, moving time and work from session/lap/records; `fitread_file_laps()` gives every lap. `fields.c`/`fields.h`: data field `FIELD_GOAL` (`ov_goal.c`). `ui.c`, `ui_port.c`, `main.c`: buzzer calls (`ov_beep.c`).
 `datapage.c`: flat grid and bold digits of our design.
 
 ## Changes in `app/` (15/12/2026)

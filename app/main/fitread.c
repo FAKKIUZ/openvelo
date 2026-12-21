@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/fitread.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported unmodified by openvelo; see UPSTREAM.md. */
+ * Modified by openvelo (sport name, temperature, grade, moving time, laps); see UPSTREAM.md. */
 /* FIT activity reader, see fitread.h. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,6 +48,11 @@ typedef struct {
     uint32_t hr_sum, hr_n, hr_max, cad_sum, cad_n, cad_max, pwr_sum, pwr_n, pwr_max;
     bool has_alt;
     float alt_min, alt_max, alt_ref, ascent, descent;
+    double alt_sum;
+    uint32_t alt_n;
+    int temp_min, temp_max;   /* INT_MIN = no temperature seen */
+    float grade_max;
+    bool has_grade;
     uint32_t timer_ms, timer_start;   /* from timer start / stop events */
     bool timer_running;
     int laps;
@@ -59,6 +64,9 @@ typedef struct {
     uint8_t buf[DATA_BUF];
     fitread_record_cb cb;
     void *ctx;
+    fitread_lap_cb lap_cb;
+    void *lap_ctx;
+    int lap_index;
     fit_summary_t *sum;
     derived_t d;
     fit_summary_t lap;           /* the last lap message: the vendor's files have no session */
@@ -104,6 +112,8 @@ static void summary_init(fit_summary_t *s)
     s->avg_hr = s->max_hr = s->avg_cad = s->max_cad = s->avg_power = s->max_power = -1;
     s->ascent_m = s->descent_m = s->calories = -1;
     s->max_alt_m = s->min_alt_m = ALT_UNKNOWN;
+    s->min_temp_c = s->max_temp_c = INT_MIN;
+    s->work_j = -1;
 }
 
 static void derived_add(derived_t *d, const fit_rec_t *rec)
@@ -117,7 +127,14 @@ static void derived_add(derived_t *d, const fit_rec_t *rec)
     if (rec->hr > 0) { d->hr_sum += rec->hr; d->hr_n++; if ((uint32_t)rec->hr > d->hr_max) d->hr_max = rec->hr; }
     if (rec->cadence > 0) { d->cad_sum += rec->cadence; d->cad_n++; if ((uint32_t)rec->cadence > d->cad_max) d->cad_max = rec->cadence; }
     if (rec->power >= 0) { d->pwr_sum += rec->power; d->pwr_n++; if ((uint32_t)rec->power > d->pwr_max) d->pwr_max = rec->power; }
+    if (rec->temp_c != INT_MIN) {
+        if (d->temp_min == INT_MIN || rec->temp_c < d->temp_min) d->temp_min = rec->temp_c;
+        if (d->temp_max == INT_MIN || rec->temp_c > d->temp_max) d->temp_max = rec->temp_c;
+    }
+    if (rec->has_grade && (!d->has_grade || rec->grade_pct > d->grade_max)) { d->grade_max = rec->grade_pct; d->has_grade = true; }
     if (rec->has_alt) {
+        d->alt_sum += rec->alt_m;
+        d->alt_n++;
         if (!d->has_alt) {
             d->has_alt = true;
             d->alt_min = d->alt_max = d->alt_ref = rec->alt_m;
@@ -155,6 +172,7 @@ static void decode_record(reader_t *r, const ldef_t *ld, uint32_t ts_override)
             case 3: rec.hr = (int)v; break;
             case 4: rec.cadence = (int)v; break;
             case 13: rec.temp_c = (int)v; break;
+            case 9: rec.grade_pct = v / 100.0f; rec.has_grade = true; break;
             default: break;
             }
         }
@@ -176,9 +194,10 @@ static void decode_record(reader_t *r, const ldef_t *ld, uint32_t ts_override)
 /* Summary fields of the session (global 18) and lap (19) messages: the
  * same quantities under different field numbers. */
 enum { F_END, F_START, F_ELAPSED, F_TIMER, F_DIST, F_CAL, F_AVGSPD, F_MAXSPD, F_EAVGSPD, F_EMAXSPD,
-       F_AVGHR, F_MAXHR, F_AVGCAD, F_MAXCAD, F_AVGPWR, F_MAXPWR, F_ASC, F_DESC, F_LAPS, F_MAXALT, F_MINALT, F_COUNT };
-static const uint8_t k_session_num[F_COUNT] = { 253, 2, 7, 8, 9, 11, 14, 15, 124, 125, 16, 17, 18, 19, 20, 21, 22, 23, 26, 50, 71 };
-static const uint8_t k_lap_num[F_COUNT]     = { 253, 2, 7, 8, 9, 11, 13, 14, 110, 111, 15, 16, 17, 18, 19, 20, 21, 22, 0xFE, 43, 62 };
+       F_AVGHR, F_MAXHR, F_AVGCAD, F_MAXCAD, F_AVGPWR, F_MAXPWR, F_ASC, F_DESC, F_LAPS, F_MAXALT, F_MINALT,
+       F_AVGALT, F_MOVING, F_WORK, F_AVGGRADE, F_MAXTEMP, F_COUNT };
+static const uint8_t k_session_num[F_COUNT] = { 253, 2, 7, 8, 9, 11, 14, 15, 124, 125, 16, 17, 18, 19, 20, 21, 22, 23, 26, 50, 71, 49, 59, 48, 52, 58 };
+static const uint8_t k_lap_num[F_COUNT]     = { 253, 2, 7, 8, 9, 11, 13, 14, 110, 111, 15, 16, 17, 18, 19, 20, 21, 22, 0xFE, 43, 62, 42, 52, 41, 45, 51 };
 
 static void decode_summary(reader_t *r, const ldef_t *ld, const uint8_t *nums, fit_summary_t *s)
 {
@@ -212,6 +231,11 @@ static void decode_summary(reader_t *r, const ldef_t *ld, const uint8_t *nums, f
             case F_LAPS: s->laps = (int)v; break;
             case F_MAXALT: s->max_alt_m = v / 5.0f - 500.0f; break;
             case F_MINALT: s->min_alt_m = v / 5.0f - 500.0f; break;
+            case F_AVGALT: s->avg_alt_m = v / 5.0f - 500.0f; s->has_avg_alt = true; break;
+            case F_MOVING: s->moving_ms = (uint32_t)v; break;
+            case F_WORK: s->work_j = (int)v; break;
+            case F_AVGGRADE: s->avg_grade_pct = v / 100.0f; s->has_avg_grade = true; break;
+            case F_MAXTEMP: s->max_temp_c = (int)v; break;
             default: break;
             }
         }
@@ -334,7 +358,12 @@ static bool read_data(reader_t *r, uint8_t hdr)
     switch (ld->global) {
     case MESG_RECORD: decode_record(r, ld, ts); break;
     case MESG_SESSION: if (r->sum) { r->sum->has_session = true; decode_summary(r, ld, k_session_num, r->sum); } break;
-    case MESG_LAP: r->d.laps++; if (r->sum) { summary_init(&r->lap); decode_summary(r, ld, k_lap_num, &r->lap); } break;
+    case MESG_LAP:
+        r->d.laps++;
+        if (r->sum || r->lap_cb) { summary_init(&r->lap); decode_summary(r, ld, k_lap_num, &r->lap); }
+        if (r->lap_cb) r->lap_cb(&r->lap, r->lap_index, r->lap_ctx);
+        r->lap_index++;
+        break;
     case MESG_FILE_ID: if (r->sum) decode_file_id(r, ld); break;
     case MESG_SPORT: if (r->sum) decode_sport(r, ld); break;
     case MESG_EVENT: if (r->sum) decode_event(r, ld); break;
@@ -374,6 +403,10 @@ static void summary_finish(fit_summary_t *s, derived_t *d, const fit_summary_t *
     if (s->max_alt_m == ALT_UNKNOWN && d->has_alt) s->max_alt_m = d->alt_max;
     if (s->min_alt_m == ALT_UNKNOWN && d->has_alt) s->min_alt_m = d->alt_min;
     s->has_alt = s->max_alt_m != ALT_UNKNOWN && s->min_alt_m != ALT_UNKNOWN;
+    if (!s->has_avg_alt && d->alt_n) { s->avg_alt_m = (float)(d->alt_sum / d->alt_n); s->has_avg_alt = true; }
+    if (s->min_temp_c == INT_MIN) s->min_temp_c = d->temp_min;
+    if (s->max_temp_c == INT_MIN || (d->temp_max != INT_MIN && d->temp_max > s->max_temp_c)) s->max_temp_c = d->temp_max;
+    if (d->has_grade) { s->max_grade_pct = d->grade_max; s->has_max_grade = true; }
     /* a zero maximum means the sensor was never there */
     if (s->max_hr == 0) s->avg_hr = s->max_hr = -1;
     if (s->max_cad == 0) s->avg_cad = s->max_cad = -1;
@@ -460,6 +493,11 @@ static esp_err_t parse_stream(reader_t *r, FILE *f, long size, const char *path)
 
 esp_err_t fitread_file(const char *path, fitread_record_cb cb, void *ctx, fit_summary_t *sum)
 {
+    return fitread_file_laps(path, cb, ctx, sum, NULL, NULL);
+}
+
+esp_err_t fitread_file_laps(const char *path, fitread_record_cb cb, void *ctx, fit_summary_t *sum, fitread_lap_cb lap_cb, void *lap_ctx)
+{
     FILE *f = fopen(path, "rb");
     if (!f) {
         ESP_LOGW(TAG, "cannot open %s", path);
@@ -476,6 +514,9 @@ esp_err_t fitread_file(const char *path, fitread_record_cb cb, void *ctx, fit_su
     r->cb = cb;
     r->ctx = ctx;
     r->sum = sum;
+    r->lap_cb = lap_cb;
+    r->lap_ctx = lap_ctx;
+    r->d.temp_min = r->d.temp_max = INT_MIN;
     if (sum) summary_init(sum);
 
     esp_err_t err = ESP_OK;
@@ -522,6 +563,7 @@ static esp_err_t summary_of(const uint8_t *body, size_t n, fit_summary_t *sum)
     if (m && r) {
         r->f = m;
         r->sum = sum;
+        r->d.temp_min = r->d.temp_max = INT_MIN;
         summary_init(sum);
         err = parse_stream(r, m, (long)(14 + n), "");
     }
