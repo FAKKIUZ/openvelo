@@ -4940,11 +4940,9 @@ static void zone_range(char *b, size_t n, int z, int zones, int (*low)(int), con
 static void zones_hr_build(lv_obj_t *root, int arg)
 {
     (void)arg;
-    static const char *k_zone[] = {"% FC max", "% soglia"};
     static const char *k_name[HR_ZONES] = {"Recupero", "Fondo", "Ritmo", "Soglia", "Massimo"};
     title_bar(root, "Zone cardio");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
-    val_row(list, "Calcolate su", NULL, k_zone[config_get()->hr_zone_mode & 1], pick_open_cb, (void *)(intptr_t)PK_ZONES);
     for (int z = 1; z <= HR_ZONES; z++) {
         char b[24];
         zone_range(b, sizeof b, z, HR_ZONES, health_hr_zone_low, "bpm");
