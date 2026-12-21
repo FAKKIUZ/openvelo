@@ -1,6 +1,7 @@
 /* openvelo: touch pages opened from Home. SPDX-License-Identifier: GPL-3.0-or-later
  * Memory: one page at a time is built (the one below is hidden but kept); lists use plain LVGL objects,
  * no images except flash icons, one 1 s timer while a page is open. Routes are read only for the detail page. */
+#include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -1974,6 +1975,50 @@ static void ride_del_ok(int i)
 }
 static void ride_del_cb(lv_event_t *e) { hist_ask_delete((int)(intptr_t)lv_event_get_user_data(e), ride_del_ok); }
 
+/* One value of a ride: a cell without a value (v empty) is not shown, and a block without cells has no title either. */
+typedef struct { const char *label; char v[16]; const char *unit; } rcell_t;
+
+static void rc_num(rcell_t *c, const char *label, const char *unit, bool ok, const char *fmt, double val)
+{
+    c->label = label;
+    c->unit = unit;
+    c->v[0] = 0;
+    if (ok) snprintf(c->v, sizeof c->v, fmt, val);
+}
+
+static void rc_time(rcell_t *c, const char *label, uint32_t ms)
+{
+    c->label = label;
+    c->unit = "";
+    c->v[0] = 0;
+    uint32_t s = ms / 1000;
+    if (ms >= 1000) snprintf(c->v, sizeof c->v, "%lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60));
+}
+
+static void ride_block(lv_obj_t *list, const char *title, const rcell_t *c, int n, bool big)
+{
+    int shown = 0;
+    for (int i = 0; i < n; i++) shown += c[i].v[0] != 0;
+    if (!shown) return;
+    int per = big || shown == 4 ? 2 : 3, k = 0;
+    lv_obj_t *row = NULL;
+    if (title) {
+        lv_obj_t *t = lbl(list, &lv_font_montserrat_14, &theme_st_muted);
+        lv_label_set_text(t, title);
+        lv_obj_set_style_pad_top(t, GAP_L, 0);
+    }
+    for (int i = 0; i < n; i++) {
+        if (!c[i].v[0]) continue;
+        if (k % per == 0) {
+            row = plain(list);
+            lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
+            lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        }
+        cell(row, c[i].label, c[i].v, c[i].unit, big);
+        k++;
+    }
+}
+
 static void ride_build(lv_obj_t *root, int idx)
 {
     const history_entry_t *h = &s_hist[idx];
@@ -1991,7 +2036,7 @@ static void ride_build(lv_obj_t *root, int idx)
 
     if (ok && s_ride.n >= 2) {   /* the track */
         lv_obj_t *box = plain(list);
-        lv_obj_set_size(box, LV_PCT(100), 72);
+        lv_obj_set_size(box, LV_PCT(100), 110);
         lv_obj_add_style(box, &theme_st_panel, 0);
         lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
         lv_obj_set_style_radius(box, R_BOX, 0);
@@ -2004,8 +2049,8 @@ static void ride_build(lv_obj_t *root, int idx)
             if (s_ride.y20[i] > y1) y1 = s_ride.y20[i];
         }
         int64_t dx = x1 - x0 ? x1 - x0 : 1, dy = y1 - y0 ? y1 - y0 : 1, num = 188, den = dx;
-        if (dy * num > 52 * den) { num = 52; den = dy; }
-        int ox = 16 + (188 - (int)(dx * num / den)) / 2, oy = 10 + (52 - (int)(dy * num / den)) / 2;
+        if (dy * num > 90 * den) { num = 90; den = dy; }
+        int ox = 16 + (188 - (int)(dx * num / den)) / 2, oy = 10 + (90 - (int)(dy * num / den)) / 2;
         for (size_t i = 0; i < n; i++) {
             s_pts[i].x = ox + (int32_t)((s_ride.x20[i] - x0) * num / den);
             s_pts[i].y = oy + (int32_t)((s_ride.y20[i] - y0) * num / den);
@@ -2020,24 +2065,45 @@ static void ride_build(lv_obj_t *root, int idx)
         snap_start(box, ln, mk_a, mk_b, s_ride.x20, s_ride.y20, n);
     }
 
-    char d[16], t[16], v[16], c[16];
-    snprintf(d, sizeof d, "--"); snprintf(t, sizeof t, "--"); snprintf(v, sizeof v, "--"); snprintf(c, sizeof c, "--");
     if (ok) {
-        if (f->distance_m >= 0) snprintf(d, sizeof d, "%.2f", units_conv("km", f->distance_m / 1000.0));
-        uint32_t s = f->timer_ms / 1000;
-        snprintf(t, sizeof t, "%lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60));
-        if (f->avg_speed_ms >= 0) snprintf(v, sizeof v, "%.1f", units_conv("km/h", f->avg_speed_ms * 3.6));
-        if (s_ride.has_ele || f->has_alt) snprintf(c, sizeof c, "%d", (int)(units_conv("m", f->ascent_m) + 0.5));
+        const char *deg = "\xC2\xB0""C";
+        bool alt = s_ride.has_ele || f->has_alt;
+        rcell_t sum[6], spd[2], hr[2], cad[2], pw[3], ele[4], gr[2], tp[2];
+        rc_num(&sum[0], "Distanza", units_label("km"), f->distance_m >= 0, "%.2f", units_conv("km", f->distance_m / 1000.0));
+        rc_time(&sum[1], "Tempo", f->moving_ms >= 1000 ? f->moving_ms : f->timer_ms);
+        rc_num(&sum[2], "Media", units_label("km/h"), f->avg_speed_ms >= 0, "%.1f", units_conv("km/h", f->avg_speed_ms * 3.6));
+        rc_time(&sum[3], "Tempo totale", f->elapsed_ms);
+        rc_num(&sum[4], "Salita", units_label("m"), alt && f->ascent_m >= 0, "%.0f", units_conv("m", f->ascent_m));
+        rc_num(&sum[5], "Calorie", "kcal", f->calories > 0, "%.0f", (double)f->calories);
+        ride_block(list, NULL, sum, 6, true);
+
+        rc_num(&spd[0], "Media", units_label("km/h"), f->avg_speed_ms >= 0, "%.1f", units_conv("km/h", f->avg_speed_ms * 3.6));
+        rc_num(&spd[1], "Massima", units_label("km/h"), f->max_speed_ms > 0, "%.1f", units_conv("km/h", f->max_speed_ms * 3.6));
+        ride_block(list, "Velocit\xC3\xA0", spd, 2, false);
+        rc_num(&hr[0], "Media", "bpm", f->avg_hr > 0, "%.0f", (double)f->avg_hr);
+        rc_num(&hr[1], "Massima", "bpm", f->max_hr > 0, "%.0f", (double)f->max_hr);
+        ride_block(list, "Frequenza cardiaca", hr, 2, false);
+        rc_num(&cad[0], "Media", "rpm", f->avg_cad >= 0, "%.0f", (double)f->avg_cad);
+        rc_num(&cad[1], "Massima", "rpm", f->max_cad > 0, "%.0f", (double)f->max_cad);
+        ride_block(list, "Cadenza", cad, 2, false);
+        rc_num(&pw[0], "Media", "W", f->avg_power >= 0, "%.0f", (double)f->avg_power);
+        rc_num(&pw[1], "Massima", "W", f->max_power > 0, "%.0f", (double)f->max_power);
+        rc_num(&pw[2], "Lavoro", "kJ", f->work_j > 0, "%.0f", f->work_j / 1000.0);
+        ride_block(list, "Potenza", pw, 3, false);
+        rc_num(&ele[0], "Media", units_label("m"), f->has_avg_alt, "%.0f", units_conv("m", f->avg_alt_m));
+        rc_num(&ele[1], "Massima", units_label("m"), f->has_alt, "%.0f", units_conv("m", f->max_alt_m));
+        rc_num(&ele[2], "Minima", units_label("m"), f->has_alt, "%.0f", units_conv("m", f->min_alt_m));
+        rc_num(&ele[3], "Discesa", units_label("m"), alt && f->descent_m >= 0, "%.0f", units_conv("m", f->descent_m));
+        ride_block(list, "Elevazione", ele, 4, false);
+        rc_num(&gr[0], "Media", "%", f->has_avg_grade, "%.1f", f->avg_grade_pct);
+        rc_num(&gr[1], "Massima", "%", f->has_max_grade, "%.1f", f->max_grade_pct);
+        ride_block(list, "Pendenza", gr, 2, false);
+        rc_num(&tp[0], "Minima", deg, f->min_temp_c != INT_MIN, "%.0f", (double)f->min_temp_c);
+        rc_num(&tp[1], "Massima", deg, f->max_temp_c != INT_MIN, "%.0f", (double)f->max_temp_c);
+        ride_block(list, "Temperatura", tp, 2, false);
+    } else {
+        note(list, "Corsa non leggibile");
     }
-    lv_obj_t *r1 = plain(list), *r2 = plain(list);
-    lv_obj_set_size(r1, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_size(r2, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(r1, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_flow(r2, LV_FLEX_FLOW_ROW);
-    cell(r1, "Distanza", d, units_label("km"), true);
-    cell(r1, "Tempo", t, "", true);
-    cell(r2, "Media", v, units_label("km/h"), true);
-    cell(r2, "Dislivello", c, units_label("m"), true);
     val_row(list, "Zone e calorie", NULL, "", ride_zones_cb, (void *)(intptr_t)idx);
 
     lv_obj_t *bar = plain(root);   /* the two actions, always at the bottom */
