@@ -10,7 +10,7 @@ import datetime, hashlib, json, pathlib, re, sys
 REPO = "https://github.com/FAKKIUZ/openvelo-maps/releases/download"
 # countries small enough (under about 300 MB) to be one map: europe/<id>/<id>.map
 COUNTRIES = {
-    "albania": "Albania", "andorra": "Andorra", "cyprus": "Cipro", "estonia": "Estonia", "kosovo": "Kosovo",
+    "albania": "Albania", "cyprus": "Cipro", "estonia": "Estonia", "kosovo": "Kosovo",
     "latvia": "Lettonia", "liechtenstein": "Liechtenstein", "malta": "Malta",
     "moldova": "Moldavia", "montenegro": "Montenegro", "north-macedonia": "Macedonia del Nord", "slovenia": "Slovenia",
 }
@@ -26,6 +26,7 @@ SWISS = {"switzerland": "Switzerland"}
 # countries published in regions: europe/<country>/<region>/<region>.map
 # countries published as one area: europe/<id>/<id>/<id>.map (like Switzerland)
 ONE_AREA = {
+    "andorra": "Andorra", "ireland": "Irlanda",
     "austria": "Austria", "belgium": "Belgio", "czech-republic": "Cechia", "denmark": "Danimarca", 
     "luxembourg": "Lussemburgo", "netherlands": "Paesi Bassi", "portugal": "Portogallo",
     "slovakia": "Slovacchia", 
@@ -58,7 +59,51 @@ FINLAND = {'finland-south': 'Finland South', 'finland-center': 'Finland Center',
 SWEDEN = {'sweden-south': 'Sweden South', 'sweden-south-center': 'Sweden South-Center', 'sweden-center': 'Sweden Center', 'sweden-north-center': 'Sweden North-Center', 'sweden-north': 'Sweden North', 'sweden-far-north': 'Sweden Far North'}
 NORWAY = {'norway-south': 'Norway South', 'norway-west': 'Norway West', 'norway-center': 'Norway Center', 'norway-helgeland': 'Helgeland', 'norway-lofoten': 'Lofoten', 'norway-troms': 'Troms', 'norway-finnmark': 'Finnmark'}
 UNITED_KINGDOM = {'england-south': 'England South', 'wales-midlands': 'Wales and Midlands', 'england-north': 'England North', 'scotland-south': 'Scotland South', 'scotland-highlands': 'Scotland Highlands', 'scotland-north': 'Scotland North', 'northern-ireland': 'Northern Ireland'}
+MALAYSIA = {"malaysia-peninsular": "Peninsular Malaysia", "malaysia-sarawak": "Sarawak", "malaysia-sabah": "Sabah"}
+BRUNEI = {"brunei": "Brunei"}
+PHILIPPINES = {
+    "bangsamoro": "Bangsamoro", "bicol-region": "Bicol Region", "cagayan-valley": "Cagayan Valley", "calabarzon": "Calabarzon",
+    "caraga": "Caraga", "central-luzon": "Central Luzon", "central-visayas": "Central Visayas", "cordillera": "Cordillera",
+    "davao-region": "Davao Region", "eastern-visayas": "Eastern Visayas", "ilocos-region": "Ilocos Region",
+    "metro-manila": "Metro Manila", "mimaropa": "Mimaropa", "negros-island-region": "Negros Island Region",
+    "northern-mindanao": "Northern Mindanao", "soccsksargen": "Soccsksargen", "western-visayas": "Western Visayas",
+    "zamboanga-peninsula": "Zamboanga Peninsula",
+}
+INDONESIA = {
+    "aceh": "Aceh", "bali": "Bali", "bangka-belitung-islands": "Bangka Belitung Islands", "banten": "Banten",
+    "bengkulu": "Bengkulu", "central-java": "Central Java", "central-kalimantan": "Central Kalimantan",
+    "central-papua": "Central Papua", "central-sulawesi": "Central Sulawesi", "east-java": "East Java",
+    "east-kalimantan": "East Kalimantan", "east-nusa-tenggara": "East Nusa Tenggara", "gorontalo": "Gorontalo",
+    "highland-papua": "Highland Papua", "jakarta": "Jakarta", "jambi": "Jambi", "lampung": "Lampung",
+    "maluku-central": "Maluku (central)", "maluku-east": "Maluku (east)", "maluku-west": "Maluku (west)",
+    "north-kalimantan": "North Kalimantan", "north-maluku-east": "North Maluku (east)",
+    "north-maluku-west": "North Maluku (west)", "north-sulawesi": "North Sulawesi", "north-sumatra": "North Sumatra",
+    "papua-central": "Papua (central)", "papua-east": "Papua (east)", "papua-west": "Papua (west)", "riau": "Riau",
+    "riau-islands-east": "Riau Islands (east)", "riau-islands-west": "Riau Islands (west)",
+    "south-kalimantan": "South Kalimantan", "south-papua": "South Papua",
+    "south-sulawesi-north": "South Sulawesi (north)", "south-sulawesi-south": "South Sulawesi (south)",
+    "south-sumatra": "South Sumatra", "southeast-sulawesi": "Southeast Sulawesi", "southwest-papua": "Southwest Papua",
+    "west-java": "West Java", "west-kalimantan-north": "West Kalimantan (north)",
+    "west-kalimantan-south": "West Kalimantan (south)", "west-nusa-tenggara": "West Nusa Tenggara",
+    "west-papua-east": "West Papua (east)", "west-papua-west": "West Papua (west)", "west-sulawesi": "West Sulawesi",
+    "west-sumatra": "West Sumatra", "yogyakarta": "Yogyakarta",
+}
+GERMANY = {
+    "germany-south-west": "Germania south west",
+    "germany-south-center": "Germania south center",
+    "germany-south-east": "Germania south east",
+    "germany-mid-south-west": "Germania mid south west",
+    "germany-mid-south-center": "Germania mid south center",
+    "germany-mid-south-east": "Germania mid south east",
+    "germany-mid-north-west": "Germania mid north west",
+    "germany-mid-north-center": "Germania mid north center",
+    "germany-mid-north-east": "Germania mid north east",
+    "germany-north-west": "Germania north west",
+    "germany-north-center": "Germania north center",
+    "germany-north-east": "Germania north east",
+}
 BY_REGION = {"italy": REGIONS, "switzerland": SWISS, "france": FRANCE, "spain": SPAIN, "poland": POLAND,
+             "malaysia": MALAYSIA, "brunei": BRUNEI, "philippines": PHILIPPINES, "indonesia": INDONESIA, "germany": GERMANY,
              "turkey": TURKEY, "finland": FINLAND, "sweden": SWEDEN, "norway": NORWAY, "united-kingdom": UNITED_KINGDOM,
              **{c: {c: n} for c, n in ONE_AREA.items()}}
 
@@ -82,19 +127,20 @@ def build(root, tag, date):
         regions.append({"id": d.name, "name": name, "path": rel,
                         "files": [entry(d / f"{d.name}.{k}") for k in KINDS]})
 
-    europe = root / "europe"
-    if not europe.is_dir():
-        sys.exit(f"missing folder: {europe}")
-    for c in sorted(p for p in europe.iterdir() if p.is_dir()):
-        if c.name in COUNTRIES:
-            area(c, COUNTRIES[c.name])
-        elif c.name in BY_REGION:
-            for d in sorted(p for p in c.iterdir() if p.is_dir()):
-                if d.name not in BY_REGION[c.name]:
-                    sys.exit(f"unknown region folder: {d.name}")
-                area(d, BY_REGION[c.name][d.name])
-        else:
-            sys.exit(f"unknown country folder: {c.name}")
+    for continent in ("europe", "asia"):
+        base = root / continent
+        if not base.is_dir():
+            continue
+        for c in sorted(p for p in base.iterdir() if p.is_dir()):
+            if continent == "europe" and c.name in COUNTRIES:
+                area(c, COUNTRIES[c.name])
+            elif c.name in BY_REGION:
+                for d in sorted(p for p in c.iterdir() if p.is_dir()):
+                    if d.name not in BY_REGION[c.name]:
+                        sys.exit(f"unknown region folder: {d.name}")
+                    area(d, BY_REGION[c.name][d.name])
+            else:
+                sys.exit(f"unknown country folder: {c.name}")
     if not regions:
         sys.exit("no region folders")
     return {"version": 1, "date": date, "base": f"{REPO}/{tag}/",
