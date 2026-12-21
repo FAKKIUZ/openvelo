@@ -991,8 +991,33 @@ static void notif_tap_cb(lv_event_t *e)
     lv_async_call(notif_close_async, NULL);   /* the band deletes itself: not from inside its own event */
 }
 
+/* ANCS sends the bundle id ("net.whatsapp.WhatsApp"); Android sends a readable name. Known ids get a proper name,
+ * any other dotted id shows its last part with a capital. */
+static const struct { const char *id, *name; } k_apps[] = {
+    {"com.apple.MobileSMS", "Messaggi"}, {"com.apple.mobilephone", "Telefono"}, {"com.apple.mobilemail", "Mail"},
+    {"com.apple.facetime", "FaceTime"}, {"net.whatsapp.WhatsApp", "WhatsApp"}, {"ph.telegra.Telegraph", "Telegram"},
+    {"com.burbn.instagram", "Instagram"},
+};
+static const char *notif_app_name(const char *id, char *buf, size_t cap)
+{
+    for (size_t i = 0; i < sizeof k_apps / sizeof k_apps[0]; i++)
+        if (!strcmp(id, k_apps[i].id)) return ov_tr(k_apps[i].name);
+    const char *dot = strrchr(id, '.');
+    if (!dot || !dot[1] || strchr(id, ' ') || dot == strchr(id, '.')) return id;   /* a readable name ("Mail.ru") stays as it is */
+    snprintf(buf, cap, "%s", dot + 1);
+    if (buf[0] >= 'a' && buf[0] <= 'z') buf[0] = (char)(buf[0] - 'a' + 'A');
+    return buf;
+}
+
+static bool notif_is_call(const ov_notify_t *n)
+{
+    return (n->flags & OV_NOTIFY_F_CALL) || !strcmp(n->app, "com.apple.mobilephone") || !strcmp(n->app, "com.apple.facetime");
+}
+
 static void notif_show(const ov_notify_t *n)
 {
+    const theme_colors_t *tc = theme_colors();
+    lv_color_t ac = notif_is_call(n) ? theme_status(TS_GREEN) : tc->accent;   /* a call stands out: green frame and app name */
     s_notif = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s_notif);
     lv_obj_set_size(s_notif, LCD_H_RES - 2 * GAP_XS, LV_SIZE_CONTENT);
@@ -1001,25 +1026,34 @@ static void notif_show(const ov_notify_t *n)
     lv_obj_set_style_pad_hor(s_notif, PAD_H, 0);
     lv_obj_set_style_pad_row(s_notif, GAP_XS, 0);
     lv_obj_set_style_bg_opa(s_notif, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(s_notif, theme_colors()->accent, 0);
+    lv_obj_set_style_bg_color(s_notif, tc->panel, 0);
+    lv_obj_set_style_border_width(s_notif, 1, 0);
+    lv_obj_set_style_border_color(s_notif, ac, 0);
     lv_obj_set_style_radius(s_notif, R_PANEL, 0);
     lv_obj_set_flex_flow(s_notif, LV_FLEX_FLOW_COLUMN);
     lv_obj_add_flag(s_notif, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_notif, notif_tap_cb, LV_EVENT_CLICKED, NULL);
-    int w = LCD_H_RES - 2 * GAP_XS - 2 * PAD_H;
+    int w = LCD_H_RES - 2 * GAP_XS - 2 * PAD_H - 2;
     bool title_only = config_get()->notif_title_only;
+    if (n->app[0]) {   /* small line on top: which app it comes from */
+        lv_obj_t *a = label(s_notif, &lv_font_montserrat_12, ac);
+        lv_label_set_long_mode(a, LV_LABEL_LONG_DOT);
+        lv_obj_set_size(a, w, lv_font_get_line_height(&lv_font_montserrat_12));
+        char nb[OV_NOTIFY_APP_MAX];
+        lv_label_set_text(a, notif_app_name(n->app, nb, sizeof nb));
+    }
     /* title only: a message with no title shows its text on one line instead, so the band is never empty */
     const char *head = n->title[0] ? n->title : (title_only ? n->text : "");
     if (head[0]) {
-        lv_obj_t *t = label(s_notif, &lv_font_montserrat_20, lv_color_white());
+        lv_obj_t *t = label(s_notif, &lv_font_montserrat_18, tc->fg);
         lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
-        lv_obj_set_size(t, w, 24);   /* one line */
+        lv_obj_set_size(t, w, lv_font_get_line_height(&lv_font_montserrat_18));   /* one line */
         lv_label_set_text(t, head);
     }
     if (!title_only && n->text[0]) {
-        lv_obj_t *x = label(s_notif, &lv_font_montserrat_14, lv_color_white());
-        lv_label_set_long_mode(x, LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(x, w);
+        lv_obj_t *x = label(s_notif, &lv_font_montserrat_14, tc->muted);
+        lv_label_set_long_mode(x, LV_LABEL_LONG_DOT);
+        lv_obj_set_size(x, w, 2 * lv_font_get_line_height(&lv_font_montserrat_14));   /* two lines, then "..." */
         lv_label_set_text(x, n->text);
     }
     s_notif_until = lv_tick_get() + NOTIF_MS;
