@@ -1958,6 +1958,67 @@ static void ride_zones_build(lv_obj_t *root, int idx)
 static void ride_zones_async(void *u) { push(ride_zones_build, (int)(intptr_t)u, NULL, NULL); }
 static void ride_zones_cb(lv_event_t *e) { lv_async_call(ride_zones_async, lv_event_get_user_data(e)); }
 
+/* ---- one ride: the laps ---- */
+#define LAP_ROWS_MAX 50   /* a long ride with a lap every kilometre would make hundreds of rows */
+typedef struct { lv_obj_t *list; int shown, total; } laps_ctx_t;
+
+static void lap_row(const fit_summary_t *lap, int i, void *ctx)
+{
+    laps_ctx_t *c = ctx;
+    c->total++;
+    if (c->shown >= LAP_ROWS_MAX) return;
+    c->shown++;
+    lv_obj_t *card = plain(c->list);
+    lv_obj_set_size(card, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_add_style(card, &theme_st_panel, 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(card, R_ROW, 0);
+    lv_obj_set_style_pad_hor(card, PAD_H, 0);
+    lv_obj_set_style_pad_ver(card, GAP, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(card, GAP_XS, 0);
+    lv_obj_t *top = plain(card);
+    lv_obj_set_size(top, LV_PCT(100), LV_SIZE_CONTENT);
+    flex_row(top, GAP);
+    char t[48];
+    snprintf(t, sizeof t, "%s %d", ov_tr("Giro"), i + 1);
+    lv_obj_t *n = lbl(top, &lv_font_montserrat_14, &theme_st_text);
+    lv_label_set_text(n, t);
+    lv_obj_set_flex_grow(n, 1);
+    if (lap->distance_m >= 0) {
+        fmt_km(t, sizeof t, lap->distance_m);
+        lv_label_set_text(lbl(top, &lv_font_montserrat_14, &theme_st_text), t);
+    }
+    char d[64];
+    size_t k = 0;
+    d[0] = 0;
+    uint32_t ms = lap->moving_ms >= 1000 ? lap->moving_ms : lap->timer_ms, s = ms / 1000;
+    const char *sep = " \xC2\xB7 ";
+    if (ms >= 1000) k += snprintf(d + k, sizeof d - k, "%lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60));
+    if (lap->avg_speed_ms > 0 && k < sizeof d) k += snprintf(d + k, sizeof d - k, "%s%.1f %s", k ? sep : "", units_conv("km/h", lap->avg_speed_ms * 3.6), units_label("km/h"));
+    if (lap->avg_hr > 0 && k < sizeof d) k += snprintf(d + k, sizeof d - k, "%s%d bpm", k ? sep : "", lap->avg_hr);
+    if (d[0]) lv_label_set_text(lbl(card, &lv_font_montserrat_12, &theme_st_muted), d);
+}
+
+static void ride_laps_build(lv_obj_t *root, int idx)
+{
+    title_bar(root, "Giri");
+    lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
+    laps_ctx_t c = { .list = list };
+    char path[ROUTE_PATH_MAX];
+    route_path(s_hist[idx].name, path, sizeof path);
+    fit_summary_t sum;
+    bool ok = fitread_file_laps(path, NULL, NULL, &sum, lap_row, &c) == ESP_OK;
+    if (!ok || !c.total) { note(list, "Nessun giro in questa corsa."); return; }
+    if (c.total > c.shown) {
+        char t[64];
+        snprintf(t, sizeof t, ov_tr("%d altri giri non mostrati"), c.total - c.shown);
+        note(list, t);
+    }
+}
+static void ride_laps_async(void *u) { push(ride_laps_build, (int)(intptr_t)u, NULL, NULL); }
+static void ride_laps_cb(lv_event_t *e) { lv_async_call(ride_laps_async, lv_event_get_user_data(e)); }
+
 static void ride_route_async(void *u)
 {
     int i = (int)(intptr_t)u;
@@ -2105,6 +2166,11 @@ static void ride_build(lv_obj_t *root, int idx)
         note(list, "Corsa non leggibile");
     }
     val_row(list, "Zone e calorie", NULL, "", ride_zones_cb, (void *)(intptr_t)idx);
+    if (ok && f->laps > 1) {
+        char n[12];
+        snprintf(n, sizeof n, "%d", f->laps);
+        val_row(list, "Giri", NULL, n, ride_laps_cb, (void *)(intptr_t)idx);
+    }
 
     lv_obj_t *bar = plain(root);   /* the two actions, always at the bottom */
     lv_obj_set_size(bar, LCD_H_RES - 20, 44);
