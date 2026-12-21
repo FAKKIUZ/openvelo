@@ -207,7 +207,7 @@ static void on_key(const nrf_key_event_t *ev)
         return;
     }
     ui_popup_t popup = ui_popup_active();
-    if (popup == UI_POPUP_RECOVER) return;   /* only a touch answers: a key must not throw the question away */
+    if (popup == UI_POPUP_RECOVER || popup == UI_POPUP_BTPAIR) return;   /* only a touch answers: a key must not throw the question away */
     if (popup != UI_POPUP_NONE) {
         /* the key that opened the popup confirms, anything else cancels */
         if (ev->event == KEY_EVT_CLICK) {

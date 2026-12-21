@@ -69,7 +69,7 @@ void ui_set_actions(ui_action_cb_t on_start, ui_action_cb_t on_usb, ui_action_cb
 
 /* Confirmation popups: power off (hold KEY_POWER) and end ride (hold KEY_RIDE).
  * The key that opened it confirms, any other key / Cancel / 8 s dismisses. */
-typedef enum { UI_POPUP_NONE, UI_POPUP_POWER, UI_POPUP_END_RIDE, UI_POPUP_BATTERY, UI_POPUP_ARRIVAL, UI_POPUP_RECOVER, UI_POPUP_MOVING } ui_popup_t;
+typedef enum { UI_POPUP_NONE, UI_POPUP_POWER, UI_POPUP_END_RIDE, UI_POPUP_BATTERY, UI_POPUP_ARRIVAL, UI_POPUP_RECOVER, UI_POPUP_MOVING, UI_POPUP_BTPAIR } ui_popup_t;
 void ui_set_power_off_cb(ui_action_cb_t cb);
 void ui_set_end_ride_cb(ui_action_cb_t cb);
 void ui_set_discard_ride_cb(ui_action_cb_t cb);   /* the "Scarta" button: end the ride and delete its file */
@@ -97,3 +97,10 @@ void ui_show_lap(uint32_t n);   /* strip after a manual lap */
  * bottom of the screen for 6 s; a tap closes it. The text is cleaned already (ov_notify) and never stored. */
 struct ov_notify_s;
 void ui_notify_push(const struct ov_notify_s *n);
+/* One record from the Android app (ov_notify_wire.h), applied under the LVGL lock like ui_notify_push. Malformed: dropped.
+ * Returns true when the record was valid and taken (false: malformed, or notifications off). */
+bool ui_notify_wire(const uint8_t *rec, size_t len);
+/* Bluetooth pairing with a phone (numeric comparison): shows the 6-digit code and two buttons; `answer(true)` when the
+ * code matches. Stays up to 31 s (the pairing timeout) or until ui_pair_close(). Called from the BLE task. */
+void ui_show_pair(uint32_t code, void (*answer)(bool match));
+void ui_pair_close(void);

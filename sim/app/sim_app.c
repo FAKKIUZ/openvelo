@@ -351,6 +351,8 @@ static void pointer_cb(lv_indev_t *i, lv_indev_data_t *data)
     ov_beep_touch(s_down, s_px, s_py);
 }
 
+static void sim_pair_answer(bool match) { fprintf(stderr, "pairing answer: %s\n", match ? "match" : "no match"); }
+
 static void command(char *line, lv_display_t *d)
 {
     int a = 0, b = 0, c = 0;
@@ -371,6 +373,18 @@ static void command(char *line, lv_display_t *d)
             snprintf(m.title, sizeof m.title, "%s", title[a]);
             snprintf(m.text, sizeof m.text, "%s", text[a]);
             ui_notify_push(&m);
+        } else if (a == 4) {   /* the record of the Android app (silent), through the same parser as the radio */
+            const char *t = "Android", *x = "Messaggio dal telefono Android";
+            uint8_t rec[96] = { 1, 1, 7, 0, 0, 0, OV_NOTIFY_F_SILENT, 2, 'a', 'n', (uint8_t)strlen(t) };
+            size_t p = 11;
+            memcpy(rec + p, t, strlen(t)); p += strlen(t);
+            rec[p++] = (uint8_t)strlen(x);
+            memcpy(rec + p, x, strlen(x)); p += strlen(x);
+            ui_notify_wire(rec, p);
+        } else if (a == 5) {   /* pairing code of a phone */
+            ui_show_pair(123456, sim_pair_answer);
+        } else if (a == 6) {   /* a ride question: a pairing code asked now is refused */
+            ui_show_end_ride_popup();
         }
     }
     else if (line[0] == 'c' && n == 1) ui_set_charging(a != 0);   /* c1 on the charger, c0 off */

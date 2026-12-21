@@ -2,10 +2,13 @@
  * Bluetooth radio (docs/NOTIFICHE.md), built when OV_BLE is set (the default, BLE=0 in tools/app_build/run.sh leaves it out).
  * Peripheral that asks the iPhone to connect (ANCS service solicitation), bonds (keys kept in RAM by NimBLE and copied to
  * openvelo/ble/ on eMMC, never to NVS), then subscribes to ANCS, cleans each new notification with ov_notify and queues it. The console shows only the
- * app id and the text lengths, never the text. */
+ * app id and the text lengths, never the text.
+ * Also a GATT server "OpenVelo Notify" for the Android app (docs/NOTIFICHE-ANDROID.md): one write characteristic that
+ * takes the phone's records, only from a link paired with a code (numeric comparison, shown by ui_show_pair). */
 #ifdef OV_BLE
 #include "ov_ble.h"
 #include "ov_notify.h"
+#include "ov_notify_wire.h"
 #include "ui.h"
 #include "ov_blebond.h"
 #include "ov_slot.h"
@@ -21,6 +24,7 @@
 #include "host/ble_hs.h"
 #include "host/util/util.h"
 #include "services/gap/ble_svc_gap.h"
+#include "services/gatt/ble_svc_gatt.h"
 #include "store/config/ble_store_config.h"
 
 void ble_store_config_init(void);   /* in the NimBLE store, not in its header */
@@ -32,6 +36,11 @@ static const ble_uuid128_t UUID_ANCS = BLE_UUID128_INIT(0xD0, 0x00, 0x2D, 0x12, 
 static const ble_uuid128_t UUID_NS = BLE_UUID128_INIT(0xBD, 0x1D, 0xA2, 0x99, 0xE6, 0x25, 0x58, 0x8C, 0xD9, 0x42, 0x01, 0x63, 0x0D, 0x12, 0xBF, 0x9F);
 static const ble_uuid128_t UUID_CP = BLE_UUID128_INIT(0xD9, 0xD9, 0xAA, 0xFD, 0xBD, 0x9B, 0x21, 0x98, 0xA8, 0x49, 0xE1, 0x45, 0xF3, 0xD8, 0xD1, 0x69);
 static const ble_uuid128_t UUID_DS = BLE_UUID128_INIT(0xFB, 0x7B, 0x7C, 0xCE, 0x6A, 0xB3, 0x44, 0xBE, 0xB5, 0x4B, 0xD6, 0x24, 0xE9, 0xC6, 0xEA, 0x22);
+
+/* "OpenVelo Notify" 8015aab7-c60a-49dd-a06a-3a2631789ee1 (write ...aab8, caps ...aab9), little-endian byte order */
+static const ble_uuid128_t UUID_OVN_SVC   = BLE_UUID128_INIT(0xE1, 0x9E, 0x78, 0x31, 0x26, 0x3A, 0x6A, 0xA0, 0xDD, 0x49, 0x0A, 0xC6, 0xB7, 0xAA, 0x15, 0x80);
+static const ble_uuid128_t UUID_OVN_WRITE = BLE_UUID128_INIT(0xE1, 0x9E, 0x78, 0x31, 0x26, 0x3A, 0x6A, 0xA0, 0xDD, 0x49, 0x0A, 0xC6, 0xB8, 0xAA, 0x15, 0x80);
+static const ble_uuid128_t UUID_OVN_CAPS  = BLE_UUID128_INIT(0xE1, 0x9E, 0x78, 0x31, 0x26, 0x3A, 0x6A, 0xA0, 0xDD, 0x49, 0x0A, 0xC6, 0xB9, 0xAA, 0x15, 0x80);
 
 #define ANCS_EVT_ADDED     0
 #define ANCS_FLAG_PREEXIST 0x04
@@ -51,6 +60,7 @@ static struct {
     uint8_t rx[RX_MAX];
     uint16_t rx_len;
     uint32_t n_seen;
+    uint16_t pair_conn;     /* connection waiting for the answer to the pairing code */
 } s = { .conn = BLE_HS_CONN_HANDLE_NONE };
 
 /* ---- bond keys on eMMC (F1 step 2): NimBLE keeps them in RAM, we copy them to openvelo/ble/ after every change ---- */
@@ -227,7 +237,7 @@ static int on_svc(uint16_t conn, const struct ble_gatt_error *err, const struct 
         s.svc_start = svc->start_handle;
         s.svc_end = svc->end_handle;
     } else if (err->status == BLE_HS_EDONE) {
-        if (!s.svc_start) { ESP_LOGW(TAG, "ANCS not found (Share System Notifications off?)"); return 0; }
+        if (!s.svc_start) { ESP_LOGW(TAG, "ANCS not found (an Android phone, or Share System Notifications off)"); return 0; }
         ble_gattc_disc_all_chrs(conn, s.svc_start, s.svc_end, on_chr, NULL);
     } else {
         ESP_LOGW(TAG, "service discovery status %d", err->status);
@@ -241,6 +251,64 @@ static void start_discovery(uint16_t conn)
     s.ready = false;
     int rc = ble_gattc_disc_svc_by_uuid(conn, &UUID_ANCS.u, on_svc, NULL);
     if (rc) ESP_LOGW(TAG, "discovery start rc=%d", rc);
+}
+
+/* ---- GATT server: the Android app ---- */
+
+static int ovn_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    (void)conn; (void)attr; (void)arg;
+    if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
+        uint8_t caps[4];
+        ov_notify_wire_caps(caps);
+        return os_mbuf_append(ctxt->om, caps, sizeof caps) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+    }
+    if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) return BLE_ATT_ERR_UNLIKELY;
+    uint16_t len = OS_MBUF_PKTLEN(ctxt->om);
+    if (len > OV_WIRE_MAX_RECORD) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    uint8_t buf[OV_WIRE_MAX_RECORD];
+    if (os_mbuf_copydata(ctxt->om, 0, len, buf)) return BLE_ATT_ERR_UNLIKELY;
+    bool ok = ui_notify_wire(buf, len);
+    memset(buf, 0, sizeof buf);   /* the raw copy of the notification */
+    /* A bad record gets no error back and no trace: only the verdict is printed, never the text. */
+    printf("NOTIF android %s queue=%u\n", ok ? "taken" : "dropped", ov_notify_count());
+    return 0;
+}
+
+static const struct ble_gatt_svc_def k_svcs[] = {
+    { .type = BLE_GATT_SVC_TYPE_PRIMARY, .uuid = &UUID_OVN_SVC.u,
+      .characteristics = (struct ble_gatt_chr_def[]) {
+          { .uuid = &UUID_OVN_WRITE.u, .access_cb = ovn_access,
+            .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN },   /* AUTHEN: paired with the code */
+          { .uuid = &UUID_OVN_CAPS.u, .access_cb = ovn_access,
+            .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN },
+          { 0 } } },
+    { 0 }
+};
+
+/* ---- pairing code ---- */
+
+/* The answer is injected in the host task: the UI task holds the LVGL lock when it calls us, and the host task may wait for that lock */
+static struct ble_npl_event s_pair_ev;
+static volatile bool s_pair_match;
+
+static void pair_inject(struct ble_npl_event *ev)
+{
+    (void)ev;
+    if (s.conn != s.pair_conn) return;   /* the phone left before the answer: nothing to inject */
+    struct ble_sm_io io;
+    memset(&io, 0, sizeof io);
+    io.action = BLE_SM_IOACT_NUMCMP;
+    io.numcmp_accept = s_pair_match;
+    int rc = ble_sm_inject_io(s.pair_conn, &io);
+    if (rc) ESP_LOGW(TAG, "pairing answer rc=%d", rc);
+}
+
+/* The rider touched "Corrisponde" / "Non corrisponde", or the dialog was refused (UI task, LVGL lock held) */
+static void pair_answer(bool match)
+{
+    s_pair_match = match;
+    ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &s_pair_ev);
 }
 
 /* ---- GAP ---- */
@@ -262,10 +330,20 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
         ESP_LOGI(TAG, "disconnected reason %d", ev->disconnect.reason);
         s.conn = BLE_HS_CONN_HANDLE_NONE;
         s.ready = false;
+        ui_pair_close();
         if (s.running) advertise();
+        break;
+    case BLE_GAP_EVENT_PASSKEY_ACTION:
+        if (ev->passkey.params.action == BLE_SM_IOACT_NUMCMP) {
+            s.pair_conn = ev->passkey.conn_handle;
+            ui_show_pair(ev->passkey.params.numcmp, pair_answer);
+        } else {
+            ESP_LOGW(TAG, "pairing action %d not supported", ev->passkey.params.action);   /* the pairing times out */
+        }
         break;
     case BLE_GAP_EVENT_ENC_CHANGE:
         ESP_LOGI(TAG, "encryption status %d", ev->enc_change.status);
+        ui_pair_close();
         if (ev->enc_change.status == 0) start_discovery(ev->enc_change.conn_handle);
         break;
     case BLE_GAP_EVENT_REPEAT_PAIRING: {
@@ -319,6 +397,13 @@ static void advertise(void)
     f.sol_num_uuids128 = 1;
     int rc = ble_gap_adv_set_fields(&f);
     if (rc) { ESP_LOGW(TAG, "adv fields rc=%d", rc); return; }
+    struct ble_hs_adv_fields r;        /* the advertising data is full (name + ANCS UUID): our service goes in the scan response */
+    memset(&r, 0, sizeof r);
+    r.uuids128 = &UUID_OVN_SVC;
+    r.num_uuids128 = 1;
+    r.uuids128_is_complete = 1;
+    rc = ble_gap_adv_rsp_set_fields(&r);
+    if (rc) ESP_LOGW(TAG, "scan response rc=%d", rc);
     struct ble_gap_adv_params p;
     memset(&p, 0, sizeof p);
     p.conn_mode = BLE_GAP_CONN_MODE_UND;
@@ -356,17 +441,22 @@ int ov_ble_start(void)
     }
     esp_err_t err = nimble_port_init();
     if (err) { ESP_LOGW(TAG, "nimble_port_init %d", (int)err); return -1; }
+    ble_npl_event_init(&s_pair_ev, pair_inject, NULL);
     ble_hs_cfg.reset_cb = on_reset;
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
-    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;   /* "just works": the iPhone asks the user to accept */
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_YESNO;     /* a phone that asks for protection against a man in the middle gets the code (numeric comparison); without it, "just works" */
     ble_hs_cfg.sm_bonding = 1;
     ble_hs_cfg.sm_sc = 1;
     ble_hs_cfg.sm_mitm = 0;
     ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_svc_gap_init();
+    ble_svc_gatt_init();
     ble_svc_gap_device_name_set("OpenVelo");
+    int grc = ble_gatts_count_cfg(k_svcs);
+    if (!grc) grc = ble_gatts_add_svcs(k_svcs);
+    if (grc) ESP_LOGW(TAG, "gatt server rc=%d (Android app will not work)", grc);
     ble_store_config_init();                            /* RAM store (NVS_PERSIST is off); bond_load wraps it with the eMMC copy */
     bond_load();
     s.running = true;

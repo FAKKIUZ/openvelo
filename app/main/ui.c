@@ -12,6 +12,7 @@
 #include "units.h"
 #include "ov_beep.h"
 #include "ov_notify.h"
+#include "ov_notify_wire.h"
 #include "ov_bt.h"
 #include "ov_goal.h"
 #include "lvgl_compat.h"
@@ -498,20 +499,31 @@ void ui_set_actions(ui_action_cb_t on_start, ui_action_cb_t on_usb, ui_action_cb
 
 /* ---- confirmation popups ------------------------------------------------ */
 
+static void (*s_pair_answer)(bool);
+static char s_pair_code[12];   /* "123 456", big in the pairing dialog */
+
 static void popup_timeout_cb(lv_timer_t *t)
 {
     s_popup_timer = NULL;
+    if (s_popup_kind == UI_POPUP_BTPAIR) s_pair_answer = NULL;   /* the stack times out too: nothing to answer */
     ui_hide_popup();
 }
 
 /* buttons of a dialog: what they do when touched */
-enum { DA_OK, DA_DISCARD, DA_CANCEL, DA_RESUME, DA_RECOVER, DA_DROP };
+enum { DA_OK, DA_DISCARD, DA_CANCEL, DA_RESUME, DA_RECOVER, DA_DROP, DA_PAIR_YES, DA_PAIR_NO };
 static ui_action_cb_t s_on_recover, s_on_drop;
 
 static void popup_btn_cb(lv_event_t *e)
 {
     int act = (int)(intptr_t)lv_event_get_user_data(e);
     ui_action_cb_t cb = NULL;
+    if (act == DA_PAIR_YES || act == DA_PAIR_NO) {
+        void (*ans)(bool) = s_pair_answer;
+        s_pair_answer = NULL;
+        ui_hide_popup();
+        if (ans) ans(act == DA_PAIR_YES);   /* the stack decides: a wrong code fails the pairing */
+        return;
+    }
     if (act == DA_OK) cb = s_popup_kind == UI_POPUP_POWER ? s_on_power_off : s_on_end_ride;
     else if (act == DA_DISCARD) cb = s_on_discard_ride;
     else if (act == DA_RESUME) cb = ride_resume;
@@ -574,6 +586,12 @@ static void show_popup(ui_popup_t kind, const char *title, const char *text, con
     lv_obj_set_width(h, LV_PCT(100));
     lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(h, tr(title));
+    if (kind == UI_POPUP_BTPAIR) {   /* the six digits are what the rider compares: big */
+        lv_obj_t *cd = tlabel(c, &lv_font_montserrat_28, &theme_st_text);
+        lv_obj_set_width(cd, LV_PCT(100));
+        lv_obj_set_style_text_align(cd, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_text(cd, s_pair_code);
+    }
     if (text[0]) {
         lv_obj_t *m = tlabel(c, &lv_font_montserrat_14, &theme_st_muted);
         lv_obj_set_width(m, LV_PCT(100));
@@ -584,7 +602,7 @@ static void show_popup(ui_popup_t kind, const char *title, const char *text, con
         ov_button(c, btn[i].style, NULL, btn[i].text, BTN_H_SMALL, popup_btn_cb, (void *)(intptr_t)btn[i].act);
     }
     if (kind != UI_POPUP_RECOVER) {   /* that one waits for an answer */
-        s_popup_timer = lv_timer_create(popup_timeout_cb, kind == UI_POPUP_ARRIVAL ? 15000 : 8000, NULL);   /* arrival: the rider is busy stopping */
+        s_popup_timer = lv_timer_create(popup_timeout_cb, kind == UI_POPUP_ARRIVAL ? 15000 : kind == UI_POPUP_BTPAIR ? 31000 : 8000, NULL);   /* arrival: the rider is busy stopping */
         lv_timer_set_repeat_count(s_popup_timer, 1);
     }
     ui_unlock();
@@ -1005,7 +1023,7 @@ static void notif_show(const ov_notify_t *n)
         lv_label_set_text(x, n->text);
     }
     s_notif_until = lv_tick_get() + NOTIF_MS;
-    if (!config_get()->notif_mute) ov_beep_alert(OV_TONE_NOTICE);
+    if (!config_get()->notif_mute && !(n->flags & OV_NOTIFY_F_SILENT)) ov_beep_alert(OV_TONE_NOTICE);
 }
 
 void ui_notify_push(const ov_notify_t *n)
@@ -1013,6 +1031,15 @@ void ui_notify_push(const ov_notify_t *n)
     ui_lock();
     if (!config_get()->notif_off && !ui_charge_screen_active()) ov_notify_push(n);   /* off, or the unit only looks off ("In carica"): nothing is kept */
     ui_unlock();
+}
+
+bool ui_notify_wire(const uint8_t *rec, size_t len)
+{
+    ui_lock();
+    /* off, or the unit only looks off ("In carica"): nothing is kept, as in ui_notify_push */
+    bool ok = !config_get()->notif_off && !ui_charge_screen_active() && ov_notify_wire_apply(rec, len);
+    ui_unlock();
+    return ok;
 }
 
 /* every second, in the LVGL timer */
@@ -1184,6 +1211,30 @@ void ui_show_recover(float km, ui_action_cb_t recover, ui_action_cb_t drop)
     units_far(far, sizeof far, km * 1000, 1);
     snprintf(text, sizeof text, ov_tr("Il dispositivo si \xC3\xA8 spento durante una corsa di\n%s. Vuoi recuperarla?"), far);
     show_popup(UI_POPUP_RECOVER, "Corsa interrotta", text, b, 2);
+}
+
+/* Bluetooth pairing: the phone shows the same 6 digits; the rider compares them (called from the BLE task) */
+void ui_show_pair(uint32_t code, void (*answer)(bool match))
+{
+    static const dlg_btn_t b[] = { { "Corrisponde", B_MAIN, DA_PAIR_YES }, { "Non corrisponde", B_RED, DA_PAIR_NO } };
+    ui_lock();
+    if (s_popup && s_popup_kind != UI_POPUP_BTPAIR) {   /* a question about the ride is open: it stays, the pairing is refused (retry) */
+        ui_unlock();
+        if (answer) answer(false);
+        return;
+    }
+    snprintf(s_pair_code, sizeof s_pair_code, "%03u %03u", (unsigned)(code / 1000 % 1000), (unsigned)(code % 1000));
+    s_pair_answer = answer;
+    show_popup(UI_POPUP_BTPAIR, "Abbinamento Bluetooth", "Uguale a quello sul telefono?", b, 2);
+    ui_unlock();
+}
+
+void ui_pair_close(void)
+{
+    ui_lock();
+    s_pair_answer = NULL;
+    if (s_popup && s_popup_kind == UI_POPUP_BTPAIR) ui_hide_popup();
+    ui_unlock();
 }
 
 static void battery_warning(uint8_t pct)
