@@ -4457,7 +4457,7 @@ static void lang_set_build(lv_obj_t *root, int arg)
     val_row(list, "Formato ora", NULL, config_get()->clock12 ? "12 ore" : "24 ore", pick_open_cb, (void *)(intptr_t)PK_CLOCK);
     st_row(list, ST_TZ);
     tog_row(list, "Ora legale automatica", config_get()->dst_eu, dst_cb, NULL);
-    note(list, "Come fuso orario scegli quello dell'ora solare: l'ora legale si aggiunge da sola.");
+    info(root, "Come fuso orario scegli quello dell'ora solare: l'ora legale si aggiunge da sola.");   /* the "i" button of the title bar */
 }
 static void lang_set_async(void *u) { (void)u; push(lang_set_build, 0, NULL, NULL); }
 static void lang_set_cb(lv_event_t *e) { (void)e; lv_async_call(lang_set_async, NULL); }
