@@ -19,7 +19,11 @@ typedef struct ov_notify_s {
     char app[OV_NOTIFY_APP_MAX];
     char title[OV_NOTIFY_TITLE_MAX];
     char text[OV_NOTIFY_TEXT_MAX];
+    uint8_t flags;            /* OV_NOTIFY_F_*; 0 for ANCS */
 } ov_notify_t;
+
+#define OV_NOTIFY_F_CALL   0x01
+#define OV_NOTIFY_F_SILENT 0x02   /* no beep (Android app asks for it) */
 
 /* Turns UTF-8 `src` into text the fonts can draw: ASCII, Latin-1 and basic Cyrillic stay; typographic quotes,
  * dashes, the ellipsis and the euro sign become ASCII; emoji, invisible and direction marks, control characters and
@@ -28,11 +32,13 @@ typedef struct ov_notify_s {
  * `dst` is always NUL-terminated when cap > 0. Returns the length in bytes. */
 size_t ov_notify_clean(char *dst, size_t cap, const char *src, size_t max_chars);
 
-/* Fills `n` from the three ANCS attributes (NULL = missing), cleaned. False when nothing readable is left. */
-bool ov_notify_from_ancs(ov_notify_t *n, uint32_t id, const char *app, const char *title, const char *text);
+/* Fills `n` from the three attributes (ANCS or the Android record; NULL = missing), cleaned. False when nothing readable is left. */
+bool ov_notify_make(ov_notify_t *n, uint32_t id, const char *app, const char *title, const char *text);
 
 /* Queue of OV_NOTIFY_QUEUE entries. A full queue drops the oldest entry. */
 void ov_notify_push(const ov_notify_t *n);
+/* Drops the entries with this id (an updated or withdrawn notification). Returns how many. */
+unsigned ov_notify_remove(uint32_t id);
 /* Oldest first; the slot is wiped. False when empty. */
 bool ov_notify_pop(ov_notify_t *out);
 unsigned ov_notify_count(void);

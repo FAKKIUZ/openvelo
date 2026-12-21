@@ -1,7 +1,7 @@
 # openvelo: Bluetooth (on by default; BLE=0 in tools/app_build/run.sh leaves it out; the bt component is linked below)
 set(OV_BLE_SRCS "")
 if(OV_BLE)
-    set(OV_BLE_SRCS "ov_ble.c" "ov_blebond.c")
+    set(OV_BLE_SRCS "ov_ble.c" "ov_blebond.c" "ov_notify_wire.c")
 endif()
 # openvelo: our screens and what they need, shared with the PC preview
 set(OV "${CMAKE_CURRENT_LIST_DIR}/../../firmware/components")

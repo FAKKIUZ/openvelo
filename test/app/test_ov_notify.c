@@ -63,20 +63,20 @@ static void cut_cases(void)
 static void ancs_cases(void)
 {
     ov_notify_t n;
-    assert(ov_notify_from_ancs(&n, 7, "com.apple.MobileSMS", "Ada \xE2\x9D\xA4\xEF\xB8\x8F", "ciao") && n.id == 7);
+    assert(ov_notify_make(&n, 7, "com.apple.MobileSMS", "Ada \xE2\x9D\xA4\xEF\xB8\x8F", "ciao") && n.id == 7);
     assert(!strcmp(n.app, "com.apple.MobileSMS") && !strcmp(n.title, "Ada") && !strcmp(n.text, "ciao"));
-    assert(!ov_notify_from_ancs(&n, 8, "x", "\xF0\x9F\x99\x88", NULL));     /* nothing readable: not shown */
-    assert(ov_notify_from_ancs(&n, 9, NULL, NULL, "solo testo") && !n.title[0]);
+    assert(!ov_notify_make(&n, 8, "x", "\xF0\x9F\x99\x88", NULL));     /* nothing readable: not shown */
+    assert(ov_notify_make(&n, 9, NULL, NULL, "solo testo") && !n.title[0]);
     char t[200];
     memset(t, 'b', 150); t[150] = 0;
-    assert(ov_notify_from_ancs(&n, 10, "a", t, t));
+    assert(ov_notify_make(&n, 10, "a", t, t));
     assert(strlen(n.title) == OV_NOTIFY_TITLE_CH && strlen(n.text) == OV_NOTIFY_TEXT_CH);
 }
 
 static ov_notify_t mk(uint32_t id)
 {
     ov_notify_t n;
-    ov_notify_from_ancs(&n, id, "app", "t", "x");
+    ov_notify_make(&n, id, "app", "t", "x");
     return n;
 }
 

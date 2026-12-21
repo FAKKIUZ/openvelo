@@ -99,7 +99,7 @@ size_t ov_notify_clean(char *dst, size_t cap, const char *src, size_t max_chars)
     return keep;
 }
 
-bool ov_notify_from_ancs(ov_notify_t *n, uint32_t id, const char *app, const char *title, const char *text)
+bool ov_notify_make(ov_notify_t *n, uint32_t id, const char *app, const char *title, const char *text)
 {
     memset(n, 0, sizeof *n);
     n->id = id;
@@ -132,6 +132,23 @@ bool ov_notify_pop(ov_notify_t *out)
     s_head = (s_head + 1) % OV_NOTIFY_QUEUE;
     s_count--;
     return true;
+}
+
+unsigned ov_notify_remove(uint32_t id)
+{
+    ov_notify_t keep[OV_NOTIFY_QUEUE];
+    unsigned k = 0, gone = 0;
+    for (unsigned i = 0; i < s_count; i++) {
+        ov_notify_t *e = &s_q[(s_head + i) % OV_NOTIFY_QUEUE];
+        if (e->id == id) gone++; else keep[k++] = *e;
+    }
+    if (!gone) return 0;
+    memset(s_q, 0, sizeof s_q);
+    memcpy(s_q, keep, k * sizeof keep[0]);
+    memset(keep, 0, sizeof keep);
+    s_head = 0;
+    s_count = k;
+    return gone;
 }
 
 unsigned ov_notify_count(void) { return s_count; }
