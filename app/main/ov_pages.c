@@ -2056,26 +2056,55 @@ static void rc_time(rcell_t *c, const char *label, uint32_t ms)
     if (ms >= 1000) snprintf(c->v, sizeof c->v, "%lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60));
 }
 
+/* value with its unit, the name of the value under it */
+static void rcard_cell(lv_obj_t *row, const rcell_t *c, bool big)
+{
+    lv_obj_t *col = plain(row);
+    lv_obj_set_height(col, LV_SIZE_CONTENT);
+    lv_obj_set_flex_grow(col, 1);
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *line = plain(col);
+    lv_obj_set_size(line, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(line, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(line, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_set_style_pad_column(line, GAP_XS, 0);
+    lv_label_set_text(lbl(line, big ? &ov_font_num_22 : &lv_font_montserrat_18, &theme_st_text), c->v);
+    if (c->unit[0]) lv_label_set_text(lbl(line, &lv_font_montserrat_12, &theme_st_muted), c->unit);
+    lv_label_set_text(lbl(col, &lv_font_montserrat_12, &theme_st_muted), c->label);
+}
+
+/* A card per block: the title centred on top, the values in rows under it. */
 static void ride_block(lv_obj_t *list, const char *title, const rcell_t *c, int n, bool big)
 {
     int shown = 0;
     for (int i = 0; i < n; i++) shown += c[i].v[0] != 0;
     if (!shown) return;
     int per = big || shown == 4 ? 2 : 3, k = 0;
-    lv_obj_t *row = NULL;
+    lv_obj_t *card = plain(list);
+    lv_obj_set_size(card, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_add_style(card, &theme_st_panel, 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(card, R_BOX, 0);
+    lv_obj_set_style_pad_hor(card, PAD_H, 0);
+    lv_obj_set_style_pad_ver(card, GAP, 0);
+    lv_obj_set_style_pad_row(card, GAP, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
     if (title) {
-        lv_obj_t *t = lbl(list, &lv_font_montserrat_14, &theme_st_muted);
+        lv_obj_t *t = lbl(card, &lv_font_montserrat_14, &theme_st_muted);
+        lv_obj_set_width(t, LV_PCT(100));
+        lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
         lv_label_set_text(t, title);
-        lv_obj_set_style_pad_top(t, GAP_L, 0);
     }
+    lv_obj_t *row = NULL;
     for (int i = 0; i < n; i++) {
         if (!c[i].v[0]) continue;
         if (k % per == 0) {
-            row = plain(list);
+            row = plain(card);
             lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
             lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
         }
-        cell(row, c[i].label, c[i].v, c[i].unit, big);
+        rcard_cell(row, &c[i], big);
         k++;
     }
 }
@@ -2129,14 +2158,13 @@ static void ride_build(lv_obj_t *root, int idx)
     if (ok) {
         const char *deg = "\xC2\xB0""C";
         bool alt = s_ride.has_ele || f->has_alt;
-        rcell_t sum[6], spd[2], hr[2], cad[2], pw[3], ele[4], gr[2], tp[2];
+        rcell_t sum[5], spd[2], hr[2], cad[2], pw[3], ele[4], gr[2], tp[2];
         rc_num(&sum[0], "Distanza", units_label("km"), f->distance_m >= 0, "%.2f", units_conv("km", f->distance_m / 1000.0));
         rc_time(&sum[1], "Tempo", f->moving_ms >= 1000 ? f->moving_ms : f->timer_ms);
-        rc_num(&sum[2], "Media", units_label("km/h"), f->avg_speed_ms >= 0, "%.1f", units_conv("km/h", f->avg_speed_ms * 3.6));
-        rc_time(&sum[3], "Tempo totale", f->elapsed_ms);
-        rc_num(&sum[4], "Salita", units_label("m"), alt && f->ascent_m >= 0, "%.0f", units_conv("m", f->ascent_m));
-        rc_num(&sum[5], "Calorie", "kcal", f->calories > 0, "%.0f", (double)f->calories);
-        ride_block(list, NULL, sum, 6, true);
+        rc_time(&sum[2], "Tempo totale", f->elapsed_ms);
+        rc_num(&sum[3], "Salita", units_label("m"), alt && f->ascent_m >= 0, "%.0f", units_conv("m", f->ascent_m));
+        rc_num(&sum[4], "Calorie", "kcal", f->calories > 0, "%.0f", (double)f->calories);
+        ride_block(list, NULL, sum, 5, true);
 
         rc_num(&spd[0], "Media", units_label("km/h"), f->avg_speed_ms >= 0, "%.1f", units_conv("km/h", f->avg_speed_ms * 3.6));
         rc_num(&spd[1], "Massima", units_label("km/h"), f->max_speed_ms > 0, "%.1f", units_conv("km/h", f->max_speed_ms * 3.6));
