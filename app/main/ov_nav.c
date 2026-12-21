@@ -462,7 +462,7 @@ static void ui_cb(lv_timer_t *t)
     mapview_turn_zoom(n.valid && n.dist_m <= ZOOM_M);
     if (close && (!was_far || (n.dist_m <= NEAR_M && !was_near))) {
         brief_until = now + BRIEF_MS;
-        if (!config_get()->turn_mute) ov_beep_alert(OV_TONE_NOTICE);   /* turn in sight, then at the turn */
+        if (!config_get()->turn_mute) ov_beep_alert(OV_TONE_START);   /* turn in sight, then at the turn */
     }
     was_far = close;
     was_near = close && n.dist_m <= NEAR_M;

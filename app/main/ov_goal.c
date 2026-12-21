@@ -54,12 +54,15 @@ void ov_goal_value(char *buf, size_t n)
     else snprintf(buf, n, "--");
 }
 
+static bool s_done;
+bool ov_goal_last_done(void) { return s_done; }
+
 bool ov_goal_event(bool riding, bool idle, char *title, size_t nt, char *sub, size_t ns)
 {
     static int told;          /* 50 or 100 once said */
     static int out_s, quiet_s;
     const app_cfg_t *c = config_get();
-    if (idle) { told = 0; out_s = 0; quiet_s = 0; }
+    if (idle) { told = 0; out_s = 0; quiet_s = 0; s_done = false; }
     if (!riding) return false;
 
     if (c->goal_kind == GOAL_ZONE) {
@@ -68,6 +71,7 @@ bool ov_goal_event(bool riding, bool idle, char *title, size_t nt, char *sub, si
         if (quiet_s) quiet_s--;
         if (out_s < ZONE_WAIT_S || quiet_s) return false;
         quiet_s = ZONE_AGAIN_S;
+        s_done = false;
         snprintf(title, nt, "%s", z < c->goal_zone ? "Aumenta il ritmo" : "Rallenta");
         snprintf(sub, ns, ov_tr("Zona %d, obiettivo zona %u"), z, c->goal_zone);
         return true;
@@ -77,6 +81,7 @@ bool ov_goal_event(bool riding, bool idle, char *title, size_t nt, char *sub, si
     int mark = p >= 100 ? 100 : p >= 50 ? 50 : 0;
     if (mark <= told) return false;
     told = mark;
+    s_done = mark == 100;
     char want[16];
     ov_goal_label(want, sizeof want);
     snprintf(title, nt, "%s", mark == 100 ? "Obiettivo raggiunto" : "Metà obiettivo");

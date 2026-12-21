@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include "units.h"
 #include "ov_beep.h"
 #include "ov_notify.h"
@@ -472,7 +473,7 @@ void ui_set_mode(ride_mode_t mode)
     ui_lock();
     if (mode != RIDE_PAUSED) ov_pages_close_all();   /* started, resumed or ended: the pause page goes */
     ov_bar_set_rec(mode == RIDE_RIDING ? 1 : mode == RIDE_PAUSED ? 2 : 0);
-    if (mode != s_mode) ov_beep_alert(mode == RIDE_RIDING ? OV_TONE_START : OV_TONE_PAUSE);
+    if (mode != s_mode) ov_beep_alert(mode == RIDE_IDLE ? OV_TONE_END : s_mode == RIDE_IDLE ? OV_TONE_START : OV_TONE_PAUSE);   /* start, end; pause and resume are the same short tone */
     if ((mode == RIDE_RIDING && s_mode == RIDE_IDLE) || mode == RIDE_IDLE) mapview_recenter();   /* a dragged map does not outlive the ride */
     if (mode == RIDE_IDLE) ov_lock_set(false);
     s_mode = mode;
@@ -555,7 +556,7 @@ static void show_popup(ui_popup_t kind, const char *title, const char *text, con
     ui_lock();
     if (s_popup) ui_hide_popup();
     ov_power_wake();   /* a question nobody can see is no question */
-    ov_beep_alert(kind == UI_POPUP_POWER ? OV_TONE_CLICK : OV_TONE_NOTICE);   /* the power question: one short beep */
+    ov_beep_alert(kind == UI_POPUP_POWER || kind == UI_POPUP_END_RIDE ? OV_TONE_CLICK : kind == UI_POPUP_ARRIVAL ? OV_TONE_ARRIVED : OV_TONE_NOTICE);   /* the power and end-ride questions: one short beep */
     lv_display_trigger_activity(NULL);
     s_popup_kind = kind;
     s_popup = lv_obj_create(lv_layer_top());
@@ -922,10 +923,23 @@ static void pause_card_update(bool on)
     lv_obj_remove_flag(s_pause_icon, LV_OBJ_FLAG_CLICKABLE);
 }
 
+/* the tone of a strip when it comes up; -1 = none here (the goal strip sounds at every event, see strips_tick_cb) */
+static int strip_tone(int id)
+{
+    switch (id) {
+    case STRIP_OFFROUTE: return OV_TONE_OFF_ROUTE;
+    case STRIP_LAP: return OV_TONE_CLICK;
+    case STRIP_GPS: case STRIP_SENSOR: return OV_TONE_LOST;
+    case STRIP_GOAL: return -1;
+    default: return OV_TONE_NOTICE;
+    }
+}
+
 static void strip_set(int id, bool on, int color, const char *title, const char *sub)
 {
     strip_t *s = &s_strip[id];
-    if (on && !s->on) ov_beep_alert(id == STRIP_OFFROUTE ? OV_TONE_OFF_ROUTE : id == STRIP_LAP ? OV_TONE_START : OV_TONE_NOTICE);
+    int tone = strip_tone(id);
+    if (on && !s->on && tone >= 0) ov_beep_alert(tone);
     if (on && (!s->on || (id == STRIP_SENSOR && strcmp(s->title, title)))) s->closed = false;   /* another sensor lost: show it */
     s->on = on;
     if (!on) return;
@@ -1014,6 +1028,19 @@ static bool notif_is_call(const ov_notify_t *n)
     return (n->flags & OV_NOTIFY_F_CALL) || !strcmp(n->app, "com.apple.mobilephone") || !strcmp(n->app, "com.apple.facetime");
 }
 
+/* chat apps: ANCS sends the bundle id, Android a readable name */
+static bool notif_is_message(const ov_notify_t *n)
+{
+    static const char *const k_chat[] = {
+        "com.apple.MobileSMS", "net.whatsapp.WhatsApp", "ph.telegra.Telegraph", "com.burbn.instagram",
+        "org.whispersystems.signal", "com.facebook.Messenger",
+        "Messaggi", "Messages", "SMS", "WhatsApp", "Telegram", "Instagram", "Signal", "Messenger",
+    };
+    for (size_t i = 0; i < sizeof k_chat / sizeof k_chat[0]; i++)
+        if (!strcasecmp(n->app, k_chat[i])) return true;
+    return false;
+}
+
 static void notif_show(const ov_notify_t *n)
 {
     const theme_colors_t *tc = theme_colors();
@@ -1057,7 +1084,8 @@ static void notif_show(const ov_notify_t *n)
         lv_label_set_text(x, n->text);
     }
     s_notif_until = lv_tick_get() + NOTIF_MS;
-    if (!config_get()->notif_mute && !(n->flags & OV_NOTIFY_F_SILENT)) ov_beep_alert(OV_TONE_NOTICE);
+    if (!config_get()->notif_mute && !(n->flags & OV_NOTIFY_F_SILENT))
+        ov_beep_alert(notif_is_call(n) ? OV_TONE_CALL : notif_is_message(n) ? OV_TONE_MESSAGE : OV_TONE_NOTICE);
 }
 
 void ui_notify_push(const ov_notify_t *n)
@@ -1106,6 +1134,13 @@ static void strips_tick_cb(lv_timer_t *t)
     bool gps_lost = riding && g.baud != 0 && !g.valid;
     lost_s = gps_lost ? lost_s + 1 : 0;
     strip_set(STRIP_GPS, lost_s >= 5, SC_WARN, "GPS perso", "Cerco il segnale...");
+    static bool had_fix, lost_shown;   /* one tone for the first fix, one when it is back after "GPS perso" */
+    if (lost_s >= 5) lost_shown = true;
+    if (g.baud != 0 && g.valid) {
+        if (!had_fix || lost_shown) ov_beep_alert(OV_TONE_GPS_FIX);
+        had_fix = true;
+        lost_shown = false;
+    }
 
     strip_set(STRIP_SENSOR, ov_pages_sensor_lost(riding, buf, sizeof buf), SC_ALERT, buf, "Provo a riconnettere...");
 
@@ -1137,7 +1172,7 @@ static void strips_tick_cb(lv_timer_t *t)
     uint32_t arrived = ov_back_arrived();
     if (arrived_init && arrived != arrived_seen && riding) {   /* back on the track after being off it */
         ui_toast_icon(UI_TOAST_OK, "Di nuovo sul percorso");
-        ov_beep_alert(OV_TONE_START);
+        ov_beep_alert(OV_TONE_GPS_FIX);   /* same as the GPS fix, as the user chose */
     }
     arrived_seen = arrived;
     arrived_init = true;
@@ -1147,6 +1182,7 @@ static void strips_tick_cb(lv_timer_t *t)
     char gt[48], gs[64];
     if (ov_goal_event(riding, s_mode == RIDE_IDLE, gt, sizeof gt, gs, sizeof gs)) {
         strip_set(STRIP_GOAL, true, SC_INFO, gt, gs);
+        ov_beep_alert(ov_goal_last_done() ? OV_TONE_ARRIVED : OV_TONE_START);   /* every event, even with the strip still up; the goal reached = arrival tone */
         s_strip[STRIP_GOAL].until_ms = lv_tick_get() + 6000;
         s_strip[STRIP_GOAL].closed = false;
     }
