@@ -93,6 +93,41 @@ static void apply_cases(void)
     assert(c[0] == 1 && c[1] == 40 && c[2] == 100 && c[3] == 185);
 }
 
+/* The device keeps 47 bytes of title and 111 of text: a longer one ends with "...". Without those dots it is the start of the input. */
+static bool starts_input(const char *parsed, const char *input)
+{
+    size_t n = strlen(parsed);
+    if (n >= 3 && !strcmp(parsed + n - 3, "...")) n -= 3;
+    return strncmp(parsed, input, n) == 0;
+}
+
+/* samples/notify-records.txt: records the Android app (Kotlin Encoder) must produce; the device must accept every one.
+ * Columns: id, flags, app, title, text (as Android gave them), record in hex. The parsed strings are the start of the inputs. */
+static void golden(void)
+{
+    FILE *f = fopen("samples/notify-records.txt", "r");
+    char line[1024];
+    int n = 0;
+    assert(f);
+    while (fgets(line, sizeof line, f)) {
+        if (line[0] == '#' || line[0] == '\n') continue;
+        char *col[6];
+        char *p = line;
+        for (int i = 0; i < 6; i++) { col[i] = p; p = strchr(p, i < 5 ? '\t' : '\n'); assert(p); *p++ = 0; }
+        uint8_t rec[256];
+        size_t len = strlen(col[5]) / 2;
+        assert(len <= sizeof rec);
+        for (size_t i = 0; i < len; i++) { unsigned v; assert(sscanf(col[5] + 2 * i, "%2x", &v) == 1); rec[i] = (uint8_t)v; }
+        ov_wire_msg_t m;
+        if (!ov_notify_wire_parse(rec, len, &m)) { printf("FAIL: golden case %s rejected\n", col[0]); assert(0); }
+        assert(m.op == OV_WIRE_OP_ADD && m.n.id == (uint32_t)strtoul(col[0], NULL, 10) && m.n.flags == (uint8_t)atoi(col[1]));
+        assert(starts_input(m.n.title, col[3]) && starts_input(m.n.text, col[4]));
+        n++;
+    }
+    fclose(f);
+    assert(n >= 7);
+}
+
 static void fuzz(void)
 {
     uint8_t b[OV_WIRE_MAX_RECORD + 8]; ov_wire_msg_t m;
@@ -107,7 +142,7 @@ static void fuzz(void)
 
 int main(void)
 {
-    ok_cases(); bad_cases(); limits(); apply_cases(); fuzz();
+    ok_cases(); bad_cases(); limits(); apply_cases(); golden(); fuzz();
     puts("notify wire: ok");
     return 0;
 }
