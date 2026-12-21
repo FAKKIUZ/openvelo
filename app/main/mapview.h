@@ -38,6 +38,7 @@ void mapview_detach(void);
 bool mapview_owns(const lv_obj_t *obj);   /* a widget of the attached map (a drag there pans, it is no page swipe) */
 void mapview_set_visible(bool visible);   /* the page is shown / hidden */
 void mapview_zoom_by(int delta);
+void mapview_recenter(void);       /* back to the GPS position (button "Recenter", start and end of a ride); LVGL task */
 /* openvelo: close-up while a turn is near; the previous zoom comes back, a manual zoom wins. */
 void mapview_turn_zoom(bool near);
 bool mapview_visible(void);

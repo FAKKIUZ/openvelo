@@ -472,6 +472,7 @@ void ui_set_mode(ride_mode_t mode)
     if (mode != RIDE_PAUSED) ov_pages_close_all();   /* started, resumed or ended: the pause page goes */
     ov_bar_set_rec(mode == RIDE_RIDING ? 1 : mode == RIDE_PAUSED ? 2 : 0);
     if (mode != s_mode) ov_beep_alert(mode == RIDE_RIDING ? OV_TONE_START : OV_TONE_PAUSE);
+    if ((mode == RIDE_RIDING && s_mode == RIDE_IDLE) || mode == RIDE_IDLE) mapview_recenter();   /* a dragged map does not outlive the ride */
     if (mode == RIDE_IDLE) ov_lock_set(false);
     s_mode = mode;
     set_ring(mode != RIDE_IDLE && s_page_idx >= PAGE_FIRST_DATA);   /* stay on the page when pausing/resuming */

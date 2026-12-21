@@ -1412,16 +1412,22 @@ static void pan_cb(lv_event_t *e)
     sign_place();   /* the town sign moves above Recenter */
 }
 
-static void recenter_cb(lv_event_t *e)
+void mapview_recenter(void)
 {
-    (void)e;
+    if (!s_mtx) return;   /* the map is not created yet */
     xSemaphoreTake(s_mtx, portMAX_DELAY);
     s_panned = false;
     if (s_have_pos && !s_override) { s_lat = s_gps_lat; s_lon = s_gps_lon; }
     xSemaphoreGive(s_mtx);
-    lv_obj_add_flag(s_btn_recenter, LV_OBJ_FLAG_HIDDEN);
+    if (s_btn_recenter) lv_obj_add_flag(s_btn_recenter, LV_OBJ_FLAG_HIDDEN);
     sign_place();
     if (s_visible && s_task) xTaskNotifyGive(s_task);
+}
+
+static void recenter_cb(lv_event_t *e)
+{
+    (void)e;
+    mapview_recenter();
 }
 
 /* "Remove the route": asks first, the page owns the dialog (openvelo canvas TogliPercorso). */
