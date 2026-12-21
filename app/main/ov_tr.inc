@@ -391,7 +391,7 @@ T("Mostra le notifiche", "Show notifications", "Показывать уведо�
 T("Suono", "Sound", "Звук")
 T("Mostra il testo", "Show the text", "Показывать текст")
 T("Arrivano dal telefono via Bluetooth, che si accende in Connessioni. Senza testo si vede solo il titolo. Il testo non viene salvato.", "They come from the phone over Bluetooth, which is switched on in Connections. Without the text only the title shows. The text is never saved.", "Приходят с телефона по Bluetooth, он включается в разделе «Подключения». Без текста виден только заголовок. Текст не сохраняется.")
-T("Percorsi e nomi si caricano dal telefono via Wi-Fi: con il Bluetooth acceso può essere instabile. Il Wi-Fi si accende solo quando serve. Strava non è ancora disponibile.", "Routes and names load from the phone over Wi-Fi: with Bluetooth on it may be unstable. Wi-Fi turns on only when needed. Strava is not available yet.", "Маршруты и названия загружаются с телефона по Wi-Fi: при включённом Bluetooth он может работать нестабильно. Wi-Fi включается только при необходимости. Strava пока недоступна.")
+T("Percorsi e nomi si caricano dal telefono via Wi-Fi, che si accende solo quando serve. Strava non è ancora disponibile.", "Routes and names load from the phone over Wi-Fi, which turns on only when needed. Strava is not available yet.", "Маршруты и названия загружаются с телефона по Wi-Fi, он включается только при необходимости. Strava пока недоступна.")
 T("Percorsi e nomi", "Routes and names", "Маршруты и имена")
 T("Rete non valida", "Invalid network", "Неверная сеть")
 T("Spegni", "Power off", "Выключить")

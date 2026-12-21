@@ -22,7 +22,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
-#include "ov_ble_spike.h"
+#include "ov_ble.h"
 #include "esp_timer.h"
 #include "esp_rom_crc.h"
 #include "driver/usb_serial_jtag.h"
@@ -325,12 +325,12 @@ static void handle(char *cmd)
         const char *a = strtok_r(NULL, " ", &save);
         if (a) { nrf_link_send_ctrl(2, 0x01, (uint8_t)atoi(a), 0); printf("beep %d\n", atoi(a)); }
         else printf("beep failed\n");
-#ifdef OV_BLE_SPIKE
+#ifdef OV_BLE
     } else if (!strcmp(w, "ble")) {
         const char *a = strtok_r(NULL, " ", &save);
-        if (a && !strcmp(a, "on")) printf("ble on rc=%d\n", ov_ble_spike_start());
-        else if (a && !strcmp(a, "off")) { ov_ble_spike_stop(); printf("ble off\n"); }
-        else ov_ble_spike_status();
+        if (a && !strcmp(a, "on")) printf("ble on rc=%d\n", ov_ble_start());
+        else if (a && !strcmp(a, "off")) { ov_ble_stop(); printf("ble off\n"); }
+        else ov_ble_status();
 #endif
     } else if (!strcmp(w, "heap")) {
         printf("heap int %u psram %u\n", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),

@@ -1,7 +1,7 @@
-# openvelo: BLE spike (BLE=1 DEV=1 in tools/app_build/run.sh): one source, never in a release (the bt component is linked below)
+# openvelo: Bluetooth (on by default; BLE=0 in tools/app_build/run.sh leaves it out; the bt component is linked below)
 set(OV_BLE_SRCS "")
 if(OV_BLE)
-    set(OV_BLE_SRCS "ov_ble_spike.c" "ov_blebond.c")
+    set(OV_BLE_SRCS "ov_ble.c" "ov_blebond.c")
 endif()
 # openvelo: our screens and what they need, shared with the PC preview
 set(OV "${CMAKE_CURRENT_LIST_DIR}/../../firmware/components")
@@ -27,7 +27,7 @@ if(OV_DEV)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE OV_DEVCON=1 OV_SCREEN_MIRROR=1)
 endif()
 if(OV_BLE)
-    target_compile_definitions(${COMPONENT_LIB} PRIVATE OV_BLE_SPIKE=1)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE OV_BLE=1)
     target_link_libraries(${COMPONENT_LIB} PRIVATE idf::bt)   # REQUIRES is read before -D variables exist, so it is added here
 endif()
 

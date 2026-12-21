@@ -18,7 +18,10 @@ if(NOT BOARD STREQUAL "c606")
     endif()
 endif()
 
-# openvelo: BLE spike (docs/NOTIFICHE.md F0), development builds only: -DOV_BLE=1 adds sdkconfig.defaults.ble
+# openvelo: Bluetooth (docs/NOTIFICHE.md) is on by default; -DOV_BLE=0 leaves it out. -DOV_BLE=1 adds sdkconfig.defaults.ble
+if(NOT DEFINED OV_BLE)
+    set(OV_BLE 1)
+endif()
 if(OV_BLE)
     if(NOT DEFINED SDKCONFIG_DEFAULTS)
         set(SDKCONFIG_DEFAULTS "sdkconfig.defaults")   # board c606: the default file list is implicit

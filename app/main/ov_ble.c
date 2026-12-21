@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * BLE spike, phase F0 of docs/NOTIFICHE.md. Development only (-DOV_BLE_SPIKE).
+ * Bluetooth radio (docs/NOTIFICHE.md), built when OV_BLE is set (the default, BLE=0 in tools/app_build/run.sh leaves it out).
  * Peripheral that asks the iPhone to connect (ANCS service solicitation), bonds (keys kept in RAM by NimBLE and copied to
  * openvelo/ble/ on eMMC, never to NVS), then subscribes to ANCS, cleans each new notification with ov_notify and queues it. The console shows only the
  * app id and the text lengths, never the text. */
-#ifdef OV_BLE_SPIKE
-#include "ov_ble_spike.h"
+#ifdef OV_BLE
+#include "ov_ble.h"
 #include "ov_notify.h"
 #include "ui.h"
 #include "ov_blebond.h"
@@ -43,7 +43,8 @@ static const ble_uuid128_t UUID_DS = BLE_UUID128_INIT(0xFB, 0x7B, 0x7C, 0xCE, 0x
 #define RX_MAX     256
 
 static struct {
-    bool running;
+    bool running;           /* switched on: advertising / connected */
+    bool inited;            /* NimBLE started once; it is never torn down (nimble_port_stop + deinit + init panics, see docs/NOTIFICHE.md) */
     uint16_t conn;          /* BLE_HS_CONN_HANDLE_NONE when not connected */
     uint16_t svc_start, svc_end, h_ns, h_cp, h_ds;
     bool ready;             /* both subscriptions written */
@@ -329,7 +330,7 @@ static void advertise(void)
 static void on_sync(void)
 {
     ble_hs_util_ensure_addr(0);
-    advertise();
+    if (s.running) advertise();
 }
 
 static void on_reset(int reason) { ESP_LOGW(TAG, "host reset %d", reason); }
@@ -341,9 +342,18 @@ static void host_task(void *arg)
     nimble_port_freertos_deinit();
 }
 
-int ov_ble_spike_start(void)
+int ov_ble_start(void)
 {
     if (s.running) return 0;
+    if (s.inited) {   /* switched off earlier: the stack is still up, only advertise again */
+        s.running = true;
+        s.conn = BLE_HS_CONN_HANDLE_NONE;
+        s.n_seen = 0;
+        s.rx_len = 0;
+        s.ready = false;
+        if (ble_hs_synced()) advertise();
+        return 0;
+    }
     esp_err_t err = nimble_port_init();
     if (err) { ESP_LOGW(TAG, "nimble_port_init %d", (int)err); return -1; }
     ble_hs_cfg.reset_cb = on_reset;
@@ -360,6 +370,7 @@ int ov_ble_spike_start(void)
     ble_store_config_init();                            /* RAM store (NVS_PERSIST is off); bond_load wraps it with the eMMC copy */
     bond_load();
     s.running = true;
+    s.inited = true;
     s.conn = BLE_HS_CONN_HANDLE_NONE;
     s.n_seen = 0;
     s.rx_len = 0;
@@ -367,7 +378,7 @@ int ov_ble_spike_start(void)
     return 0;
 }
 
-void ov_ble_spike_stop(void)
+void ov_ble_stop(void)
 {
     if (!s.running) return;
     s.running = false;
@@ -375,14 +386,12 @@ void ov_ble_spike_stop(void)
         ble_gap_terminate(s.conn, BLE_ERR_REM_USER_CONN_TERM);
         for (int i = 0; i < 50 && s.conn != BLE_HS_CONN_HANDLE_NONE; i++) vTaskDelay(pdMS_TO_TICKS(20));   /* wait for the disconnect event */
     }
-    ble_gap_adv_stop();
-    nimble_port_stop();
-    nimble_port_deinit();
+    ble_gap_adv_stop();   /* the stack stays up: tearing it down and starting it again panics the host task */
     s.conn = BLE_HS_CONN_HANDLE_NONE;
     s.ready = false;
 }
 
-void ov_ble_spike_status(void)
+void ov_ble_status(void)
 {
     printf("ble running=%d conn=%d ancs_ready=%d seen=%u\n", s.running, s.conn != BLE_HS_CONN_HANDLE_NONE, s.ready,
            (unsigned)s.n_seen);

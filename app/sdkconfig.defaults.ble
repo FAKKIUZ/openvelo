@@ -1,4 +1,4 @@
-# BLE spike (docs/NOTIFICHE.md, F0). Only with BLE=1 DEV=1 tools/app_build/run.sh. Not part of any release.
+# Bluetooth (docs/NOTIFICHE.md). Added by app/CMakeLists.txt unless OV_BLE=0 (tools/app_build/run.sh).
 # Smallest NimBLE: one connection, one bond, no NVS (ADR 008: the bond lives in RAM).
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y

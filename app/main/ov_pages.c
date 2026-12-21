@@ -5224,7 +5224,7 @@ static void services_build(lv_obj_t *root, int arg)
     val_row(list, "Notifiche", NULL, "", notif_cb, NULL);
     val_row(list, "Percorsi e nomi", NULL, "", receive_cb, NULL);
     if (ov_bt_available()) {
-        info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi: con il Bluetooth acceso può essere instabile. Il Wi-Fi si accende solo quando serve. Strava non è ancora disponibile.");
+        info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi, che si accende solo quando serve. Strava non è ancora disponibile.");
     } else
         info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi, che si accende solo quando serve. Bluetooth e Strava non sono ancora disponibili.");
 }

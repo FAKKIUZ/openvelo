@@ -1,5 +1,5 @@
-/* openvelo: Bluetooth switch (Settings > Services). The radio exists only in the BLE development build
- * (BLE=1 DEV=1, docs/NOTIFICHE.md); elsewhere ov_bt_available() is false and the setting is not shown.
+/* openvelo: Bluetooth switch (Settings > Services). The radio is in every build except BLE=0
+ * (tools/app_build/run.sh, docs/NOTIFICHE.md); there ov_bt_available() is false and the setting is not shown.
  * Call from the UI task. SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include <stdbool.h>
