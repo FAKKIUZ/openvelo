@@ -92,6 +92,8 @@ typedef struct {
 static pg_t s_st[MAX_DEPTH];
 static int s_depth;
 static lv_timer_t *s_tick, *s_hint;
+static int s_hint_phase;       /* 0: next tick opens the row, 1: closes it; back to 0 at every start */
+static lv_obj_t *s_hint_row;   /* the row the hint is moving: put back at 0 when the hint is cut short */
 static lv_obj_t *s_dlg;
 static void (*s_start)(void), (*s_end)(void);
 
@@ -203,6 +205,11 @@ static void first_lang_build(lv_obj_t *root, int arg);
 static void hint_stop(void)
 {
     if (s_hint) { lv_timer_delete(s_hint); s_hint = NULL; }
+    if (s_hint_row && lv_obj_is_valid(s_hint_row)) {
+        lv_obj_scroll_to_x(s_hint_row, 0, LV_ANIM_OFF);
+        lv_anim_delete(s_hint_row, NULL);   /* after: stopping it calls swipe_end_cb, which must already see 0 */
+    }
+    s_hint_row = NULL;
 }
 
 static void push(void (*build)(lv_obj_t *, int), int arg, void (*tick)(void), void (*close)(void))
@@ -519,14 +526,16 @@ static lv_obj_t *swipe_row(lv_obj_t *list, int h, idx_cb_t tap, idx_cb_t del, in
 static void hint_cb(lv_timer_t *t)
 {
     lv_obj_t *row = lv_timer_get_user_data(t);
-    static int phase;
-    lv_obj_scroll_to_x(row, phase == 0 ? 60 : 0, LV_ANIM_ON);
-    phase ^= 1;
+    lv_obj_scroll_to_x(row, s_hint_phase == 0 ? 60 : 0, LV_ANIM_ON);
+    if (s_hint_phase) s_hint_row = NULL;   /* closing now by itself: from here the row is the user's */
+    s_hint_phase ^= 1;
 }
 
 static void hint_start(lv_obj_t *row)
 {
     hint_stop();
+    s_hint_row = row;
+    s_hint_phase = 0;
     s_hint = lv_timer_create(hint_cb, 600, row);
     lv_timer_set_repeat_count(s_hint, 2);
     lv_timer_set_auto_delete(s_hint, false);
