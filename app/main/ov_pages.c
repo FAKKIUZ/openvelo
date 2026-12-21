@@ -3103,7 +3103,7 @@ static void st_text(int id, int v, char *b, size_t n)
 static void st_text_big(int id, int v, char *b, size_t n)
 {
     int k = id & 255;
-    if (!v && (k == ST_MAXHR || k == ST_LTHR)) snprintf(b, n, "Auto");
+    if (!v && (k == ST_MAXHR || k == ST_LTHR)) snprintf(b, n, "%s", ov_tr("Auto"));
     else if (k == ST_TZ) snprintf(b, n, "%c%d:%02d", v < 0 ? '-' : '+', abs(v) / 60, abs(v) % 60);   /* "UTC" does not fit */
     else st_text(id, v, b, n);
 }
@@ -4418,7 +4418,7 @@ static void map_set_build(lv_obj_t *root, int arg)
     (void)arg;
     title_bar(root, "Mappa");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
-    static const char *k_turn[] = {"Spente", "Freccia", "Con nomi delle strade"};
+    static const char *k_turn[] = {"Spente", "Solo freccia", "Con nomi"};
     val_row(list, "Indicazioni", NULL, k_turn[ov_nav_mode()], pick_open_cb, (void *)(intptr_t)PK_TURNS);
     tog_row(list, "Cartello paese", ov_townsign_enabled(), townsign_cb, NULL);
     tog_row(list, "Segnale acustico", !config_get()->turn_mute, turnbeep_cb, NULL);
@@ -4709,7 +4709,7 @@ static void diag_build(lv_obj_t *root, int arg)
     lv_obj_t *v = diag_row(c, "Versione");
     lv_label_set_text(v, esp_app_get_description()->version);
     d->up = diag_row(c, "Acceso da");
-    d->mem = diag_row(c, "Memoria libera");
+    d->mem = diag_row(c, "RAM libera");
 
     diag_tick_cb(NULL);
     d->timer = lv_timer_create(diag_tick_cb, 250, NULL);
@@ -4729,7 +4729,7 @@ static void about_build(lv_obj_t *root, int arg)
     lv_obj_t *l = lbl(list, &lv_font_montserrat_14, &theme_st_text);
     lv_obj_set_width(l, LV_PCT(100));
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
-    lv_label_set_text_fmt(l, ov_tr("%s\nversione %s\n\nESP-IDF %s\ncompilato %s\n\nmemoria libera %u KB, PSRAM %u KB\nacceso da %lu s"),
+    lv_label_set_text_fmt(l, ov_tr("%s\nversione %s\n\nESP-IDF %s\ncompilato %s\n\nRAM libera %u KB, PSRAM %u KB\nacceso da %lu s"),
                           BOARD_NAME, d->version, d->idf_ver, d->date,
                           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
                           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
