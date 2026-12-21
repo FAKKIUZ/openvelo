@@ -2,7 +2,7 @@
 
 Short tour of what OpenVelo does on the GEOID CC700 Pro.
 
-**How far to trust this page.** Items marked *(not yet tried on the device)* are in the code and pass the project's tests and the PC simulator, but nobody has used them on a real CC700 Pro yet. Sensors, battery life, Wi-Fi stability and speed on the device are not measured. The interface defaults to Italian; English and Russian are available (Settings > Language and units), Russian and parts of English still need review. This guide uses the English names.
+**How far to trust this page.** Items marked *(not yet tried on the device)* are in the code and pass the project's tests and the PC simulator, but nobody has used them on a real CC700 Pro yet. Sensors, battery life, Wi-Fi stability and speed on the device are not measured. The interface defaults to Italian; English and Russian are available (Settings > Language and region), Russian and parts of English still need review. This guide uses the English names.
 
 ## Keys and touch
 
@@ -71,7 +71,7 @@ Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from p
 
 ![Settings](images/settings.png)
 
-Profile and Zones (calories, heart rate and power zones), Activities, Bikes, Map, Climbs, Display (brightness, auto brightness, sleep), Sounds, Language and units (with time zone and summer time), Connections (Wi-Fi, networks, Bluetooth, Notifications), Buttons, System. System has USB disk, About, Update, Diagnostics, Technical log (the device keeps at most 10 log files in `openvelo/logs/`) and Reset settings, which does not delete rides or routes.
+Profile and Zones (calories, heart rate and power zones), Activities, Bikes, Map, Climbs, Display (brightness, auto brightness, sleep), Sounds, Language and region (units, time format, time zone, summer time), Connections (Wi-Fi, networks, Bluetooth, Notifications), Buttons, System. System has USB disk, About, Update, Diagnostics, Technical log (the device keeps at most 10 log files in `openvelo/logs/`) and Reset settings, which does not delete rides or routes.
 
 ## Updates
 
