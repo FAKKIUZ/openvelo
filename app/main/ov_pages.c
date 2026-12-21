@@ -1131,11 +1131,11 @@ static void receive_tick(void)
                           OV_UPLOAD_URL, info.message, s_rx_loaded[0] ? "\n" : "", s_rx_loaded);
 }
 
-/* Wi-Fi switch (Settings > Services): off = the functions that need the radio do not start, the rider is told why */
+/* Wi-Fi switch (Settings > Connections): off = the functions that need the radio do not start, the rider is told why */
 static bool wifi_gate(void)
 {
     if (config_get()->wifi_on) return true;
-    ui_toast_icon(UI_TOAST_INFO, "Wi-Fi spento. Accendilo in Servizi.");
+    ui_toast_icon(UI_TOAST_INFO, "Wi-Fi spento. Accendilo in Connessioni.");
     return false;
 }
 
@@ -4441,6 +4441,12 @@ static void map_set_async(void *u) { (void)u; push(map_set_build, 0, NULL, NULL)
 static void map_set_cb(lv_event_t *e) { (void)e; lv_async_call(map_set_async, NULL); }
 
 /* language and system ---------------------------------------------------------- */
+static void dst_cb(lv_event_t *e)
+{
+    config_get()->dst_eu = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED) ? 1 : 0;
+    config_save();
+}
+
 static void lang_set_build(lv_obj_t *root, int arg)
 {
     (void)arg;
@@ -4449,6 +4455,9 @@ static void lang_set_build(lv_obj_t *root, int arg)
     val_row(list, "Lingua", NULL, l10n_name(config_get()->language), pick_open_cb, (void *)(intptr_t)PK_LANG);
     val_row(list, "Distanza", NULL, config_get()->imperial ? "mi" : "km", pick_open_cb, (void *)(intptr_t)PK_DIST);
     val_row(list, "Formato ora", NULL, config_get()->clock12 ? "12 ore" : "24 ore", pick_open_cb, (void *)(intptr_t)PK_CLOCK);
+    st_row(list, ST_TZ);
+    tog_row(list, "Ora legale automatica", config_get()->dst_eu, dst_cb, NULL);
+    note(list, "Come fuso orario scegli quello dell'ora solare: l'ora legale si aggiunge da sola.");
 }
 static void lang_set_async(void *u) { (void)u; push(lang_set_build, 0, NULL, NULL); }
 static void lang_set_cb(lv_event_t *e) { (void)e; lv_async_call(lang_set_async, NULL); }
@@ -5116,29 +5125,6 @@ static void wifi_nets_build(lv_obj_t *root, int arg)
 static void wifi_nets_async(void *u) { (void)u; push(wifi_nets_build, 0, NULL, page_closed); }
 static void wifi_menu_cb(lv_event_t *e) { (void)e; lv_async_call(wifi_nets_async, NULL); }
 
-static void dst_cb(lv_event_t *e)
-{
-    config_get()->dst_eu = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED) ? 1 : 0;
-    config_save();
-}
-
-static void time_build(lv_obj_t *root, int arg)
-{
-    (void)arg;
-    title_bar(root, "Wi-Fi e ora");
-    lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
-    st_row(list, ST_TZ);
-    tog_row(list, "Ora legale automatica", config_get()->dst_eu, dst_cb, NULL);
-    {
-        char c[16];
-        snprintf(c, sizeof c, "%d", ov_wifi_count());
-        val_row(list, "Reti Wi-Fi", NULL, c, wifi_menu_cb, NULL);
-    }
-    info(root, "Come fuso orario scegli quello dell'ora solare: l'ora legale si aggiunge da sola. Dalle reti Wi-Fi si aggiornano ora e GPS.");
-}
-static void time_async(void *u) { (void)u; push(time_build, 0, NULL, NULL); }
-static void time_cb(lv_event_t *e) { (void)e; lv_async_call(time_async, NULL); }
-
 static void snd_keys_cb(lv_event_t *e) { config_get()->sound_keys = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED); config_save(); }
 static void snd_touch_cb(lv_event_t *e) { config_get()->sound_touch = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED); config_save(); }
 static void snd_sys_cb(lv_event_t *e) { config_get()->sound_system = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED); config_save(); }
@@ -5185,7 +5171,7 @@ static void keys_build(lv_obj_t *root, int arg)
     info(root, "Sinistro e destro sono sul bordo inferiore, accensione su quello superiore. Tenendo premuto: accensione spegne, destro termina la corsa.");
 }
 
-/* phone notifications: what is shown and how; the Bluetooth switch is in Services */
+/* phone notifications: what is shown and how; the Bluetooth switch is in Connections */
 static void notif_on_cb(lv_event_t *e)
 {
     bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
@@ -5204,7 +5190,7 @@ static void notif_build(lv_obj_t *root, int arg)
     tog_row(list, "Mostra le notifiche", !config_get()->notif_off, notif_on_cb, NULL);
     tog_row(list, "Suono", !config_get()->notif_mute, notif_snd_cb, NULL);
     tog_row(list, "Mostra il testo", !config_get()->notif_title_only, notif_text_cb, NULL);
-    info(root, "Arrivano dal telefono via Bluetooth, che si accende in Servizi. Senza testo si vede solo il titolo. Il testo non viene salvato.");
+    info(root, "Arrivano dal telefono via Bluetooth, che si accende in Connessioni. Senza testo si vede solo il titolo. Il testo non viene salvato.");
 }
 static void notif_async(void *u) { (void)u; push(notif_build, 0, NULL, NULL); }
 static void notif_cb(lv_event_t *e) { (void)e; lv_async_call(notif_async, NULL); }
@@ -5224,16 +5210,22 @@ static void bt_cb(lv_event_t *e)
     ov_bar_apply();   /* the icon in the status bar */
 }
 
-/* services: only what the device can do today; the phone link and Strava are not there yet */
+/* connections: Wi-Fi, saved networks, Bluetooth, phone notifications; Strava is not there yet */
 static void services_build(lv_obj_t *root, int arg)
 {
     (void)arg;
-    title_bar(root, "Servizi");
+    title_bar(root, "Connessioni");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
-    val_row(list, "Percorsi e nomi", NULL, "", receive_cb, NULL);
     tog_row(list, "Wi-Fi", config_get()->wifi_on, wifi_sw_cb, NULL);
+    {
+        char c[16];
+        snprintf(c, sizeof c, "%d", ov_wifi_count());
+        val_row(list, "Reti Wi-Fi", NULL, c, wifi_menu_cb, NULL);
+    }
+    if (ov_bt_available()) tog_row(list, "Bluetooth", config_get()->bt_on, bt_cb, NULL);
+    val_row(list, "Notifiche", NULL, "", notif_cb, NULL);
+    val_row(list, "Percorsi e nomi", NULL, "", receive_cb, NULL);
     if (ov_bt_available()) {
-        tog_row(list, "Bluetooth", config_get()->bt_on, bt_cb, NULL);
         info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi: con il Bluetooth acceso può essere instabile. Il Wi-Fi si accende solo quando serve. Strava non è ancora disponibile.");
     } else
         info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi, che si accende solo quando serve. Bluetooth e Strava non sono ancora disponibili.");
@@ -5259,9 +5251,7 @@ static void settings_build(lv_obj_t *root, int arg)
     nav_row(list, &ov_icon_brightness_17, DISC_SCREEN, "Schermo", NULL, screen_set_cb, NULL, NULL);
     nav_row(list, &ov_icon_speaker_17, DISC_AUDIO, "Suoni", NULL, sound_cb, NULL, NULL);
     nav_row(list, &ov_icon_globe_17, DISC_LANG, "Lingua e unità", NULL, lang_set_cb, NULL, NULL);
-    nav_row(list, &ov_icon_wifi_17, DISC_WIFI, "Wi-Fi e ora", NULL, time_cb, NULL, NULL);
-    nav_row(list, &ov_icon_bell_17, DISC_NOTIF, "Notifiche", NULL, notif_cb, NULL, NULL);
-    nav_row(list, &ov_icon_phone_17, DISC_SERVICES, "Servizi", NULL, services_cb, NULL, NULL);
+    nav_row(list, &ov_icon_phone_17, DISC_SERVICES, "Connessioni", NULL, services_cb, NULL, NULL);
     nav_row(list, &ov_icon_keys_17, DISC_KEYS, "Pulsanti", NULL, keys_cb, NULL, NULL);
     nav_row(list, &ov_icon_gear_17, DISC_SYSTEM, "Sistema", NULL, system_set_cb, NULL, NULL);
 }
