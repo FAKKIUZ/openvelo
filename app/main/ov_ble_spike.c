@@ -6,6 +6,7 @@
 #ifdef OV_BLE_SPIKE
 #include "ov_ble_spike.h"
 #include "ov_notify.h"
+#include "ui.h"
 #include "ov_blebond.h"
 #include "ov_slot.h"
 #include "ov_store.h"
@@ -151,7 +152,7 @@ static int parse_response(void)
     }
     uint32_t uid = (uint32_t)s.rx[1] | ((uint32_t)s.rx[2] << 8) | ((uint32_t)s.rx[3] << 16) | ((uint32_t)s.rx[4] << 24);
     bool ok = ov_notify_from_ancs(&n, uid, app, title, msg);
-    if (ok) ov_notify_push(&n);
+    if (ok) ui_notify_push(&n);
     /* The text is never printed: only the app and the lengths. */
     printf("NOTIF app=%s title=%u text=%u %s queue=%u\n", n.app, (unsigned)strlen(n.title), (unsigned)strlen(n.text),
            ok ? "queued" : "empty", ov_notify_count());

@@ -16,6 +16,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "ov_beep.h"
+#include "ov_notify.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -361,6 +362,16 @@ static void command(char *line, lv_display_t *d)
     else if (line[0] == 'g' && n == 1) s_gps_off = a;
     else if (line[0] == 'w' && n == 1) s_wifi_from_phone = a;
     else if (line[0] == 'b' && n == 1 && a >= 0 && a <= 100) ui_set_battery((uint8_t)a, 3300);
+    else if (line[0] == 'n' && n == 1) {   /* a phone notification: 0 short, 1 long with accents, 2 title only, 3 Cyrillic + Latin-1 */
+        static const char *const title[] = { "Marta", "Gruppo Bici Bergamo", "Promemoria", "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82" };
+        static const char *const text[] = { "Ci vediamo alle 9?", "Domani giro lungo: partenza alle 7.30 dal parcheggio, portate acqua e una camera d'aria. Pi\xC3\xB9 tardi il percorso.", "", "\xD0\x9A\xD0\xB0\xD0\xBA \xD0\xB4\xD0\xB5\xD0\xBB\xD0\xB0? Caff\xC3\xA8 pi\xC3\xB9 tardi" };
+        ov_notify_t m = { .id = 1 };
+        if (a >= 0 && a < 4) {
+            snprintf(m.title, sizeof m.title, "%s", title[a]);
+            snprintf(m.text, sizeof m.text, "%s", text[a]);
+            ui_notify_push(&m);
+        }
+    }
     else if (line[0] == 'c' && n == 1) ui_set_charging(a != 0);   /* c1 on the charger, c0 off */
     else if (line[0] == 's' && n == 1) {
         s_hr_on = a != 0;

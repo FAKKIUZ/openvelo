@@ -11,6 +11,7 @@
 #include <string.h>
 #include "units.h"
 #include "ov_beep.h"
+#include "ov_notify.h"
 #include "ov_goal.h"
 #include "lvgl_compat.h"
 #include "esp_heap_caps.h"
@@ -953,6 +954,80 @@ static void goal_line(void)
     lv_obj_set_style_bg_color(line, theme_colors()->accent, 0);
 }
 
+/* Phone notification: a band at the bottom (the warning strips are at the top, so they never compete), 6 s, a tap closes it.
+ * One at a time; the next one comes 1 s later. The text lives only in the label and in the queue (ov_notify). */
+#define NOTIF_MS 6000
+static lv_obj_t *s_notif;
+static uint32_t s_notif_until;
+static int s_notif_gap;
+
+static void notif_close_async(void *u)
+{
+    (void)u;
+    if (s_notif) { lv_obj_delete(s_notif); s_notif = NULL; }
+    s_notif_gap = 1;
+}
+static void notif_tap_cb(lv_event_t *e)
+{
+    (void)e;
+    lv_async_call(notif_close_async, NULL);   /* the band deletes itself: not from inside its own event */
+}
+
+static void notif_show(const ov_notify_t *n)
+{
+    s_notif = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_notif);
+    lv_obj_set_size(s_notif, LCD_H_RES - 2 * GAP_XS, LV_SIZE_CONTENT);
+    lv_obj_align(s_notif, LV_ALIGN_BOTTOM_MID, 0, -GAP_XS);
+    lv_obj_set_style_pad_ver(s_notif, GAP, 0);
+    lv_obj_set_style_pad_hor(s_notif, PAD_H, 0);
+    lv_obj_set_style_pad_row(s_notif, GAP_XS, 0);
+    lv_obj_set_style_bg_opa(s_notif, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(s_notif, theme_colors()->accent, 0);
+    lv_obj_set_style_radius(s_notif, R_PANEL, 0);
+    lv_obj_set_flex_flow(s_notif, LV_FLEX_FLOW_COLUMN);
+    lv_obj_add_flag(s_notif, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_notif, notif_tap_cb, LV_EVENT_CLICKED, NULL);
+    int w = LCD_H_RES - 2 * GAP_XS - 2 * PAD_H;
+    if (n->title[0]) {
+        lv_obj_t *t = label(s_notif, &lv_font_montserrat_20, lv_color_white());
+        lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+        lv_obj_set_size(t, w, 24);   /* one line */
+        lv_label_set_text(t, n->title);
+    }
+    if (n->text[0]) {
+        lv_obj_t *x = label(s_notif, &lv_font_montserrat_14, lv_color_white());
+        lv_label_set_long_mode(x, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(x, w);
+        lv_label_set_text(x, n->text);
+    }
+    s_notif_until = lv_tick_get() + NOTIF_MS;
+    ov_beep_alert(OV_TONE_NOTICE);
+}
+
+void ui_notify_push(const ov_notify_t *n)
+{
+    ui_lock();
+    ov_notify_push(n);
+    ui_unlock();
+}
+
+/* every second, in the LVGL timer */
+static void notif_tick(void)
+{
+    if (s_notif) {
+        if ((int32_t)(lv_tick_get() - s_notif_until) >= 0) notif_close_async(NULL);
+        return;
+    }
+    if (s_notif_gap > 0) { s_notif_gap--; return; }
+    if (s_popup) return;   /* a dialog has buttons at the bottom: the notification waits in the queue */
+    ov_notify_t n;
+    if (ov_notify_pop(&n)) {
+        notif_show(&n);
+        memset(&n, 0, sizeof n);
+    }
+}
+
 /* one second at a time: which conditions hold, and the arrival dialog */
 static void strips_tick_cb(lv_timer_t *t)
 {
@@ -1014,6 +1089,7 @@ static void strips_tick_cb(lv_timer_t *t)
     if (s_strip[STRIP_GOAL].on && (int32_t)(lv_tick_get() - s_strip[STRIP_GOAL].until_ms) >= 0) s_strip[STRIP_GOAL].on = false;
     goal_line();
     strip_render();
+    notif_tick();
 
     /* the end of the route: ask once per ride, only after some riding in this ride (a loop starts where it ends) */
     if (s_mode == RIDE_IDLE) arrived_shown = false;

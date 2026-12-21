@@ -14,7 +14,7 @@
 #define OV_NOTIFY_TEXT_CH   100
 #define OV_NOTIFY_QUEUE     4
 
-typedef struct {
+typedef struct ov_notify_s {
     uint32_t id;
     char app[OV_NOTIFY_APP_MAX];
     char title[OV_NOTIFY_TITLE_MAX];

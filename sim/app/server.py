@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 FRAME = 240 * 320 * 2
 HERE = os.path.dirname(os.path.abspath(__file__))
-ARGS = {"p": 3, "k": 2, "v": 1, "t": 1, "r": 0, "g": 1, "b": 1, "s": 1, "c": 1}
+ARGS = {"p": 3, "k": 2, "v": 1, "t": 1, "r": 0, "g": 1, "b": 1, "s": 1, "c": 1, "n": 1}
 
 
 class Sim:

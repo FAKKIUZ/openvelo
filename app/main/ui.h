@@ -92,3 +92,7 @@ typedef enum { UI_TOAST_TEXT, UI_TOAST_TRASH, UI_TOAST_UNDO, UI_TOAST_OK, UI_TOA
 void ui_toast_icon(ui_toast_kind_t kind, const char *text);
 int ui_strip_bottom(void);   /* lower edge of the warning strip under the status bar, 0 with none */
 void ui_show_lap(uint32_t n);   /* strip after a manual lap */
+/* Phone notification (docs/NOTIFICHE.md, F1 step 3): queued from any task, shown by the LVGL timer as a band at the
+ * bottom of the screen for 6 s; a tap closes it. The text is cleaned already (ov_notify) and never stored. */
+struct ov_notify_s;
+void ui_notify_push(const struct ov_notify_s *n);
