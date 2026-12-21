@@ -12,6 +12,7 @@
 #include "units.h"
 #include "ov_beep.h"
 #include "ov_notify.h"
+#include "ov_bt.h"
 #include "ov_goal.h"
 #include "lvgl_compat.h"
 #include "esp_heap_caps.h"
@@ -1011,7 +1012,7 @@ static void notif_show(const ov_notify_t *n)
 void ui_notify_push(const ov_notify_t *n)
 {
     ui_lock();
-    if (!config_get()->notif_off) ov_notify_push(n);   /* off: nothing is kept */
+    if (!config_get()->notif_off && !ui_charge_screen_active()) ov_notify_push(n);   /* off, or the unit only looks off ("In carica"): nothing is kept */
     ui_unlock();
 }
 
@@ -1309,6 +1310,15 @@ void ui_show_charge_screen(void)
 }
 
 bool ui_charge_screen_active(void) { return s_chg != NULL; }
+
+/* starting or stopping the radio takes a while and needs a big stack: not in the nRF link task */
+static void bt_apply_cb(void *u) { (void)u; ov_bt_apply(); }
+void ui_bt_apply_async(void)
+{
+    ui_lock();
+    lv_async_call(bt_apply_cb, NULL);
+    ui_unlock();
+}
 
 void ui_hide_charge_screen(void)
 {

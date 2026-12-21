@@ -23,6 +23,7 @@ void ui_boot_hide(void);      /* no logo when the cable started the unit */
 void ui_boot_show(void);      /* the logo again, when the power hold leaves the charging screen */
 void ui_boot_restart(void);   /* the logo counts its time from the moment the screen lights */
 bool ui_charge_screen_active(void);
+void ui_bt_apply_async(void);   /* from another task: Bluetooth on or off as set, run on the screen task (ov_bt_apply) */
 void ui_hide_charge_screen(void);
 void ui_set_unplugged_cb(ui_action_cb_t cb);   /* the cable left while the charge screen was up: switch off */
 void ui_set_nrf(bool alive, uint8_t reason, const uint8_t fw[3]);

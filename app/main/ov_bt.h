@@ -5,4 +5,4 @@
 #include <stdbool.h>
 
 bool ov_bt_available(void);   /* this firmware has a Bluetooth radio driver */
-void ov_bt_apply(void);       /* starts or stops the radio to match config bt_on (no-op without a driver) */
+void ov_bt_apply(void);       /* starts or stops the radio to match config bt_on, and off while the "In carica" screen is up (no-op without a driver) */
