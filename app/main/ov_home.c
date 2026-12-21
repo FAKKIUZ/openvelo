@@ -38,7 +38,7 @@ static const char *footer(void)
 }
 
 static ov_home_cb_t s_cb;
-static lv_obj_t *s_rec_dot, *s_rec_time, *s_lock;
+static lv_obj_t *s_rec_dot, *s_lock;
 static int s_rec_state;   /* 0 off, 1 recording, 2 paused: the colour is applied again when the theme changes */
 static lv_obj_t *s_bar, *s_time, *s_temp, *s_gps, *s_sens, *s_sens_n, *s_bt, *s_wifi, *s_bat_box, *s_bat_fill, *s_bat_pct, *s_bat_bolt, *s_bat_halo;
 static lv_obj_t *s_scroll, *s_carousel, *s_dots[OV_PROFILES_MAX], *s_dot_row;
@@ -127,14 +127,6 @@ static void clock_timer_cb(lv_timer_t *t)
     (void)t;
     if (!lv_obj_is_visible(s_time)) return;
     clock_refresh();
-    if (s_rec_time && !lv_obj_has_flag(s_rec_time, LV_OBJ_FLAG_HIDDEN)) {
-        char b[24];
-        field_value(FIELD_SESSION_TIME, b, sizeof b);   /* h:mm:ss -> m:ss under an hour (it runs), h:mm after */
-        const char *shown = b;
-        if (!strncmp(b, "0:", 2)) shown = b + 2;
-        else { char *c = strrchr(b, ':'); if (c) *c = 0; }
-        if (strcmp(lv_label_get_text(s_rec_time), shown)) lv_label_set_text(s_rec_time, shown);
-    }
     if (theme_current() != s_theme_seen) ov_home_theme();   /* auto theme or menu changed it */
 }
 
@@ -144,7 +136,6 @@ static void rec_colors(void)
     if (!s_rec_dot || !s_rec_state) return;
     lv_color_t c = s_rec_state == 1 ? theme_status(TS_RED) : theme_status(TS_AMBER);
     lv_obj_set_style_bg_color(s_rec_dot, c, 0);
-    lv_obj_set_style_text_color(s_rec_time, c, 0);
 }
 
 static void bar_colors(void)
@@ -215,17 +206,12 @@ static void bar_build(lv_obj_t *page)
     lv_label_set_text(s_time, "--:--");
     s_temp = text(bar, &lv_font_montserrat_12, &theme_st_muted);
     lv_label_set_text(s_temp, "");
-    s_rec_dot = plain(bar);   /* recording: red dot and ride time */
+    s_rec_dot = plain(bar);   /* recording: red dot, amber when paused (no ride time: it does not fit) */
     lv_obj_set_size(s_rec_dot, 8, 8);
     lv_obj_set_style_radius(s_rec_dot, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(s_rec_dot, theme_status(TS_RED), 0);
     lv_obj_set_style_bg_opa(s_rec_dot, LV_OPA_COVER, 0);
     lv_obj_add_flag(s_rec_dot, LV_OBJ_FLAG_HIDDEN);
-    s_rec_time = lv_label_create(bar);
-    lv_obj_set_style_text_font(s_rec_time, ui_font(&lv_font_montserrat_14), 0);
-    lv_obj_set_style_text_color(s_rec_time, theme_status(TS_RED), 0);
-    lv_label_set_text(s_rec_time, "0:00");
-    lv_obj_add_flag(s_rec_time, LV_OBJ_FLAG_HIDDEN);
     s_lock = icon(bar, &ov_icon_lock_14, theme_colors()->fg);   /* touch locked */
     lv_obj_add_flag(s_lock, LV_OBJ_FLAG_HIDDEN);
     lv_obj_t *sp = plain(bar);
@@ -300,11 +286,8 @@ void ov_bar_set_rec(int state)   /* 0 off, 1 recording (red), 2 paused (orange) 
     if (state) {
         rec_colors();
         lv_obj_remove_flag(s_rec_dot, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_remove_flag(s_rec_time, LV_OBJ_FLAG_HIDDEN);
-        clock_timer_cb(NULL);
     } else {
         lv_obj_add_flag(s_rec_dot, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(s_rec_time, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
