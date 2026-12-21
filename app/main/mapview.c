@@ -260,6 +260,9 @@ typedef struct { int32_t x0, x1, y0, y1; int w, h; uint16_t *out; mapview_snap_c
 static SemaphoreHandle_t s_job_mtx;
 static snap_job_t s_job;
 static bool s_job_pending;
+/* True only while a snapshot is drawn (under s_mtx, so never during a live render): thin roads without casing,
+ * minor roads only from zoom 15, no street names. The live map is not touched. */
+static bool s_snap;
 static bool s_visible;
 
 /* Heading-up view. The heading is the course between GPS positions at least
@@ -669,6 +672,8 @@ static void joint_disc(float fx, float fy, int width, uint16_t c, uint8_t prio)
     }
 }
 
+#define SNAP_MINOR_ZOOM 15   /* below this zoom a snapshot leaves out residential and service roads */
+
 static void way_cb(const mapfile_way_t *w, void *ctx)
 {
     render_t *r = ctx;
@@ -676,6 +681,7 @@ static void way_cb(const mapfile_way_t *w, void *ctx)
     const style_t *st = look_of_tags(r->map, w->tags, w->tag_count);
     r->blocks++;
     r->points += w->n_points;
+    if (s_snap && !st->area && st->prio == P_MINOR && r->zoom < SNAP_MINOR_ZOOM) return;   /* a snapshot of a long track: main roads only (this also drops dashed tracks, shown from zoom 14) */
     uint16_t color = style_color(st);
     if (st->area && st->light == 0 && st->dark == 0) color = s_dark ? k_bg_dark : k_bg_light;
     /* areas: rings of one polygon arrive as consecutive blocks, the first
@@ -693,8 +699,12 @@ static void way_cb(const mapfile_way_t *w, void *ctx)
     bool cased = !st->area && (st->ol_light || st->ol_dark);
     if (cased) lw += r->zoom >= 17 ? 2 : r->zoom >= 16 ? 1 : r->zoom >= 15 ? 0 : -1;
     cased = cased && r->zoom >= 14;
+    if (s_snap && !st->area && !st->dash && (st->prio == P_MAJOR || st->prio == P_MINOR || st->prio == P_BIKE)) {
+        lw = st->prio == P_MINOR ? 1 : 2;
+        cased = false;
+    }
     int phase = 0;
-    bool named = !config_get()->map_no_street_names && !st->area && r->zoom >= 15 && (st->prio == P_MINOR || st->prio == P_MAJOR || st->prio == P_BIKE);
+    bool named = !s_snap && !config_get()->map_no_street_names && !st->area && r->zoom >= 15 && (st->prio == P_MINOR || st->prio == P_MAJOR || st->prio == P_BIKE);
     mapnames_begin(named ? w->name : NULL);
     float fx0 = 0, fy0 = 0, fpx = 0, fpy = 0;
     for (int i = 0; i < w->n_points; i++) {
@@ -1138,6 +1148,7 @@ static void snapshot_run(const snap_job_t *j)
     int32_t sw = s_w, sh = s_h;
     bool sdark = s_dark;
     s_busy = true;
+    s_snap = true;
     s_w = j->w;
     s_h = j->h;
     s_dark = theme_current() == THEME_DARK;
@@ -1159,6 +1170,7 @@ static void snapshot_run(const snap_job_t *j)
     s_w = sw;   /* mapview_attach waits for s_mtx to change them, so nobody did meanwhile */
     s_h = sh;
     s_dark = sdark;
+    s_snap = false;
     s_shown = false;   /* the buffers hold the snapshot: the live map draws again */
     s_busy = false;
     xSemaphoreGive(s_mtx);
