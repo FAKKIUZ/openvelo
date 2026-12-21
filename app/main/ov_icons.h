@@ -65,6 +65,7 @@ extern const lv_image_dsc_t ov_icon_power_22;
 extern const lv_image_dsc_t ov_icon_power_17;
 extern const lv_image_dsc_t ov_icon_user_17;
 extern const lv_image_dsc_t ov_icon_batt_17;
+extern const lv_image_dsc_t ov_icon_bell_17;
 extern const lv_image_dsc_t ov_icon_trash_32;
 extern const lv_image_dsc_t ov_icon_undo_32;
 extern const lv_image_dsc_t ov_icon_check_32;

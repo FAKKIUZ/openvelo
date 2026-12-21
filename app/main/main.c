@@ -49,6 +49,7 @@
 #include "stats.h"
 #include "fields.h"
 #include "config.h"
+#include "ov_bt.h"
 #include "devcon.h"
 #include "ride.h"
 #include "trip.h"
@@ -426,6 +427,7 @@ void app_main(void)
     devcon_init(inject_key);             /* dev console on the USB port: only in a build with -DOV_DEVCON, otherwise nothing */
     ESP_ERROR_CHECK(ui_port_init());
     ui_create();
+    ov_bt_apply();                       /* Bluetooth as set; only a build with the radio driver does anything */
     ui_set_touch(touch_chip_name());
     ui_set_actions(ride_start, enter_usb_mode, apply_backlight);
     ui_set_usb_reboot_cb(usb_msc_leave_and_restart);

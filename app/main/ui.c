@@ -989,26 +989,29 @@ static void notif_show(const ov_notify_t *n)
     lv_obj_add_flag(s_notif, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_notif, notif_tap_cb, LV_EVENT_CLICKED, NULL);
     int w = LCD_H_RES - 2 * GAP_XS - 2 * PAD_H;
-    if (n->title[0]) {
+    bool title_only = config_get()->notif_title_only;
+    /* title only: a message with no title shows its text on one line instead, so the band is never empty */
+    const char *head = n->title[0] ? n->title : (title_only ? n->text : "");
+    if (head[0]) {
         lv_obj_t *t = label(s_notif, &lv_font_montserrat_20, lv_color_white());
         lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
         lv_obj_set_size(t, w, 24);   /* one line */
-        lv_label_set_text(t, n->title);
+        lv_label_set_text(t, head);
     }
-    if (n->text[0]) {
+    if (!title_only && n->text[0]) {
         lv_obj_t *x = label(s_notif, &lv_font_montserrat_14, lv_color_white());
         lv_label_set_long_mode(x, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(x, w);
         lv_label_set_text(x, n->text);
     }
     s_notif_until = lv_tick_get() + NOTIF_MS;
-    ov_beep_alert(OV_TONE_NOTICE);
+    if (!config_get()->notif_mute) ov_beep_alert(OV_TONE_NOTICE);
 }
 
 void ui_notify_push(const ov_notify_t *n)
 {
     ui_lock();
-    ov_notify_push(n);
+    if (!config_get()->notif_off) ov_notify_push(n);   /* off: nothing is kept */
     ui_unlock();
 }
 
@@ -1016,7 +1019,7 @@ void ui_notify_push(const ov_notify_t *n)
 static void notif_tick(void)
 {
     if (s_notif) {
-        if ((int32_t)(lv_tick_get() - s_notif_until) >= 0) notif_close_async(NULL);
+        if (config_get()->notif_off || (int32_t)(lv_tick_get() - s_notif_until) >= 0) notif_close_async(NULL);   /* switched off in Settings: the open band goes too */
         return;
     }
     if (s_notif_gap > 0) { s_notif_gap--; return; }

@@ -20,7 +20,7 @@ class AppCfgVersion(unittest.TestCase):
         self.assertLessEqual(sizes[-1], int(re.search(r"sizeof\(app_cfg_t\) == (\d+)", self.src).group(1)))
 
     def test_newest_fields_migrate(self):
-        for n, field in ((40, "sound_muted"), (41, "map_poi_hidden")):
+        for n, field in ((40, "sound_muted"), (41, "map_poi_hidden"), (42, "notif_off"), (42, "bt_on")):
             self.assertRegex(self.src, r"tmp\.version < %d\) .*tmp\.%s = 0" % (n, field))
 
     def test_layers_go_through_stored_layers(self):

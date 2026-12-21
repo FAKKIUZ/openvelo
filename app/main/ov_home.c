@@ -8,6 +8,7 @@
 #include "ov_goal.h"
 #include "board.h"
 #include "config.h"
+#include "ov_bt.h"
 #include "ov_fonts.h"
 #include "ov_home.h"
 #include "ov_style.h"
@@ -176,6 +177,7 @@ void ov_bar_apply(void)
     shown(s_temp, !(hide & BAR_HIDE_TEMP));
     shown(s_gps, !(hide & BAR_HIDE_GPS));
     shown(lv_obj_get_parent(s_sens), !(hide & BAR_HIDE_SENSORS));
+    shown(s_bt, ov_bt_available() && config_get()->bt_on);
     shown(s_wifi, s_wifi_on && !(hide & BAR_HIDE_WIFI));
     shown(s_bat_pct, !(hide & BAR_HIDE_BATPCT));
 }
@@ -241,7 +243,7 @@ static void bar_build(lv_obj_t *page)
     s_sens_n = text(sg, &lv_font_montserrat_12, &theme_st_text);
     lv_label_set_text(s_sens_n, "0");
     s_bt = icon(bar, &ov_icon_bt_14, theme_colors()->fg);
-    lv_obj_add_flag(s_bt, LV_OBJ_FLAG_HIDDEN);      /* no Bluetooth in this firmware yet */
+    lv_obj_add_flag(s_bt, LV_OBJ_FLAG_HIDDEN);      /* shown by ov_bar_apply while Bluetooth is on */
     s_wifi = icon(bar, &ov_icon_wifi_14, theme_colors()->fg);
     lv_obj_add_flag(s_wifi, LV_OBJ_FLAG_HIDDEN);    /* only while the radio is in use */
 

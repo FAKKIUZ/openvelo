@@ -104,6 +104,10 @@ typedef struct {
     uint8_t map_no_place_names;         /* 1 = names of towns and hamlets hidden on the map (version 39, tail padding) */
     uint8_t sound_muted;                /* 1 = every tone off (control center); the three sound_* settings are kept (version 40, tail padding) */
     uint8_t map_poi_hidden;             /* 1 = no points of interest on the map (pause menu); the per layer choices are kept (version 41, tail padding) */
+    uint8_t notif_off;                  /* 1 = phone notifications not shown (version 42) */
+    uint8_t notif_mute;                 /* 1 = no tone with a phone notification (version 42) */
+    uint8_t notif_title_only;           /* 1 = the band shows the title only, not the text (version 42) */
+    uint8_t bt_on;                      /* 1 = Bluetooth on, only where the firmware has it, see ov_bt.h (version 42, tail padding) */
 } app_cfg_t;
 
 #define CFG_BL_BIAS_MAX 90   /* limit of backlight_bias */

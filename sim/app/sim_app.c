@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include "ov_beep.h"
 #include "ov_notify.h"
+#include "ov_bt.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -386,6 +387,10 @@ static void command(char *line, lv_display_t *d)
     }
     ui_unlock();
 }
+
+/* no radio in the simulator: the Bluetooth row is shown so the page can be seen */
+bool ov_bt_available(void) { return true; }
+void ov_bt_apply(void) {}
 
 int main(int argc, char **argv)
 {

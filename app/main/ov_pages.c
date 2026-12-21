@@ -64,6 +64,8 @@
 #include "ov_tr.h"
 #include "ov_button.h"
 #include "ov_style.h"
+#include "ov_bt.h"
+#include "ov_notify.h"
 
 #define PAGE_Y 28
 #define PAGE_H (LCD_V_RES - PAGE_Y)
@@ -5174,6 +5176,38 @@ static void keys_build(lv_obj_t *root, int arg)
     info(root, "Sinistro e destro sono sul bordo inferiore, accensione su quello superiore. Tenendo premuto: accensione spegne, destro termina la corsa.");
 }
 
+/* phone notifications: what is shown and how; the Bluetooth switch is in Services */
+static void notif_on_cb(lv_event_t *e)
+{
+    bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    config_get()->notif_off = !on;
+    if (!on) ov_notify_clear();   /* nothing waits in the queue */
+    config_save();
+}
+static void notif_snd_cb(lv_event_t *e) { config_get()->notif_mute = !lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED); config_save(); }
+static void notif_text_cb(lv_event_t *e) { config_get()->notif_title_only = !lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED); config_save(); }
+
+static void notif_build(lv_obj_t *root, int arg)
+{
+    (void)arg;
+    title_bar(root, "Notifiche");
+    lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
+    tog_row(list, "Mostra le notifiche", !config_get()->notif_off, notif_on_cb, NULL);
+    tog_row(list, "Suono", !config_get()->notif_mute, notif_snd_cb, NULL);
+    tog_row(list, "Mostra il testo", !config_get()->notif_title_only, notif_text_cb, NULL);
+    info(root, "Arrivano dal telefono via Bluetooth, che si accende in Servizi. Senza testo si vede solo il titolo. Il testo non viene salvato.");
+}
+static void notif_async(void *u) { (void)u; push(notif_build, 0, NULL, NULL); }
+static void notif_cb(lv_event_t *e) { (void)e; lv_async_call(notif_async, NULL); }
+
+static void bt_cb(lv_event_t *e)
+{
+    config_get()->bt_on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    config_save();
+    ov_bt_apply();
+    ov_bar_apply();   /* the icon in the status bar */
+}
+
 /* services: only what the device can do today; the phone link and Strava are not there yet */
 static void services_build(lv_obj_t *root, int arg)
 {
@@ -5181,7 +5215,11 @@ static void services_build(lv_obj_t *root, int arg)
     title_bar(root, "Servizi");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
     val_row(list, "Percorsi e nomi", NULL, "", receive_cb, NULL);
-    info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi. Bluetooth e Strava non sono ancora disponibili.");
+    if (ov_bt_available()) {
+        tog_row(list, "Bluetooth", config_get()->bt_on, bt_cb, NULL);
+        info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi: con il Bluetooth acceso può essere instabile. Strava non è ancora disponibile.");
+    } else
+        info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi. Bluetooth e Strava non sono ancora disponibili.");
 }
 
 static void keys_async(void *u) { (void)u; push(keys_build, 0, NULL, page_closed); }
@@ -5205,6 +5243,7 @@ static void settings_build(lv_obj_t *root, int arg)
     nav_row(list, &ov_icon_speaker_17, DISC_AUDIO, "Suoni", NULL, sound_cb, NULL, NULL);
     nav_row(list, &ov_icon_globe_17, DISC_LANG, "Lingua e unità", NULL, lang_set_cb, NULL, NULL);
     nav_row(list, &ov_icon_wifi_17, DISC_WIFI, "Wi-Fi e ora", NULL, time_cb, NULL, NULL);
+    nav_row(list, &ov_icon_bell_17, DISC_NOTIF, "Notifiche", NULL, notif_cb, NULL, NULL);
     nav_row(list, &ov_icon_phone_17, DISC_SERVICES, "Servizi", NULL, services_cb, NULL, NULL);
     nav_row(list, &ov_icon_keys_17, DISC_KEYS, "Pulsanti", NULL, keys_cb, NULL, NULL);
     nav_row(list, &ov_icon_gear_17, DISC_SYSTEM, "Sistema", NULL, system_set_cb, NULL, NULL);
