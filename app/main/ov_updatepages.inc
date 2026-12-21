@@ -187,6 +187,7 @@ static void uflow_close(void)
 static void uflow_open_async(void *u)
 {
     (void)u;
+    if (!wifi_gate()) return;
     memset(&s_uf, 0, sizeof s_uf);
     ov_mapnet_update_start();
     push(uflow_build, 0, uflow_tick, uflow_close);

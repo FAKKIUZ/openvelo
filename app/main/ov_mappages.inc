@@ -220,6 +220,7 @@ static void mflow_close(void)
 
 static void mflow_open(const char *want)
 {
+    if (!wifi_gate()) return;
     memset(&s_mf, 0, sizeof s_mf);
     if (want) snprintf(s_mf.want, sizeof s_mf.want, "%s", want);
     ov_mapnet_start();

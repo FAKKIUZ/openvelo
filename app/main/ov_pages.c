@@ -1131,6 +1131,14 @@ static void receive_tick(void)
                           OV_UPLOAD_URL, info.message, s_rx_loaded[0] ? "\n" : "", s_rx_loaded);
 }
 
+/* Wi-Fi switch (Settings > Services): off = the functions that need the radio do not start, the rider is told why */
+static bool wifi_gate(void)
+{
+    if (config_get()->wifi_on) return true;
+    ui_toast_icon(UI_TOAST_INFO, "Wi-Fi spento. Accendilo in Servizi.");
+    return false;
+}
+
 static void receive_close(void)
 {
     ov_upload_stop();
@@ -1161,7 +1169,7 @@ static void receive_build(lv_obj_t *root, int arg)   /* arg 1: opened to downloa
     receive_tick();
 }
 
-static void receive_async(void *u) { push(receive_build, (int)(intptr_t)u, receive_tick, receive_close); }
+static void receive_async(void *u) { if (!wifi_gate()) return; push(receive_build, (int)(intptr_t)u, receive_tick, receive_close); }
 static void receive_cb(lv_event_t *e) { lv_async_call(receive_async, lv_event_get_user_data(e)); }
 
 static bool s_in_ride;   /* routes opened from the pause page: detail applies instead of starting */
@@ -5001,7 +5009,7 @@ static void wifi_run_build(lv_obj_t *root, int arg)   /* net index << 1 | 1 for 
     wifi_run_tick();
 }
 
-static void wifi_run_async(void *u) { push(wifi_run_build, (int)(intptr_t)u, wifi_run_tick, wifi_run_close); }
+static void wifi_run_async(void *u) { if (!wifi_gate()) return; push(wifi_run_build, (int)(intptr_t)u, wifi_run_tick, wifi_run_close); }
 static void wifi_run_cb(lv_event_t *e) { lv_async_call(wifi_run_async, lv_event_get_user_data(e)); }
 
 static void wifi_forget_ok(int i)
@@ -5055,7 +5063,7 @@ static void wscan_pick_async(void *u)
 }
 static void wscan_pick_cb(lv_event_t *e) { lv_async_call(wscan_pick_async, lv_event_get_user_data(e)); }
 
-static void wscan_again_async(void *u) { (void)u; s_wscan = ov_scan_start(); rebuild_top(); }
+static void wscan_again_async(void *u) { (void)u; if (!wifi_gate()) return; s_wscan = ov_scan_start(); rebuild_top(); }
 static void wscan_again_cb(lv_event_t *e) { (void)e; if (!s_wscan) lv_async_call(wscan_again_async, NULL); }
 
 static void wscan_tick(void)
@@ -5085,6 +5093,7 @@ static void wscan_build(lv_obj_t *root, int arg)
 static void wscan_async(void *u)
 {
     (void)u;
+    if (!wifi_gate()) return;
     s_wscan = ov_scan_start();
     if (!s_wscan) { ui_toast_icon(UI_TOAST_INFO, "Wi-Fi occupato, riprova tra poco"); return; }
     push(wscan_build, 0, wscan_tick, NULL);
@@ -5200,6 +5209,13 @@ static void notif_build(lv_obj_t *root, int arg)
 static void notif_async(void *u) { (void)u; push(notif_build, 0, NULL, NULL); }
 static void notif_cb(lv_event_t *e) { (void)e; lv_async_call(notif_async, NULL); }
 
+static void wifi_sw_cb(lv_event_t *e)
+{
+    config_get()->wifi_on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    config_save();
+    ov_bar_apply();   /* the icon in the status bar */
+}
+
 static void bt_cb(lv_event_t *e)
 {
     config_get()->bt_on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
@@ -5215,11 +5231,12 @@ static void services_build(lv_obj_t *root, int arg)
     title_bar(root, "Servizi");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
     val_row(list, "Percorsi e nomi", NULL, "", receive_cb, NULL);
+    tog_row(list, "Wi-Fi", config_get()->wifi_on, wifi_sw_cb, NULL);
     if (ov_bt_available()) {
         tog_row(list, "Bluetooth", config_get()->bt_on, bt_cb, NULL);
-        info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi: con il Bluetooth acceso può essere instabile. Strava non è ancora disponibile.");
+        info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi: con il Bluetooth acceso può essere instabile. Il Wi-Fi si accende solo quando serve. Strava non è ancora disponibile.");
     } else
-        info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi. Bluetooth e Strava non sono ancora disponibili.");
+        info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi, che si accende solo quando serve. Bluetooth e Strava non sono ancora disponibili.");
 }
 
 static void keys_async(void *u) { (void)u; push(keys_build, 0, NULL, page_closed); }

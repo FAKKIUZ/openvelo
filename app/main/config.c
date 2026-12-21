@@ -24,9 +24,9 @@
 
 static const char *TAG = "config";
 #define CFG_MAGIC   0xC606
-#define CFG_VERSION 42
+#define CFG_VERSION 43
 /* keep k_len_by_version in config_load() in sync when appending fields */
-_Static_assert(sizeof(app_cfg_t) == 480, "app_cfg_t layout changed: add its size to k_len_by_version");
+_Static_assert(sizeof(app_cfg_t) == 484, "app_cfg_t layout changed: add its size to k_len_by_version");
 #define STORE_NAME  "settings"
 
 static app_cfg_t s_cfg;
@@ -50,6 +50,7 @@ void config_defaults(app_cfg_t *c)
     c->climb_len_100m = CFG_CLIMB_LEN_DEF;
     c->climb_grad10 = CFG_CLIMB_GRAD_DEF;
     c->climb_page = 1;
+    c->wifi_on = 1;
     c->goal_zone = 2;
     c->goal_km = 40;
     c->goal_min = 60;
@@ -198,7 +199,7 @@ void config_load(void)
      * appended) but their length includes the tail padding of that version,
      * so the sizes are listed explicitly. The struct was zeroed before the
      * read; fill in the defaults of the fields the blob does not have. */
-    static const size_t k_len_by_version[] = { 0, 76, 78, 80, 82, 82, 118, 132, 136, 176, 180, 180, 188, 192, 192, 192, 196, 196, 196, 212, 212, 216, 220, 244, 244, 244, 244, 248, 248, 248, 256, 256, 256, 260, 260, 264, 472, 472, 476, 476, 476, 476 };
+    static const size_t k_len_by_version[] = { 0, 76, 78, 80, 82, 82, 118, 132, 136, 176, 180, 180, 188, 192, 192, 192, 196, 196, 196, 212, 212, 216, 220, 244, 244, 244, 244, 248, 248, 248, 256, 256, 256, 260, 260, 264, 472, 472, 476, 476, 476, 476, 480 };
     if (tmp.magic == CFG_MAGIC && tmp.version >= 1 && tmp.version < CFG_VERSION
         && len == k_len_by_version[tmp.version]) {
         if (tmp.version < 2) tmp.theme = 0;
@@ -248,6 +249,7 @@ void config_load(void)
         if (tmp.version < 40) tmp.sound_muted = 0;   /* tones as set */
         if (tmp.version < 41) tmp.map_poi_hidden = 0;   /* points of interest as chosen per layer */
         if (tmp.version < 42) { tmp.notif_off = 0; tmp.notif_mute = 0; tmp.notif_title_only = 0; tmp.bt_on = 0; }   /* notifications as they are shown now; Bluetooth off */
+        if (tmp.version < 43) tmp.wifi_on = 1;   /* Wi-Fi as it always was: allowed */
         ESP_LOGI(TAG, "config upgraded from version %u", tmp.version);
         tmp.version = CFG_VERSION;
         len = sizeof tmp;

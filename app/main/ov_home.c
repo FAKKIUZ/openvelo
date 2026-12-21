@@ -178,7 +178,7 @@ void ov_bar_apply(void)
     shown(s_gps, !(hide & BAR_HIDE_GPS));
     shown(lv_obj_get_parent(s_sens), !(hide & BAR_HIDE_SENSORS));
     shown(s_bt, ov_bt_available() && config_get()->bt_on);
-    shown(s_wifi, s_wifi_on && !(hide & BAR_HIDE_WIFI));
+    shown(s_wifi, (config_get()->wifi_on || s_wifi_on) && !(hide & BAR_HIDE_WIFI));   /* the switch is on, or the radio is in use */
     shown(s_bat_pct, !(hide & BAR_HIDE_BATPCT));
 }
 

@@ -23,6 +23,10 @@ class AppCfgVersion(unittest.TestCase):
         for n, field in ((40, "sound_muted"), (41, "map_poi_hidden"), (42, "notif_off"), (42, "bt_on")):
             self.assertRegex(self.src, r"tmp\.version < %d\) .*tmp\.%s = 0" % (n, field))
 
+    def test_wifi_defaults_to_on(self):   # an old config had no switch: Wi-Fi must stay allowed
+        self.assertRegex(self.src, r"tmp\.version < 43\) tmp\.wifi_on = 1")
+        self.assertRegex(self.src, r"c->wifi_on = 1;")
+
     def test_layers_go_through_stored_layers(self):
         mv = (MAIN / "mapview.c").read_text(encoding="utf-8")
         reads = [l for l in mv.splitlines() if "map_layers" in l and not l.lstrip().startswith("/*")]
