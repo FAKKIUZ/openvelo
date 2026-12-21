@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define OV_BACK_OFF_STRIP_S 10   /* seconds off the track (> 50 m) before the "Fuori traccia" strip shows; also tells ov_back_arrived() the rider was off */
+#define OV_BACK_OFF_STRIP_S 10   /* seconds off the track (> 50 m) before the "Fuori percorso" strip shows; also tells ov_back_arrived() the rider was off */
 
 #define OV_BACK_BEHIND_M 300.0f   /* the way back may aim this far behind where the route was last followed [provisional, HW] */
 #define OV_BACK_SKIP_M   2000.0f  /* ... and this far ahead of it: a close stretch further on (the return leg) is not a target */

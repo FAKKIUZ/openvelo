@@ -1068,15 +1068,15 @@ static void strips_tick_cb(lv_timer_t *t)
     if (off < 1000) units_near(far, sizeof far, off);
     else units_far(far, sizeof far, off, 1);
     char off_msg[112];
-    int off_n = snprintf(off_msg, sizeof off_msg, ov_tr("A %s dalla traccia"), far);
+    int off_n = snprintf(off_msg, sizeof off_msg, ov_tr("A %s dal percorso"), far);
     const char *why = ov_back_fail_text(ov_back_fail());   /* second line: why there is no way back */
     if (why[0] && off_n > 0 && (size_t)off_n < sizeof off_msg) snprintf(off_msg + off_n, sizeof off_msg - (size_t)off_n, "\n%s", ov_tr(why));
-    strip_set(STRIP_OFFROUTE, ov_back_enabled() && off_s >= OV_BACK_OFF_STRIP_S && !ov_back_active(),   /* only when there is no way back to show */ SC_WARN, "Fuori traccia", off_msg);
+    strip_set(STRIP_OFFROUTE, ov_back_enabled() && off_s >= OV_BACK_OFF_STRIP_S && !ov_back_active(),   /* only when there is no way back to show */ SC_WARN, "Fuori percorso", off_msg);
     static uint32_t arrived_seen;
     static bool arrived_init;
     uint32_t arrived = ov_back_arrived();
     if (arrived_init && arrived != arrived_seen && riding) {   /* back on the track after being off it */
-        ui_toast_icon(UI_TOAST_OK, "Di nuovo sulla traccia");
+        ui_toast_icon(UI_TOAST_OK, "Di nuovo sul percorso");
         ov_beep_alert(OV_TONE_START);
     }
     arrived_seen = arrived;
