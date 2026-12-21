@@ -56,7 +56,7 @@ OpenVelo finds climbs on the loaded route and shows profile, gradient and remain
 
 ## Sensors
 
-Settings > Sensors. ANT+ heart rate, speed, cadence and power sensors. Power calibration is in the sensor detail. *(not verified on the device: power calibration, searching for sensors)* Bluetooth and Strava are not available yet.
+Settings > Sensors. ANT+ heart rate, speed, cadence and power sensors. Power calibration is in the sensor detail. *(not verified on the device: power calibration, searching for sensors)* Strava is not available yet.
 
 ## Phone and Wi-Fi
 
@@ -72,6 +72,10 @@ Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from p
 ![Settings](images/settings.png)
 
 Profile and Zones (calories, heart rate and power zones), Activities, Bikes, Map, Climbs, Display (brightness, auto brightness, sleep), Sounds, Language and region (units, time format, time zone, summer time), Connections (Wi-Fi, networks, Bluetooth, Notifications), Buttons, System. System has USB disk, About, Update, Diagnostics, Technical log (the device keeps at most 10 log files in `openvelo/logs/`) and Reset settings, which does not delete rides or routes.
+
+## Phone notifications (Bluetooth, iPhone)
+
+Bluetooth is off by default. Settings > Connections > Bluetooth turns it on. Then pair in the iPhone's Settings > Bluetooth (the device is called "OpenVelo") and allow it to share system notifications. A notification shows as a band at the bottom of the screen for 6 seconds; tap it to close it. Settings > Connections > Notifications chooses: show, sound, title only. Messages are never saved: the text stays in memory only while it is shown. The pairing key is kept in `openvelo/ble/` on the device, so the phone reconnects after a restart. Android is not supported yet. *(tested with one iPhone; not tested during a ride, and battery use is not measured.)* After the first time Bluetooth is turned on, it keeps about 39 KB of memory until the next restart, even when switched off.
 
 ## Updates
 
