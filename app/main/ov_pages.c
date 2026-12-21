@@ -4418,7 +4418,7 @@ static void map_set_build(lv_obj_t *root, int arg)
     (void)arg;
     title_bar(root, "Mappa");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
-    static const char *k_turn[] = {"Spente", "Freccia", "Con via"};
+    static const char *k_turn[] = {"Spente", "Freccia", "Con nomi delle strade"};
     val_row(list, "Indicazioni", NULL, k_turn[ov_nav_mode()], pick_open_cb, (void *)(intptr_t)PK_TURNS);
     tog_row(list, "Cartello paese", ov_townsign_enabled(), townsign_cb, NULL);
     tog_row(list, "Segnale acustico", !config_get()->turn_mute, turnbeep_cb, NULL);
@@ -4450,7 +4450,7 @@ static void dst_cb(lv_event_t *e)
 static void lang_set_build(lv_obj_t *root, int arg)
 {
     (void)arg;
-    title_bar(root, "Lingua e unità");
+    title_bar(root, "Lingua, unità e ora");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
     val_row(list, "Lingua", NULL, l10n_name(config_get()->language), pick_open_cb, (void *)(intptr_t)PK_LANG);
     val_row(list, "Distanza", NULL, config_get()->imperial ? "mi" : "km", pick_open_cb, (void *)(intptr_t)PK_DIST);
@@ -4785,7 +4785,7 @@ static void climb_set_build(lv_obj_t *root, int arg)
     title_bar(root, "Salite");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
     tog_row(list, "ClimbPro in corsa", !config_get()->climb_off, climb_on_cb, NULL);
-    tog_row(list, "Pagina salita", config_get()->climb_page, climb_page_cb, NULL);
+    tog_row(list, "Mostra pagina salita", config_get()->climb_page, climb_page_cb, NULL);
     st_row(list, ST_CLIMB_WARN);
     st_row(list, ST_CLIMB_LEN);
     st_row(list, ST_CLIMB_GRAD);
@@ -4807,7 +4807,7 @@ static void bar_set_build(lv_obj_t *root, int arg)
     (void)arg;
     static const struct { const char *name; uint8_t bit; } k[] = {
         { "Temperatura", BAR_HIDE_TEMP }, { "GPS", BAR_HIDE_GPS }, { "Sensori", BAR_HIDE_SENSORS },
-        { "Wi-Fi", BAR_HIDE_WIFI }, { "% batteria", BAR_HIDE_BATPCT },
+        { "Icona Wi-Fi", BAR_HIDE_WIFI }, { "% batteria", BAR_HIDE_BATPCT },
     };
     title_bar(root, "Barra di stato");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
@@ -4895,7 +4895,7 @@ static void screen_set_build(lv_obj_t *root, int arg)
     (void)arg;
     title_bar(root, "Schermo");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
-    static const char *k_theme[] = {"Chiaro", "Scuro", "Auto"};
+    static const char *k_theme[] = {"Chiaro", "Scuro", "Automatico"};
     val_row(list, "Tema", NULL, k_theme[theme_choice()], pick_open_cb, (void *)(intptr_t)PK_THEME);
     scr_bl_row(list);
     tog_row(list, "Luminosità auto", config_get()->backlight_auto, autobl_cb, NULL);
@@ -5154,7 +5154,7 @@ static void bikes_cb(lv_event_t *e) { (void)e; lv_async_call(bikes_async, NULL);
 /* keys ------------------------------------------------------------------------------ */
 static const char *key_action_name(int v)
 {
-    static const char *const k[] = { "Nessuna", "Pagina", "Pausa", "Giro" };
+    static const char *const k[] = { "Nessuna", "Cambia pagina", "Pausa", "Giro" };
     return k[v >= 0 && v < KEYACT_COUNT ? v : 0];
 }
 
@@ -5248,7 +5248,7 @@ static void settings_build(lv_obj_t *root, int arg)
     nav_row(list, &ov_icon_mount_17, DISC_CLIMB, "Salite", NULL, climb_set_cb, NULL, NULL);
     nav_row(list, &ov_icon_brightness_17, DISC_SCREEN, "Schermo", NULL, screen_set_cb, NULL, NULL);
     nav_row(list, &ov_icon_speaker_17, DISC_AUDIO, "Suoni", NULL, sound_cb, NULL, NULL);
-    nav_row(list, &ov_icon_globe_17, DISC_LANG, "Lingua e unità", NULL, lang_set_cb, NULL, NULL);
+    nav_row(list, &ov_icon_globe_17, DISC_LANG, "Lingua, unità e ora", NULL, lang_set_cb, NULL, NULL);
     nav_row(list, &ov_icon_phone_17, DISC_SERVICES, "Connessioni", NULL, services_cb, NULL, NULL);
     nav_row(list, &ov_icon_keys_17, DISC_KEYS, "Pulsanti", NULL, keys_cb, NULL, NULL);
     nav_row(list, &ov_icon_gear_17, DISC_SYSTEM, "Sistema", NULL, system_set_cb, NULL, NULL);
