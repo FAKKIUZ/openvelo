@@ -1213,27 +1213,54 @@ void ui_show_recover(float km, ui_action_cb_t recover, ui_action_cb_t drop)
     show_popup(UI_POPUP_RECOVER, "Corsa interrotta", text, b, 2);
 }
 
-/* Bluetooth pairing: the phone shows the same 6 digits; the rider compares them (called from the BLE task) */
-void ui_show_pair(uint32_t code, void (*answer)(bool match))
+/* Bluetooth pairing: the phone shows the same 6 digits; the rider compares them.
+ * Called from the BLE host task, whose stack is small (4 KB): it only leaves a request here and the dialog is built by the
+ * LVGL task (lv_async_call), like every other screen. */
+static struct { uint32_t code; void (*answer)(bool); bool pending; } s_pair_req;
+
+static void pair_show_async(void *u)
 {
+    (void)u;
     static const dlg_btn_t b[] = { { "Corrisponde", B_MAIN, DA_PAIR_YES }, { "Non corrisponde", B_RED, DA_PAIR_NO } };
     ui_lock();
+    if (!s_pair_req.pending) { ui_unlock(); return; }   /* the pairing ended before the dialog was drawn */
+    s_pair_req.pending = false;
+    void (*answer)(bool) = s_pair_req.answer;
     if (s_popup && s_popup_kind != UI_POPUP_BTPAIR) {   /* a question about the ride is open: it stays, the pairing is refused (retry) */
         ui_unlock();
         if (answer) answer(false);
         return;
     }
-    snprintf(s_pair_code, sizeof s_pair_code, "%03u %03u", (unsigned)(code / 1000 % 1000), (unsigned)(code % 1000));
+    snprintf(s_pair_code, sizeof s_pair_code, "%03u %03u", (unsigned)(s_pair_req.code / 1000 % 1000), (unsigned)(s_pair_req.code % 1000));
     s_pair_answer = answer;
     show_popup(UI_POPUP_BTPAIR, "Abbinamento Bluetooth", "Uguale a quello sul telefono?", b, 2);
+    ui_unlock();
+}
+
+static void pair_close_async(void *u)
+{
+    (void)u;
+    ui_lock();
+    if (s_popup && s_popup_kind == UI_POPUP_BTPAIR) ui_hide_popup();
+    ui_unlock();
+}
+
+void ui_show_pair(uint32_t code, void (*answer)(bool match))
+{
+    ui_lock();
+    s_pair_req.code = code;
+    s_pair_req.answer = answer;
+    s_pair_req.pending = true;
+    lv_async_call(pair_show_async, NULL);
     ui_unlock();
 }
 
 void ui_pair_close(void)
 {
     ui_lock();
+    s_pair_req.pending = false;   /* a dialog not drawn yet is cancelled */
     s_pair_answer = NULL;
-    if (s_popup && s_popup_kind == UI_POPUP_BTPAIR) ui_hide_popup();
+    lv_async_call(pair_close_async, NULL);
     ui_unlock();
 }
 

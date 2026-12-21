@@ -311,6 +311,12 @@ static void pair_answer(bool match)
     ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &s_pair_ev);
 }
 
+/* Lowest free stack the host task has seen (bytes in ESP-IDF), to size CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE */
+static void stack_log(const char *where)
+{
+    ESP_LOGI(TAG, "host stack free min %u B at %s", (unsigned)uxTaskGetStackHighWaterMark(NULL), where);
+}
+
 /* ---- GAP ---- */
 
 static int gap_event(struct ble_gap_event *ev, void *arg)
@@ -321,6 +327,7 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
         if (ev->connect.status == 0) {
             s.conn = ev->connect.conn_handle;
             ESP_LOGI(TAG, "connected");
+            stack_log("connect");
             ble_gap_security_initiate(s.conn);
         } else {
             advertise();
@@ -336,13 +343,16 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
     case BLE_GAP_EVENT_PASSKEY_ACTION:
         if (ev->passkey.params.action == BLE_SM_IOACT_NUMCMP) {
             s.pair_conn = ev->passkey.conn_handle;
+            stack_log("passkey before dialog");
             ui_show_pair(ev->passkey.params.numcmp, pair_answer);
+            stack_log("passkey after dialog");
         } else {
             ESP_LOGW(TAG, "pairing action %d not supported", ev->passkey.params.action);   /* the pairing times out */
         }
         break;
     case BLE_GAP_EVENT_ENC_CHANGE:
         ESP_LOGI(TAG, "encryption status %d", ev->enc_change.status);
+        stack_log("encryption change");
         ui_pair_close();
         if (ev->enc_change.status == 0) start_discovery(ev->enc_change.conn_handle);
         break;
@@ -445,10 +455,10 @@ int ov_ble_start(void)
     ble_hs_cfg.reset_cb = on_reset;
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
-    ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_YESNO;     /* a phone that asks for protection against a man in the middle gets the code (numeric comparison); without it, "just works" */
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_YESNO;     /* with sm_mitm every phone gets the code (numeric comparison) */
     ble_hs_cfg.sm_bonding = 1;
     ble_hs_cfg.sm_sc = 1;
-    ble_hs_cfg.sm_mitm = 0;
+    ble_hs_cfg.sm_mitm = 1;   /* always ask for protection against a man in the middle: iPhone and Android both show the code */
     ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_svc_gap_init();
