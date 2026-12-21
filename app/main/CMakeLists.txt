@@ -1,7 +1,7 @@
 # openvelo: BLE spike (BLE=1 DEV=1 in tools/app_build/run.sh): one source, never in a release (the bt component is linked below)
 set(OV_BLE_SRCS "")
 if(OV_BLE)
-    set(OV_BLE_SRCS "ov_ble_spike.c" "ov_notify.c")
+    set(OV_BLE_SRCS "ov_ble_spike.c" "ov_notify.c" "ov_blebond.c")
 endif()
 # openvelo: our screens and what they need, shared with the PC preview
 set(OV "${CMAKE_CURRENT_LIST_DIR}/../../firmware/components")

@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * BLE spike, phase F0 of docs/NOTIFICHE.md. Development only (-DOV_BLE_SPIKE).
- * Peripheral that asks the iPhone to connect (ANCS service solicitation), bonds in RAM only (no NVS, nothing on
- * eMMC), then subscribes to ANCS, cleans each new notification with ov_notify and queues it. The console shows only the
+ * Peripheral that asks the iPhone to connect (ANCS service solicitation), bonds (keys kept in RAM by NimBLE and copied to
+ * openvelo/ble/ on eMMC, never to NVS), then subscribes to ANCS, cleans each new notification with ov_notify and queues it. The console shows only the
  * app id and the text lengths, never the text. */
 #ifdef OV_BLE_SPIKE
 #include "ov_ble_spike.h"
 #include "ov_notify.h"
+#include "ov_blebond.h"
+#include "ov_slot.h"
+#include "ov_store.h"
 #include <stdio.h>
 #include <string.h>
 #include "esp_heap_caps.h"
@@ -47,6 +50,79 @@ static struct {
     uint16_t rx_len;
     uint32_t n_seen;
 } s = { .conn = BLE_HS_CONN_HANDLE_NONE };
+
+/* ---- bond keys on eMMC (F1 step 2): NimBLE keeps them in RAM, we copy them to openvelo/ble/ after every change ---- */
+
+#define BOND_DIR  OV_ROOT "/ble"
+#define BOND_A    BOND_DIR "/bond-a.bin"
+#define BOND_B    BOND_DIR "/bond-b.bin"
+
+typedef struct { struct ble_store_value_sec rec[OV_BLEBOND_MAX]; int n; } secs_t;
+
+static int collect_cb(int obj_type, union ble_store_value *val, void *cookie)
+{
+    secs_t *c = cookie;
+    if (c->n < OV_BLEBOND_MAX) c->rec[c->n++] = val->sec;
+    return 0;
+}
+
+static int (*s_write_orig)(int, const union ble_store_value *);
+static int (*s_delete_orig)(int, const union ble_store_key *);
+static bool s_loading;
+
+/* One work area for load and save (they never run together: load is before the host starts). It holds keys: wiped after use. */
+static struct { secs_t our, peer; uint8_t blk[sizeof(secs_t) * 2 + 16]; } s_bond;
+
+static void bond_wipe(void) { memset(&s_bond, 0, sizeof s_bond); }
+
+static void bond_save(void)
+{
+    if (s_loading) return;
+    if (!ov_store_dir(BOND_DIR)) { ESP_LOGW(TAG, "bond not saved: eMMC not ready"); return; }
+    s_bond.our.n = s_bond.peer.n = 0;
+    ble_store_iterate(BLE_STORE_OBJ_TYPE_OUR_SEC, collect_cb, &s_bond.our);
+    ble_store_iterate(BLE_STORE_OBJ_TYPE_PEER_SEC, collect_cb, &s_bond.peer);
+    size_t n = ov_blebond_pack(s_bond.blk, sizeof s_bond.blk, sizeof(struct ble_store_value_sec), s_bond.our.rec, s_bond.our.n,
+                               s_bond.peer.rec, s_bond.peer.n);
+    if (n == 0 || n > OV_SLOT_MAX || !ov_slot_save(BOND_A, BOND_B, s_bond.blk, n)) ESP_LOGW(TAG, "bond not saved");
+    bond_wipe();
+}
+
+static bool is_sec(int obj_type) { return obj_type == BLE_STORE_OBJ_TYPE_OUR_SEC || obj_type == BLE_STORE_OBJ_TYPE_PEER_SEC; }
+
+static int store_write(int obj_type, const union ble_store_value *val)
+{
+    int rc = s_write_orig(obj_type, val);
+    if (rc == 0 && is_sec(obj_type)) bond_save();
+    return rc;
+}
+
+static int store_delete(int obj_type, const union ble_store_key *key)
+{
+    int rc = s_delete_orig(obj_type, key);
+    if (rc == 0 && is_sec(obj_type)) bond_save();
+    return rc;
+}
+
+/* Called after ble_store_config_init() and before the host starts. A missing or damaged file means no bond. */
+static void bond_load(void)
+{
+    s_write_orig = ble_hs_cfg.store_write_cb;
+    s_delete_orig = ble_hs_cfg.store_delete_cb;
+    ble_hs_cfg.store_write_cb = store_write;
+    ble_hs_cfg.store_delete_cb = store_delete;
+    if (!ov_store_ready()) return;
+    size_t len = ov_slot_load(BOND_A, BOND_B, s_bond.blk, sizeof s_bond.blk);
+    if (len && ov_blebond_unpack(s_bond.blk, len, sizeof(struct ble_store_value_sec), s_bond.our.rec, &s_bond.our.n,
+                                 s_bond.peer.rec, &s_bond.peer.n)) {
+        s_loading = true;
+        for (int i = 0; i < s_bond.our.n; i++) ble_store_write_our_sec(&s_bond.our.rec[i]);
+        for (int i = 0; i < s_bond.peer.n; i++) ble_store_write_peer_sec(&s_bond.peer.rec[i]);
+        s_loading = false;
+        ESP_LOGI(TAG, "bond loaded: %d+%d", s_bond.our.n, s_bond.peer.n);
+    }
+    bond_wipe();
+}
 
 static void advertise(void);
 static int gap_event(struct ble_gap_event *ev, void *arg);
@@ -280,7 +356,8 @@ int ov_ble_spike_start(void)
     ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_svc_gap_init();
     ble_svc_gap_device_name_set("OpenVelo");
-    ble_store_config_init();                            /* RAM store: NVS_PERSIST is off, the bond lasts until reboot */
+    ble_store_config_init();                            /* RAM store (NVS_PERSIST is off); bond_load wraps it with the eMMC copy */
+    bond_load();
     s.running = true;
     s.conn = BLE_HS_CONN_HANDLE_NONE;
     s.n_seen = 0;

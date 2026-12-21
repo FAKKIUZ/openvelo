@@ -32,7 +32,7 @@ up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
 .PHONY: fit-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test notify-test size-test scan-test fit-test
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test notify-test blebond-test size-test scan-test fit-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -137,6 +137,12 @@ $(BUILD)/test_ov_notify: test/app/test_ov_notify.c app/main/ov_notify.c app/main
 
 notify-test: $(BUILD)/test_ov_notify
 	$(BUILD)/test_ov_notify
+
+$(BUILD)/test_ov_blebond: test/app/test_ov_blebond.c app/main/ov_blebond.c app/main/ov_blebond.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_blebond.c app/main/ov_blebond.c
+
+blebond-test: $(BUILD)/test_ov_blebond
+	$(BUILD)/test_ov_blebond
 
 $(BUILD)/test_ov_grid: test/app/test_ov_grid.c app/main/ov_grid.c app/main/ov_grid.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_grid.c app/main/ov_grid.c
