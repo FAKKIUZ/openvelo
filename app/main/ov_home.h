@@ -25,7 +25,6 @@ void ov_bar_set_charging(bool on);   /* bolt on the battery icon */
 void ov_bar_set_temp(int16_t temp_c100);
 void ov_bar_set_gps(int state);
 void ov_bar_set_sensors(int live);
-void ov_bar_set_wifi(bool on);
 void ov_bar_apply(void);   /* after config bar_hide changes */
 
 /* Home content. Totals come from the ride history once it keeps them (0 until then). */

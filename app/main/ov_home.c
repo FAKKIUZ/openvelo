@@ -48,7 +48,6 @@ static lv_obj_t *s_row_right[ROWS], *s_row_sub[ROWS], *s_row[ROWS];
 static lv_obj_t *s_muted_img[8];
 static int s_muted_n, s_gps_state = 2;
 static uint8_t s_pct = 100;
-static bool s_wifi_on;
 
 /* Card colours: road blue, gravel orange, MTB green, trekking yellow (canvas), then red, purple, teal, grey. */
 static const struct { uint32_t bg; bool dark_text; } k_color[OV_COLORS] = {
@@ -178,7 +177,7 @@ void ov_bar_apply(void)
     shown(s_gps, !(hide & BAR_HIDE_GPS));
     shown(lv_obj_get_parent(s_sens), !(hide & BAR_HIDE_SENSORS));
     shown(s_bt, ov_bt_available() && config_get()->bt_on);
-    shown(s_wifi, (config_get()->wifi_on || s_wifi_on) && !(hide & BAR_HIDE_WIFI));   /* the switch is on, or the radio is in use */
+    shown(s_wifi, config_get()->wifi_on);   /* like Bluetooth: the switch in Connessioni decides */
     shown(s_bat_pct, !(hide & BAR_HIDE_BATPCT));
 }
 
@@ -245,7 +244,7 @@ static void bar_build(lv_obj_t *page)
     s_bt = icon(bar, &ov_icon_bt_14, theme_colors()->fg);
     lv_obj_add_flag(s_bt, LV_OBJ_FLAG_HIDDEN);      /* shown by ov_bar_apply while Bluetooth is on */
     s_wifi = icon(bar, &ov_icon_wifi_14, theme_colors()->fg);
-    lv_obj_add_flag(s_wifi, LV_OBJ_FLAG_HIDDEN);    /* only while the radio is in use */
+    lv_obj_add_flag(s_wifi, LV_OBJ_FLAG_HIDDEN);    /* shown by ov_bar_apply() while the Wi-Fi switch is on */
 
     lv_obj_t *bt = plain(bar);   /* battery: outline, fill, percentage */
     lv_obj_set_size(bt, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
@@ -354,13 +353,6 @@ void ov_bar_set_gps(int state)
 void ov_bar_set_sensors(int live)
 {
     if (s_sens_n) lv_label_set_text_fmt(s_sens_n, "%d", live);
-}
-
-void ov_bar_set_wifi(bool on)
-{
-    if (!s_wifi) return;
-    s_wifi_on = on;
-    ov_bar_apply();
 }
 
 /* ---- home ------------------------------------------------------------------ */

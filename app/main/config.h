@@ -116,7 +116,7 @@ typedef struct {
 #define BAR_HIDE_TEMP    0x01
 #define BAR_HIDE_GPS     0x02
 #define BAR_HIDE_SENSORS 0x04
-#define BAR_HIDE_WIFI    0x08
+#define BAR_HIDE_WIFI    0x08   /* no longer used: the Wi-Fi icon follows the switch in Connessioni; the bit stays reserved */
 #define BAR_HIDE_BATPCT  0x10
 
 /* Climb thresholds: defaults are those of the original firmware (400 m, 2.5 %) */

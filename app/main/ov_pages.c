@@ -4450,7 +4450,7 @@ static void dst_cb(lv_event_t *e)
 static void lang_set_build(lv_obj_t *root, int arg)
 {
     (void)arg;
-    title_bar(root, "Lingua, unità e ora");
+    title_bar(root, "Lingua e regione");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
     val_row(list, "Lingua", NULL, l10n_name(config_get()->language), pick_open_cb, (void *)(intptr_t)PK_LANG);
     val_row(list, "Distanza", NULL, config_get()->imperial ? "mi" : "km", pick_open_cb, (void *)(intptr_t)PK_DIST);
@@ -4807,7 +4807,7 @@ static void bar_set_build(lv_obj_t *root, int arg)
     (void)arg;
     static const struct { const char *name; uint8_t bit; } k[] = {
         { "Temperatura", BAR_HIDE_TEMP }, { "GPS", BAR_HIDE_GPS }, { "Sensori", BAR_HIDE_SENSORS },
-        { "Icona Wi-Fi", BAR_HIDE_WIFI }, { "% batteria", BAR_HIDE_BATPCT },
+        { "% batteria", BAR_HIDE_BATPCT },
     };
     title_bar(root, "Barra di stato");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
@@ -5248,7 +5248,7 @@ static void settings_build(lv_obj_t *root, int arg)
     nav_row(list, &ov_icon_mount_17, DISC_CLIMB, "Salite", NULL, climb_set_cb, NULL, NULL);
     nav_row(list, &ov_icon_brightness_17, DISC_SCREEN, "Schermo", NULL, screen_set_cb, NULL, NULL);
     nav_row(list, &ov_icon_speaker_17, DISC_AUDIO, "Suoni", NULL, sound_cb, NULL, NULL);
-    nav_row(list, &ov_icon_globe_17, DISC_LANG, "Lingua, unità e ora", NULL, lang_set_cb, NULL, NULL);
+    nav_row(list, &ov_icon_globe_17, DISC_LANG, "Lingua e regione", NULL, lang_set_cb, NULL, NULL);
     nav_row(list, &ov_icon_phone_17, DISC_SERVICES, "Connessioni", NULL, services_cb, NULL, NULL);
     nav_row(list, &ov_icon_keys_17, DISC_KEYS, "Pulsanti", NULL, keys_cb, NULL, NULL);
     nav_row(list, &ov_icon_gear_17, DISC_SYSTEM, "Sistema", NULL, system_set_cb, NULL, NULL);

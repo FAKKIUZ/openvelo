@@ -41,7 +41,6 @@
 #include "ov_pages.h"
 #include "ov_back.h"
 #include "ov_power.h"
-#include "wifi_aid.h"
 #include "route.h"
 #include "ov_ui_priv.h"
 #include "ride.h"
@@ -337,7 +336,6 @@ static void data_refresh_cb(lv_timer_t *t)
     prog_update();
     climb_auto_tick();
     auto_theme_tick();
-    ov_bar_set_wifi(wifi_aid_busy());
     if (s_page_idx == PAGE_IDLE) {
         home_route_refresh();
     } else if (s_page_idx >= PAGE_FIRST_DATA && s_page_idx < s_npages) {
