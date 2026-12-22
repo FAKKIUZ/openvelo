@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Plain JVM test of Encoder against samples/notify-records.txt (the same file test/app/test_ov_notify_wire.c parses).
 import it.openvelo.notify.Encoder
+import it.openvelo.notify.tr
 import java.io.File
 
 fun check(ok: Boolean, what: String) { if (!ok) { println("FAIL: $what"); System.exit(1) } }
@@ -25,6 +26,10 @@ fun main(args: Array<String>) {
     for (len in 0..400) {                                               // never above 185 bytes, never an invalid cut
         val r = Encoder.add(1, 0, "p".repeat(len), "\u0416".repeat(len), "\u0416".repeat(len)) ?: continue
         check(r.size <= Encoder.MAX_RECORD, "record size at $len")
+    }
+    for ((lang, want) in listOf("it-IT" to "si", "it-CH" to "si", "en-US" to "yes", "de-DE" to "yes", "ru-RU" to "yes")) {
+        java.util.Locale.setDefault(java.util.Locale.forLanguageTag(lang))
+        check(tr("si", "yes") == want, "language $lang")
     }
     println("PASS: Encoder ($n golden cases)")
 }

@@ -17,10 +17,10 @@ class LinkService : Service() {
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(NotificationChannel("link", "Collegamento OpenVelo", NotificationManager.IMPORTANCE_MIN))
+        nm.createNotificationChannel(NotificationChannel("link", tr("Collegamento OpenVelo", "OpenVelo link"), NotificationManager.IMPORTANCE_MIN))
         val n = Notification.Builder(this, "link")
             .setContentTitle("OpenVelo Notify")
-            .setContentText("Inoltra le notifiche al ciclocomputer")
+            .setContentText(tr("Inoltra le notifiche al ciclocomputer", "Forwards notifications to the bike computer"))
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setOngoing(true)
             .build()

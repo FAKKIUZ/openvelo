@@ -69,8 +69,8 @@ class BleLink(private val ctx: Context, private val setState: (String) -> Unit) 
     private fun doStart() {
         wanted = true
         if (gatt != null || scanning) return
-        if (adapter == null || !adapter.isEnabled) { setState("Bluetooth spento"); return }
-        if (!Link.hasPerms(ctx)) { setState("Mancano i permessi Bluetooth"); return }
+        if (adapter == null || !adapter.isEnabled) { setState(tr("Bluetooth spento", "Bluetooth is off")); return }
+        if (!Link.hasPerms(ctx)) { setState(tr("Mancano i permessi Bluetooth", "Bluetooth permissions are missing")); return }
         if (bondRx == null) {
             bondRx = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, i: Intent) {
@@ -95,7 +95,7 @@ class BleLink(private val ctx: Context, private val setState: (String) -> Unit) 
             gatt?.let { it.disconnect(); it.close() }
             gatt = null
             queue.clear()
-            setState("Fermo")
+            setState(tr("Fermo", "Stopped"))
         }
     }
 
@@ -115,30 +115,30 @@ class BleLink(private val ctx: Context, private val setState: (String) -> Unit) 
     private fun connect() {
         val addr = Prefs.addr(ctx)
         if (addr == null) { scan(); return }
-        setState("Connessione...")
+        setState(tr("Connessione...", "Connecting..."))
         gatt = adapter!!.getRemoteDevice(addr).connectGatt(ctx, true, cb, BluetoothDevice.TRANSPORT_LE)
     }
 
     private val scanTimeout = Runnable {
-        if (scanning) { stopScan(); setState("OpenVelo non trovato"); retry() }
+        if (scanning) { stopScan(); setState(tr("OpenVelo non trovato", "OpenVelo not found")); retry() }
     }
 
     private val scanCb = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, r: ScanResult) {
             stopScan()
             Prefs.setAddr(ctx, r.device.address)
-            setState("Trovato, connessione...")
+            setState(tr("Trovato, connessione...", "Found, connecting..."))
             gatt = r.device.connectGatt(ctx, false, cb, BluetoothDevice.TRANSPORT_LE)
         }
-        override fun onScanFailed(errorCode: Int) { scanning = false; setState("Ricerca fallita ($errorCode)"); retry() }
+        override fun onScanFailed(errorCode: Int) { scanning = false; setState(tr("Ricerca fallita ($errorCode)", "Search failed ($errorCode)")); retry() }
     }
 
     private fun scan() {
         val sc = adapter?.bluetoothLeScanner
-        if (sc == null) { setState("Bluetooth spento"); return }
-        if (locationOff()) { setState("Accendi la Posizione del telefono: serve per cercare il Bluetooth"); retry(); return }
+        if (sc == null) { setState(tr("Bluetooth spento", "Bluetooth is off")); return }
+        if (locationOff()) { setState(tr("Accendi la Posizione del telefono: serve per cercare il Bluetooth", "Turn on the phone's Location: the Bluetooth search needs it")); retry(); return }
         scanning = true
-        setState("Ricerca di OpenVelo...")
+        setState(tr("Ricerca di OpenVelo...", "Searching for OpenVelo..."))
         val filters = listOf(ScanFilter.Builder().setDeviceName(NAME).build())
         sc.startScan(filters, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCb)
         main.postDelayed(scanTimeout, 20000)
@@ -159,23 +159,23 @@ class BleLink(private val ctx: Context, private val setState: (String) -> Unit) 
 
     private fun readCaps(g: BluetoothGatt) {
         val c = caps ?: return
-        if (!g.readCharacteristic(c)) setState("Lettura non riuscita")
+        if (!g.readCharacteristic(c)) setState(tr("Lettura non riuscita", "Read failed"))
     }
 
     private fun capsRead(g: BluetoothGatt, value: ByteArray, status: Int) {
         when {
-            status == 0 && value.size >= 4 && value[0].toInt() == Encoder.VER -> { ready = true; setState("Collegato"); flush() }
-            status == 0 -> setState("Versione del protocollo non supportata")
-            status == AUTH || status == ENCRYPT -> setState("Abbinamento: confronta il codice sul telefono e sul GEOID")
-            else -> setState("Errore di lettura ($status)")
+            status == 0 && value.size >= 4 && value[0].toInt() == Encoder.VER -> { ready = true; setState(tr("Collegato", "Connected")); flush() }
+            status == 0 -> setState(tr("Versione del protocollo non supportata", "Protocol version not supported"))
+            status == AUTH || status == ENCRYPT -> setState(tr("Abbinamento: confronta il codice sul telefono e sul GEOID", "Pairing: compare the code on the phone and on the GEOID"))
+            else -> setState(tr("Errore di lettura ($status)", "Read error ($status)"))
         }
     }
 
     private fun written(status: Int) {
         writing = false
         if (status == 0) queue.poll()
-        else if (status == AUTH || status == ENCRYPT) { ready = false; setState("Abbinamento: confronta il codice sul telefono e sul GEOID"); return }
-        else { queue.poll(); setState("Errore di scrittura ($status)") }
+        else if (status == AUTH || status == ENCRYPT) { ready = false; setState(tr("Abbinamento: confronta il codice sul telefono e sul GEOID", "Pairing: compare the code on the phone and on the GEOID")); return }
+        else { queue.poll(); setState(tr("Errore di scrittura ($status)", "Write error ($status)")) }
         flush()
     }
 
@@ -193,7 +193,7 @@ class BleLink(private val ctx: Context, private val setState: (String) -> Unit) 
             w.value = rec
             g.writeCharacteristic(w)
         }
-        if (!ok) { writing = false; queue.poll(); setState("Scrittura non riuscita") }
+        if (!ok) { writing = false; queue.poll(); setState(tr("Scrittura non riuscita", "Write failed")) }
     }
 
     private val cb = object : BluetoothGattCallback() {
@@ -201,14 +201,14 @@ class BleLink(private val ctx: Context, private val setState: (String) -> Unit) 
             main.post {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     retryMs = 5000L
-                    setState("Collegato, preparo...")
+                    setState(tr("Collegato, preparo...", "Connected, getting ready..."))
                     g.requestMtu(247)
                 } else {
                     ready = false; writing = false; write = null; caps = null
                     queue.clear()
                     g.close()
                     if (gatt === g) gatt = null
-                    setState("Scollegato")
+                    setState(tr("Scollegato", "Disconnected"))
                     retry()
                 }
             }
@@ -221,7 +221,7 @@ class BleLink(private val ctx: Context, private val setState: (String) -> Unit) 
                 val s = g.getService(SVC)
                 write = s?.getCharacteristic(WRITE)
                 caps = s?.getCharacteristic(CAPS)
-                if (write == null || caps == null) setState("Servizio OpenVelo non trovato") else readCaps(g)   // the read also starts the pairing
+                if (write == null || caps == null) setState(tr("Servizio OpenVelo non trovato", "OpenVelo service not found")) else readCaps(g)   // the read also starts the pairing
             }
         }
 

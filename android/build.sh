@@ -19,7 +19,7 @@ if [ ! -f $KS ]; then   # first build: a local signing key, random password kept
 fi
 /tools/kotlinc/bin/kotlinc -jvm-target 17 -classpath $AJ -d build/classes src/it/openvelo/notify/*.kt
 jar cf build/classes.jar -C build/classes .
-$BT/aapt2 link -o build/base.apk -I $AJ --manifest AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 --version-code 1 --version-name 0.1.0
+$BT/aapt2 link -o build/base.apk -I $AJ --manifest AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 --version-code 2 --version-name 0.2.0
 mkdir build/dex && $BT/d8 --lib $AJ --min-api 26 --output build/dex build/classes.jar $KL
 (cd build/dex && jar --update --no-manifest --file ../base.apk classes.dex)
 $BT/zipalign -f 4 build/base.apk build/aligned.apk

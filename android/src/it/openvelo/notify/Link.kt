@@ -7,7 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 
 object Link {
-    @Volatile var state: String = "Non collegato"
+    @Volatile var state: String = tr("Non collegato", "Not connected")
     private var ble: BleLink? = null
 
     private fun get(ctx: Context): BleLink {

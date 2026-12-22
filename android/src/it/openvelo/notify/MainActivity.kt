@@ -58,19 +58,19 @@ class MainActivity : Activity() {
         status = label(col, "")
         access = label(col, "")
         perms = label(col, "")
-        button(col, "1. Consenti l'accesso alle notifiche") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        button(col, "2. Permessi Bluetooth e notifiche") { askPermissions() }
-        button(col, "3. Collega a OpenVelo") { connectNow() }
-        button(col, "Invia una notifica di prova") { Link.send(this, Encoder.add(1, 0, "openvelo", "OpenVelo", "Prova da Android")) }
-        label(col, "Se il telefono chiude l'app in background (Xiaomi): togli le restrizioni di batteria e consenti l'avvio automatico.")
-        button(col, "Impostazioni batteria") { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-        button(col, "Info app (permessi e avvio automatico)") {
+        button(col, tr("1. Consenti l'accesso alle notifiche", "1. Allow notification access")) { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        button(col, tr("2. Permessi Bluetooth e notifiche", "2. Bluetooth and notification permissions")) { askPermissions() }
+        button(col, tr("3. Collega a OpenVelo", "3. Connect to OpenVelo")) { connectNow() }
+        button(col, tr("Invia una notifica di prova", "Send a test notification")) { Link.send(this, Encoder.add(1, 0, "openvelo", "OpenVelo", tr("Prova da Android", "Test from Android"))) }
+        label(col, tr("Se il telefono chiude l'app in background (Xiaomi): togli le restrizioni di batteria e consenti l'avvio automatico.", "If the phone closes the app in the background (Xiaomi): remove the battery restrictions and allow autostart."))
+        button(col, tr("Impostazioni batteria", "Battery settings")) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        button(col, tr("Info app (permessi e avvio automatico)", "App info (permissions and autostart)")) {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
-        label(col, "Se non si abbina: nelle impostazioni Bluetooth del telefono dimentica \"OpenVelo\", poi premi 3.")
-        button(col, "Dimentica il GEOID") { Link.stop(this); Link.forget(this) }
+        label(col, tr("Se non si abbina: nelle impostazioni Bluetooth del telefono dimentica \"OpenVelo\", poi premi 3.", "If it does not pair: forget \"OpenVelo\" in the phone's Bluetooth settings, then press 3."))
+        button(col, tr("Dimentica il GEOID", "Forget the GEOID")) { Link.stop(this); Link.forget(this) }
 
-        label(col, "App da inoltrare", 18f)
+        label(col, tr("App da inoltrare", "Apps to forward"), 18f)
         val chosen = HashSet(Prefs.apps(this))
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = packageManager.queryIntentActivities(launcher, 0)
@@ -121,11 +121,11 @@ class MainActivity : Activity() {
         (Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: "").contains(packageName)
 
     private fun refresh() {
-        status.text = "Stato: " + Link.state
-        access.text = "Accesso alle notifiche: " + (if (listenerOn()) "consentito" else "NON consentito")
+        status.text = tr("Stato: ", "Status: ") + Link.state
+        access.text = tr("Accesso alle notifiche: ", "Notification access: ") + (if (listenerOn()) tr("consentito", "allowed") else tr("NON consentito", "NOT allowed"))
         // after two refusals Android stops asking: the way back is the app info page
-        perms.text = if (Link.hasPerms(this)) "Permessi Bluetooth: concessi"
-            else "Permessi Bluetooth: mancano. Se il telefono non li chiede più: Info app > Autorizzazioni."
+        perms.text = if (Link.hasPerms(this)) tr("Permessi Bluetooth: concessi", "Bluetooth permissions: granted")
+            else tr("Permessi Bluetooth: mancano. Se il telefono non li chiede più: Info app > Autorizzazioni.", "Bluetooth permissions: missing. If the phone no longer asks for them: App info > Permissions.")
     }
 
     override fun onResume() { super.onResume(); main.post(tick) }
