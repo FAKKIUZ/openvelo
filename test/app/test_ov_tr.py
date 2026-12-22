@@ -26,4 +26,12 @@ for row in rows:
         assert FIELD.findall(row[0]) == FIELD.findall(v), f"{lang}: fields of {row[0]!r}"
         if lang != "RU":   # Latin-1 is all the fonts have
             assert all(ord(c) <= 0xFF for c in unescape(v)), f"{lang}: no glyph in {v!r}"
+upload = (MAIN / "ov_upload.c").read_text(encoding="utf-8")
+# first argument of refuse() after the status, every literal inside message(...) (also both sides of ?:), and ov_tr("...")
+shown = re.findall(rf'refuse\(req, "[^"]*",\s*{S}', upload) + re.findall(rf"ov_tr\({S}\)", upload)
+for call in re.findall(r"\bmessage\(([^;]*)\);", upload):
+    shown += re.findall(S, call)
+assert len(shown) > 20, "the texts of ov_upload.c were not found"
+for text_it in shown:
+    assert text_it in keys, f"ov_upload.c: no translation of {text_it!r}"
 print(f"PASS: {len(rows)} translations, {len(LANGS)} languages")

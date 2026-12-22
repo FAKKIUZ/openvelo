@@ -225,7 +225,7 @@ $(BUILD)/test_ov_calib: test/app/test_ov_calib.c app/main/ov_calib.c app/main/ov
 $(BUILD)/test_ov_form: test/app/test_ov_form.c app/main/ov_form.c app/main/ov_form.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_form.c app/main/ov_form.c
 
-$(BUILD)/test_ov_upload: test/app/test_ov_upload.c app/main/ov_upload_name.c app/main/ov_upload_name.h | $(BUILD)
+$(BUILD)/test_ov_upload: test/app/test_ov_upload.c app/main/ov_upload_name.c app/main/ov_upload_name.h app/main/ov_upload_page.inc | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_upload.c app/main/ov_upload_name.c
 
 $(BUILD)/test_ov_update: test/app/test_ov_update.c app/main/ov_update.c app/main/ov_update.h app/main/ov_mapdl.c app/main/ov_sha256.c app/main/ov_mapfiles.c | $(BUILD)

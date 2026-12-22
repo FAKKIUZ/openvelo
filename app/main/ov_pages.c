@@ -1147,7 +1147,7 @@ static void receive_tick(void)
     }
     lv_label_set_text_fmt(s_rx_steps, ov_tr("1. Collega il telefono alla rete\n\xC2\xAB%s\xC2\xBB\n2. Inquadra il codice"), info.ssid);
     lv_label_set_text_fmt(s_rx_text, ov_tr("Password: %s\npoi apri %s\n%s%s%s"), info.password,
-                          OV_UPLOAD_URL, info.message, s_rx_loaded[0] ? "\n" : "", s_rx_loaded);
+                          OV_UPLOAD_URL, ov_tr(info.message), s_rx_loaded[0] ? "\n" : "", s_rx_loaded);
 }
 
 /* Wi-Fi switch (Settings > Connections): off = the functions that need the radio do not start, the rider is told why */

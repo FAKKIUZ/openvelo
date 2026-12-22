@@ -3,8 +3,9 @@
 #include <stddef.h>
 
 /* `in` is the URL-encoded name the browser sent (may carry ".gpx"). `out` gets a safe base name without
- * extension: letters, digits, space, '-' and '_' only, at most `size`-1 characters, never empty. */
-void ov_upload_name(const char *in, char *out, size_t size);
+ * extension: letters, digits, space, '-' and '_' only, at most `size`-1 characters, never empty
+ * (`fallback` when no character is left). */
+void ov_upload_name(const char *in, char *out, size_t size, const char *fallback);
 
 #include <stdbool.h>
 

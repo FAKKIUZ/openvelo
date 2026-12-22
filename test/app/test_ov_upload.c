@@ -1,18 +1,36 @@
-/* Host test of app/main/ov_upload_name.c. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Host test of app/main/ov_upload_name.c and of the phone page (ov_upload_page.inc). SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 #include "ov_upload_name.h"
+#include "ov_upload_page.inc"
 
 static const char *name(const char *in)
 {
     static char out[32];
-    ov_upload_name(in, out, sizeof out);
+    ov_upload_name(in, out, sizeof out, "percorso");
     return out;
+}
+
+static int count(const char *s, char c)
+{
+    int n = 0;
+    for (; *s; s++) n += *s == c;
+    return n;
 }
 
 int main(void)
 {
+    char fb[32];
+    ov_upload_name("%C3%A8.gpx", fb, sizeof fb, "route");   /* nothing left: the fallback given */
+    assert(strcmp(fb, "route") == 0);
+    /* the two pages differ only in their texts: an apostrophe inside a text of the script would break it */
+    const char *it = strstr(k_page_it, "<script>"), *en = strstr(k_page_en, "<script>");
+    assert(it && en);
+    for (const char *c = "'\"<>{}"; *c; c++) assert(count(it, *c) == count(en, *c));
+    assert(count(k_page_it, '<') == count(k_page_en, '<') && count(k_page_it, '>') == count(k_page_en, '>'));
+    assert(strstr(k_page_it, "<h2>Le tue corse</h2>") && strstr(k_page_en, "<h2>Your rides</h2>"));
+    assert(!strstr(k_page_en, "Invia") && !strstr(k_page_en, "Scegli") && !strstr(k_page_en, "dispositivo"));
     assert(ov_upload_loose_first("lombardia.map") && ov_upload_loose_first("lombardia.ovroads"));
     assert(!ov_upload_loose_first("comuni.ovtowns"));
     assert(strcmp(name("Giro%20lago.GPX"), "Giro lago") == 0);

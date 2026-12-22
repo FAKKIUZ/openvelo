@@ -73,7 +73,7 @@ OpenVelo 0.1.x is early software. Be aware of these before you install it:
 
 - Tested on **one unit** and one install procedure. Other hardware revisions and original-firmware versions are untested ([compat](compat/compat.json) lists them as `untested`).
 - Several features have been tried only in the simulator, or only briefly on a device. Do not rely on any of them for something important.
-- Wi-Fi can be unstable: the device has little free internal RAM. The phone transfer page is in Italian only.
+- Wi-Fi can be unstable: the device has little free internal RAM. The phone transfer page is in Italian only up to 0.1.1; the next release also serves it in English.
 - English, Spanish, French, German and Russian texts are drafts and need review.
 - Sensors, power calibration and sound are not fully verified on a device. Bluetooth and Strava are not supported.
 - Climb thresholds are provisional.

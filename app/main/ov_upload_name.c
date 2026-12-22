@@ -10,7 +10,7 @@ static int hex(int c)
     return isdigit(c) ? c - '0' : isxdigit(c) ? tolower(c) - 'a' + 10 : -1;
 }
 
-void ov_upload_name(const char *in, char *out, size_t size)
+void ov_upload_name(const char *in, char *out, size_t size, const char *fallback)
 {
     char plain[200];
     size_t n = 0;
@@ -31,7 +31,7 @@ void ov_upload_name(const char *in, char *out, size_t size)
     }
     while (o && out[o - 1] == ' ') o--;
     out[o] = 0;
-    if (!o && size > 8) strcpy(out, "percorso");
+    if (!o) snprintf(out, size, "%s", fallback);
 }
 
 void ov_upload_map_dir(const char *name, char *out, size_t size)

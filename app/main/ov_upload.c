@@ -15,10 +15,12 @@
 #include "esp_netif.h"
 #include "esp_random.h"
 #include "esp_wifi.h"
+#include "l10n.h"
 #include "ov_clock.h"
 #include "ov_form.h"
 #include "ov_recover.h"
 #include "ov_store.h"
+#include "ov_tr.h"
 #include "ov_upload.h"
 #include "ov_mapdl.h"
 #include "ov_upload_name.h"
@@ -39,32 +41,7 @@ static bool s_profile_new;
 static ov_upload_wifi_t s_wifi;
 static bool s_wifi_new;
 
-static const char k_page[] =
-    "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-    "<title>OpenVelo</title><body style='font:18px sans-serif;margin:24px'><h2>Le tue corse</h2>"
-    "<p>Tocca una corsa per scaricare il file .fit.</p><div id=r>...</div><hr><h2>Invia un percorso</h2>"
-    "<input type=file id=f accept='.gpx'><p><button id=b style='font:18px sans-serif;padding:10px 24px'>Invia</button>"
-    "<p id=m></p><hr><h2>Invia una mappa</h2><p>File .map, .ovroads o .ovtowns. Riavvia il dispositivo dopo l'invio.</p>"
-    "<input type=file id=g accept='.map,.ovroads,.ovtowns'><p><button id=h style='font:18px sans-serif;padding:10px 24px'>Invia la mappa</button>"
-    "<p id=q></p><hr><h2>Nomi</h2><p>Lascia vuoto per non cambiare.</p>"
-    "<p>Il tuo nome<br><input id=n maxlength=23 style='font:18px sans-serif;width:90%'></p>"
-    "<div id=k></div><p><button id=c style='font:18px sans-serif;padding:10px 24px'>Salva i nomi</button><p id=o></p>"
-    "<hr><h2>Rete Wi-Fi</h2><p>Per aggiornare ora e GPS da casa. Il dispositivo la ricorda.</p>"
-    "<p>Nome della rete<br><input id=s maxlength=32 style='font:18px sans-serif;width:90%'></p>"
-    "<p>Password<br><input id=w maxlength=64 style='font:18px sans-serif;width:90%'></p>"
-    "<p><button id=d style='font:18px sans-serif;padding:10px 24px'>Salva la rete</button><p id=e></p>"
-    "<script>function field(t,id){k.insertAdjacentHTML('beforeend','<p>'+t+'<br><input id='+id+' maxlength=23 style=\"font:18px sans-serif;width:90%\"></p>')}"
-    "for(let i=0;i<6;i++)field('Bici '+(i+1),'b'+i);for(let i=0;i<8;i++)field('Attivit&agrave; '+(i+1),'a'+i);"
-    "async function send(url,body,out){out.textContent='Invio...';try{const r=await fetch(url,{method:'POST',body});"
-    "out.textContent=await r.text()}catch(x){out.textContent='Invio non riuscito'}}"
-    "b.onclick=()=>{const x=f.files[0];if(!x){m.textContent='Scegli un file GPX';return}"
-    "send('/upload?t='+Math.floor(Date.now()/1000)+'&name='+encodeURIComponent(x.name),x,m)};"
-    "h.onclick=()=>{const x=g.files[0];if(!x){q.textContent='Scegli un file';return}"
-    "send('/map?name='+encodeURIComponent(x.name),x,q)};"
-    "c.onclick=()=>{const p=new URLSearchParams();if(n.value)p.set('name',n.value);"
-    "for(const x of k.querySelectorAll('input'))if(x.value)p.set(x.id,x.value);send('/profile',p.toString(),o)};"
-    "d.onclick=()=>{const p=new URLSearchParams();p.set('ssid',s.value);p.set('pass',w.value);send('/wifi',p.toString(),e)};"
-    "fetch('/rides').then(x=>x.text()).then(t=>{r.innerHTML=t||'Nessuna corsa'}).catch(()=>{r.textContent='Elenco non disponibile'})</script>";
+#include "ov_upload_page.inc"
 
 static void message(const char *text)
 {
@@ -82,17 +59,26 @@ void ov_upload_info(ov_upload_info_t *out)
     taskEXIT_CRITICAL(&s_mux);
 }
 
+/* what goes back to the phone: Italian with the device in Italian, else English. The line on the device screen
+ * (message) is kept in Italian, the key that ov_pages.c translates with ov_tr. */
+static const char *phone_text(const char *it, const char *en) { return l10n_current() == LANG_IT ? it : en; }
+
+static esp_err_t answer(httpd_req_t *req, const char *it, const char *en)
+{
+    return httpd_resp_sendstr(req, phone_text(it, en));
+}
+
 static esp_err_t page_get(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/html");
-    return httpd_resp_sendstr(req, k_page);
+    return httpd_resp_sendstr(req, phone_text(k_page_it, k_page_en));
 }
 
-static esp_err_t refuse(httpd_req_t *req, const char *status, const char *text)
+static esp_err_t refuse(httpd_req_t *req, const char *status, const char *it, const char *en)
 {
-    message(text);
+    message(it);
     httpd_resp_set_status(req, status);
-    httpd_resp_sendstr(req, text);
+    answer(req, it, en);
     return ESP_FAIL;                /* closes the connection: the body may be half read */
 }
 
@@ -133,14 +119,15 @@ bool ov_upload_take_profile(ov_upload_profile_t *out)
 /* names from the phone: a small URL-encoded form, kept until the screen task takes it */
 static esp_err_t profile_post(httpd_req_t *req)
 {
-    if (!req->content_len || req->content_len > 1024) return refuse(req, "413 Too Large", "Testo troppo lungo");
+    if (!req->content_len || req->content_len > 1024)
+        return refuse(req, "413 Too Large", "Testo troppo lungo", "Text too long");
     char body[1025];
     size_t got = 0;
     int timeouts = 0;
     while (got < req->content_len) {
         int n = httpd_req_recv(req, body + got, req->content_len - got);
         if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 4) continue;
-        if (n <= 0) return refuse(req, "400 Bad Request", "Invio non riuscito");
+        if (n <= 0) return refuse(req, "400 Bad Request", "Invio non riuscito", "Sending failed");
         got += (size_t)n;
     }
     body[got] = 0;
@@ -157,7 +144,7 @@ static esp_err_t profile_post(httpd_req_t *req)
     }
     if (!any) {
         message("Nessun nome da salvare");
-        return httpd_resp_sendstr(req, "Niente da salvare");
+        return answer(req, "Niente da salvare", "Nothing to save");
     }
     taskENTER_CRITICAL(&s_mux);
     /* a second send before the screen took the first one keeps both */
@@ -170,7 +157,7 @@ static esp_err_t profile_post(httpd_req_t *req)
     s_profile_new = true;
     taskEXIT_CRITICAL(&s_mux);
     message("Nomi ricevuti");
-    return httpd_resp_sendstr(req, "Nomi salvati sul dispositivo");
+    return answer(req, "Nomi salvati sul dispositivo", "Names saved on the device");
 }
 
 bool ov_upload_take_wifi(ov_upload_wifi_t *out)
@@ -188,20 +175,21 @@ bool ov_upload_take_wifi(ov_upload_wifi_t *out)
 /* a router's name and password from the phone page, kept until the screen task takes them */
 static esp_err_t wifi_post(httpd_req_t *req)
 {
-    if (!req->content_len || req->content_len > 512) return refuse(req, "413 Too Large", "Testo troppo lungo");
+    if (!req->content_len || req->content_len > 512)
+        return refuse(req, "413 Too Large", "Testo troppo lungo", "Text too long");
     char body[513];
     size_t got = 0;
     int timeouts = 0;
     while (got < req->content_len) {
         int n = httpd_req_recv(req, body + got, req->content_len - got);
         if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 4) continue;
-        if (n <= 0) return refuse(req, "400 Bad Request", "Invio non riuscito");
+        if (n <= 0) return refuse(req, "400 Bad Request", "Invio non riuscito", "Sending failed");
         got += (size_t)n;
     }
     body[got] = 0;
     ov_upload_wifi_t w;
     memset(&w, 0, sizeof w);
-    if (!ov_form_get(body, "ssid", w.ssid, sizeof w.ssid)) return httpd_resp_sendstr(req, "Scrivi il nome della rete");
+    if (!ov_form_get(body, "ssid", w.ssid, sizeof w.ssid)) return answer(req, "Scrivi il nome della rete", "Enter the network name");
     ov_form_get(body, "pass", w.pass, sizeof w.pass);   /* empty = open network */
     taskENTER_CRITICAL(&s_mux);
     s_wifi = w;
@@ -209,17 +197,20 @@ static esp_err_t wifi_post(httpd_req_t *req)
     taskEXIT_CRITICAL(&s_mux);
     memset(body, 0, sizeof body);
     message("Rete ricevuta");
-    return httpd_resp_sendstr(req, "Rete salvata sul dispositivo");
+    return answer(req, "Rete salvata sul dispositivo", "Network saved on the device");
 }
 
 static esp_err_t upload_post(httpd_req_t *req)
 {
-    if (!req->content_len || req->content_len > MAX_FILE) return refuse(req, "413 Too Large", "File troppo grande (max 4 MB)");
-    if (!ov_store_dir(OV_ROUTES_DIR)) return refuse(req, "500 Internal Server Error", "Memoria del dispositivo non scrivibile");
+    if (!req->content_len || req->content_len > MAX_FILE)
+        return refuse(req, "413 Too Large", "File troppo grande (max 4 MB)", "File too large (max 4 MB)");
+    if (!ov_store_dir(OV_ROUTES_DIR))
+        return refuse(req, "500 Internal Server Error",
+                      "Memoria del dispositivo non scrivibile", "The device storage cannot be written");
     char query[288] = "", sent[200] = "", stamp[16] = "", base[ROUTE_NAME_MAX - 8];
     httpd_req_get_url_query_str(req, query, sizeof query);
     httpd_query_key_value(query, "name", sent, sizeof sent);
-    ov_upload_name(sent, base, sizeof base);
+    ov_upload_name(sent, base, sizeof base, phone_text("percorso", "route"));
     if (httpd_query_key_value(query, "t", stamp, sizeof stamp) == ESP_OK) ov_clock_from_phone(strtoul(stamp, NULL, 10));
 
     message("Ricevo il percorso...");
@@ -228,7 +219,7 @@ static esp_err_t upload_post(httpd_req_t *req)
     free(buf);
     if (!ok) {
         unlink(PART_FILE);
-        return refuse(req, "400 Bad Request", "Non e' un file GPX completo");
+        return refuse(req, "400 Bad Request", "Non e' un file GPX completo", "This is not a complete GPX file");
     }
     /* never replace a route that is already there */
     char name[ROUTE_NAME_MAX], path[ROUTE_PATH_MAX];
@@ -242,13 +233,13 @@ static esp_err_t upload_post(httpd_req_t *req)
     }
     if (!ok) {
         unlink(PART_FILE);
-        return refuse(req, "500 Internal Server Error", "Salvataggio non riuscito");
+        return refuse(req, "500 Internal Server Error", "Salvataggio non riuscito", "Saving failed");
     }
     taskENTER_CRITICAL(&s_mux);
     snprintf(s_info.received, sizeof s_info.received, "%s", name);
     taskEXIT_CRITICAL(&s_mux);
     message("Percorso ricevuto");
-    return httpd_resp_sendstr(req, "Percorso ricevuto dal dispositivo");
+    return answer(req, "Percorso ricevuto dal dispositivo", "Route received by the device");
 }
 
 /* a map file for the card: openvelo/maps/<name>, only the three kinds the firmware reads */
@@ -294,12 +285,19 @@ static esp_err_t map_post(httpd_req_t *req)
     char query[128] = "", name[64] = "";
     httpd_req_get_url_query_str(req, query, sizeof query);
     httpd_query_key_value(query, "name", name, sizeof name);
-    if (!map_name_ok(name)) return refuse(req, "400 Bad Request", "Nome non valido: serve .map, .ovroads o .ovtowns");
-    if (!req->content_len) return refuse(req, "400 Bad Request", "File vuoto");
-    if (!ov_store_dir(MAP_DIR)) return refuse(req, "500 Internal Server Error", "Memoria del dispositivo non scrivibile");
+    if (!map_name_ok(name))
+        return refuse(req, "400 Bad Request",
+                      "Nome non valido: serve .map, .ovroads o .ovtowns", "Invalid name: it must be .map, .ovroads or .ovtowns");
+    if (!req->content_len) return refuse(req, "400 Bad Request", "File vuoto", "Empty file");
+    if (!ov_store_dir(MAP_DIR))
+        return refuse(req, "500 Internal Server Error",
+                      "Memoria del dispositivo non scrivibile", "The device storage cannot be written");
     uint8_t *buf = heap_caps_malloc(MAP_CHUNK, MALLOC_CAP_SPIRAM);
     FILE *f = buf ? fopen(MAP_PART, "wb") : NULL;
-    if (!f) { free(buf); return refuse(req, "500 Internal Server Error", "Memoria insufficiente"); }
+    if (!f) {
+        free(buf);
+        return refuse(req, "500 Internal Server Error", "Memoria insufficiente", "Not enough memory");
+    }
     size_t left = req->content_len, done = 0, shown = 0;
     bool ok = true;
     int timeouts = 0;
@@ -312,9 +310,9 @@ static esp_err_t map_post(httpd_req_t *req)
         left -= (size_t)n;
         done += (size_t)n;
         if (done - shown >= (1u << 20)) {
-            char t[40];
+            char t[sizeof s_info.message];
             shown = done;
-            snprintf(t, sizeof t, "Ricevo la mappa: %u di %u MB", (unsigned)(done >> 20), (unsigned)(req->content_len >> 20));
+            snprintf(t, sizeof t, ov_tr("Ricevo la mappa: %u di %u MB"), (unsigned)(done >> 20), (unsigned)(req->content_len >> 20));
             message(t);
         }
     }
@@ -323,10 +321,10 @@ static esp_err_t map_post(httpd_req_t *req)
     char path[160];
     if (!ok || left || !map_dest(name, path, sizeof path) || !ov_mapdl_stage(MAP_PART, path)) {
         unlink(MAP_PART);
-        return refuse(req, "400 Bad Request", "Mappa non ricevuta: riprova");
+        return refuse(req, "400 Bad Request", "Mappa non ricevuta: riprova", "Map not received: try again");
     }
     message("Mappa ricevuta: riavvia il dispositivo");
-    return httpd_resp_sendstr(req, "Mappa ricevuta. Riavvia il dispositivo per usarla");
+    return answer(req, "Mappa ricevuta. Riavvia il dispositivo per usarla", "Map received. Restart the device to use it");
 }
 
 /* the rides on the card, newest first (the names are date and time) */
@@ -337,7 +335,7 @@ static int newer_first(const void *a, const void *b) { return strcmp((const char
 static esp_err_t rides_get(httpd_req_t *req)
 {
     char (*names)[NAME_LEN] = malloc(MAX_LISTED * NAME_LEN);
-    if (!names) return refuse(req, "500 Internal Server Error", "Memoria insufficiente");
+    if (!names) return refuse(req, "500 Internal Server Error", "Memoria insufficiente", "Not enough memory");
     int n = 0;
     DIR *d = opendir(TRACKLOG_DIR);
     struct dirent *e;
@@ -365,13 +363,13 @@ static esp_err_t ride_get(httpd_req_t *req)
     char query[96] = "", name[NAME_LEN] = "", path[128], disp[80];
     httpd_req_get_url_query_str(req, query, sizeof query);
     if (httpd_query_key_value(query, "f", name, sizeof name) != ESP_OK || !ov_ride_file_ok(name))
-        return refuse(req, "404 Not Found", "Corsa non trovata");
+        return refuse(req, "404 Not Found", "Corsa non trovata", "Ride not found");
     snprintf(path, sizeof path, TRACKLOG_DIR "/%s", name);
     FILE *f = ov_recover_is_open(path) ? NULL : fopen(path, "rb");
     char *buf = f ? malloc(CHUNK) : NULL;
     if (!buf) {
         if (f) fclose(f);
-        return refuse(req, "404 Not Found", "Corsa non trovata");
+        return refuse(req, "404 Not Found", "Corsa non trovata", "Ride not found");
     }
     snprintf(disp, sizeof disp, "attachment; filename=\"%s\"", name);
     httpd_resp_set_type(req, "application/octet-stream");
