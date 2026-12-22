@@ -23,8 +23,9 @@ openvelo/
   manifest.json          list of files we manage: path, size, sha256, format, format version, installed by
   .tmp/                  atomic-write staging (section 4)
   .txn/                  transaction records for multi-file installs (section 5)
-  config/  maps/  routes/  rides/  bikes/  styles/  fonts/  logs/  cache/
+  config/  maps/  routes/  rides/  bikes/  styles/  fonts/  logs/  cache/  ble/
 ```
+- `ble/` holds the pairing key of one phone: keep it out of backups you share. `config/` also holds the passwords of the saved Wi-Fi networks.
 - **Creation of `openvelo/` is itself a write** and happens only when a user starts an install through a tool that has passed the preconditions in section 8.
 - The firmware can also make `openvelo/` and `LAYOUT`, only from Settings > System > "Prepara la memoria", after the owner confirms on the screen. It refuses when an `openvelo` entry already exists without a valid `LAYOUT` (the collision rule below), and it writes nothing else outside `openvelo/`.
 - Names: ASCII letters, digits, `.`, `-`, `_`; at most 64 characters per component and 200 per path; no leading or trailing dot or space; case-insensitive uniqueness; no Windows reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`..`COM9`, `LPT1`..`LPT9`) with or without extension. Reason: the volume is shared with Windows, macOS, Linux and with a firmware using FAT long names.

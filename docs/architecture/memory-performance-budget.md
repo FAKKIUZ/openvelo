@@ -1,6 +1,6 @@
 # Memory and performance budget (T1.5)
 
-Status: **approved at R1 as a design baseline** (2026-12-07). Nothing here was measured on a CC700 Pro. A budget is a plan with limits, not a proof that the product fits or is fast; the approval does not certify compatibility with the real device and authorises no installation or hardware test.
+Status: **approved at R1 as a design baseline** (2026-12-07). Except where a line says so, nothing here was measured on a CC700 Pro. A budget is a plan with limits, not a proof that the product fits or is fast; the approval does not certify compatibility with the real device and authorises no installation or hardware test.
 
 Explicitly **open**: the internal RAM budget of the Wi-Fi and BLE scenarios (section 4), the measurements that cannot be taken on the device (section 10), and verification of the real hardware specification ([hardware notes](../hardware/README.md)). No planned feature is dropped because of these open points.
 
@@ -214,6 +214,8 @@ Total 515,719: **does not fit, even without margin** (over capacity by 173,959).
 
 BLE alone with routing off is within the raw capacity but not within the margin.
 
+Measured on a CC700 Pro on 2026-12-20 (development build of `app/`, one unit, about 27 minutes): free internal RAM at rest, with Home, map and GPS, was 146.5 KB without BLE and 107.3 KB with a phone connected, so BLE took about 39 KB at run time, less than the 65,536 bytes estimated above. Static memory is not included. The BLE host stack was raised from 4 to 8 KB afterwards; not measured again since.
+
 #### Coexistence
 - The ESP32-S3 has one 2.4 GHz RF module shared by Wi-Fi and BLE by time division (REPORTED, ESP-IDF 5.4 coexistence guide). Software coexistence is enabled in the radio probe configuration.
 - The guide lists Wi-Fi station with BLE scanning, advertising or connected as supported, and Wi-Fi SoftAP with connected clients plus BLE as supported with unstable performance (REPORTED).
@@ -344,7 +346,7 @@ No rendering or CPU time was measured. QEMU and PC times say nothing about the E
 | M7 | PSRAM bandwidth contention between display, map and code | medium | none | installed image | M3 and M5 with and without load |
 | M8 | DMA-capable memory exhaustion | high | none for real drivers | installed image | allocation-failure hook |
 | M9 | UART overruns (GNSS, nRF) while rendering and writing | medium | none | installed image | UART event counters |
-| M10 | Real heap use of Wi-Fi, TLS and BLE, and coexistence | high | static size only | installed image | M1 during association, transfer and pairing |
+| M10 | Real heap use of Wi-Fi, TLS and BLE, and coexistence | high | static size only; BLE at rest measured on 2026-12-20 (section 4) | installed image | M1 during association, transfer and pairing |
 | M11 | CPU load per core at 160 MHz, and the effect of 240 MHz | high | none | installed image | FreeRTOS run-time statistics |
 | M12 | Battery current: riding, backlight, radio, 160 vs 240 MHz | high | none | installed image and a power meter | external meter, long runs |
 | M13 | Long ride stability: leaks, fragmentation, resets | high | leaks under replayed input | installed image, field tests (H4) | multi-hour log with reset reason |

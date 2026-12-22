@@ -36,7 +36,7 @@ This rule is about the running firmware. Installing it (writing an application s
 - No settings, counters or keys in internal flash. Persistent data goes under `openvelo/` on the eMMC (ADR 005).
 - No self-update over the air, no core dump to flash, no rollback marking from the application. Each would need a new ADR.
 - Full RF calibration at every radio start; its time and power cost are unmeasured.
-- Wi-Fi credentials and BLE bonds do not survive a reboot unless stored on the eMMC. The configuration formats of T1.4 deliberately exclude them, so a separate decision on a secrets file is needed (readable by anyone with access to the USB volume).
+- Wi-Fi credentials and BLE bonds do not survive a reboot unless stored on the eMMC. The configuration formats of T1.4 deliberately exclude them, so a separate decision on a secrets file is needed (readable by anyone with access to the USB volume). *Update 2026-12-22: both are now kept on the eMMC, Wi-Fi networks in `openvelo/config/` and the Bluetooth pairing key in `openvelo/ble/`.*
 - The memory budget may change slightly (NVS no longer initialised); not measured.
 
 ## Source audit of the strategy (ESP-IDF 5.4.2, read only)
@@ -175,4 +175,4 @@ Taken by the project lead:
 
 Still open:
 1. Authorise, as a separate task, the configuration change and checks A1-A6.
-2. Where credentials and bonds may be stored.
+2. Where credentials and bonds may be stored. *Closed: on the eMMC, see the update under "Consequences".*
