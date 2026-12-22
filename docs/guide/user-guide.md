@@ -81,7 +81,7 @@ Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from p
 
 ![Settings](images/settings.png)
 
-Profile and Zones (calories, heart rate and power zones), Activities, Bikes, Map, Climbs, Display (brightness, auto brightness, sleep), Sounds, Language and region (units, time format, time zone, summer time), Connections (Wi-Fi, networks, Bluetooth, Notifications), Buttons, System. System has USB disk, About, Update, Diagnostics, Technical log (the device keeps at most 10 log files in `openvelo/logs/`) and Reset settings, which does not delete rides or routes.
+Profile and Zones (calories, heart rate and power zones), Activities, Bikes, Map, Climbs, Display (brightness, auto brightness, sleep), Sounds, Language and region (units, time format, time zone, summer time), Connections (Wi-Fi, networks, Bluetooth, Phone, Notifications), Buttons, System. System has USB disk, About, Update, Diagnostics, Technical log (the device keeps at most 10 log files in `openvelo/logs/`) and Reset settings, which does not delete rides or routes.
 
 ## Phone notifications (Bluetooth)
 
@@ -90,7 +90,16 @@ Bluetooth is off by default. Settings > Connections > Bluetooth turns it on.
 - **iPhone**: no app needed. Pair in the iPhone's Settings > Bluetooth (the device is called "OpenVelo") and allow it to share system notifications.
 - **Android**: install the companion app OpenVelo Notify (`openvelo-notify-<version>.apk` on the [Releases page](https://github.com/FAKKIUZ/openvelo/releases)) and choose the apps to forward. Read [its instructions](../../android/README.md) first: Play Protect blocks the install.
 
-The phone and the device show the same 6-digit code when they pair. A device that cannot show the code is refused and does not replace your phone *(not yet tried on the device)*. The device remembers one phone at a time.
+The phone and the device show the same 6-digit code when they pair. A device that cannot show the code is refused and does not replace your phone *(not yet tried on the device)*. The device remembers one phone at a time: a new one takes the place of the last.
+
+**Settings > Connections > Phone** shows the phone: Connected, Paired (known, but not connected now) or None. The row is there only while Bluetooth is on. "Not available" means that the device could not read the stored phone: restart it.
+
+To remove the phone:
+
+1. Tap **Forget phone** and confirm. If the phone is out of range this can take some seconds.
+2. Remove "OpenVelo" on the phone too, in its Bluetooth settings (on iPhone: Forget This Device). The device cannot do this, and until you do the phone may keep trying to connect.
+
+Only notifications stop: rides, sensors, maps and routes do not use this link. To use the phone again, pair it as the first time. If the device says "Failed, try again", the phone is still paired. *(tried in the simulator only, not yet on the device)*
 
 A notification shows as a band at the bottom of the screen for 6 seconds; tap it to close it. The band shows the app name, the title and up to two lines of text; a call has a green frame. Settings > Connections > Notifications chooses: show, sound, title only. Messages are never saved: the text stays in memory only while it is shown. The pairing key is kept in `openvelo/ble/` on the device, so the phone reconnects after a restart. *(tested with one iPhone and, for pairing and the test notification only, one Android phone; not tested during a ride, and battery use is not measured.)* After the first time Bluetooth is turned on, it keeps about 39 KB of memory until the next restart, even when switched off.
 

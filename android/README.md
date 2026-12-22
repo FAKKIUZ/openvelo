@@ -36,4 +36,4 @@ metadata; they do not stop the build [on-device behaviour not tested yet].
    Both screens show a 6-digit code: compare and accept.
 4. Pick the apps to forward. "Send a test notification" checks the link.
 5. MIUI closes background apps: Settings > Apps > OpenVelo Notify > Battery saver "No restrictions" and "Autostart" on.
-If it will not pair: forget "OpenVelo" in the phone's Bluetooth settings and press 3 again. The device keeps one bond: pairing the iPhone drops the Android one and the other way round.
+If it will not pair: forget "OpenVelo" in the phone's Bluetooth settings, and the phone on the device (Settings > Connections > Phone > Forget phone), then press 3 again. The device keeps one bond: pairing the iPhone drops the Android one and the other way round.
