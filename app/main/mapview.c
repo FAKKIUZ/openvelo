@@ -675,22 +675,22 @@ static void joint_disc(float fx, float fy, int width, uint16_t c, uint8_t prio)
 
 #define SNAP_MINOR_ZOOM 15   /* below this zoom a snapshot leaves out residential and service roads */
 
-/* Line widths in pixels, casing not counted, at the four zooms of the live map (scale bar 500, 200, 100, 50 m): thinner
+/* Line widths in pixels, casing not counted, at the zooms of the live map (scale bar 500, 200, 100, 50, 20 m): thinner
  * when zoomed out, a more important road never thinner than a lesser one, the route (route_width) on top of them all.
  * Lines not listed keep the width of their style. */
 static int line_width(const style_t *st, uint8_t zoom)
 {
     static const uint8_t k_width[][MAP_ZOOM_MAX - MAP_ZOOM_MIN + 1] = {
-        [L_MOTORWAY]    = { 3, 5, 6, 8 },
-        [L_PRIMARY]     = { 3, 5, 6, 8 },
-        [L_SECONDARY]   = { 2, 4, 5, 7 },
-        [L_TERTIARY]    = { 1, 3, 5, 6 },
-        [L_RESIDENTIAL] = { 1, 2, 4, 5 },
-        [L_SERVICE]     = { 1, 1, 2, 3 },
-        [L_PEDESTRIAN]  = { 1, 1, 2, 3 },
-        [L_TRACK]       = { 2, 2, 3, 3 },
-        [L_CYCLEWAY]    = { 2, 3, 3, 4 },
-        [L_WATER]       = { 2, 3, 4, 4 },
+        [L_MOTORWAY]    = { 3, 5, 6, 8, 10 },
+        [L_PRIMARY]     = { 3, 5, 6, 8, 10 },
+        [L_SECONDARY]   = { 2, 4, 5, 7, 9 },
+        [L_TERTIARY]    = { 1, 3, 5, 6, 8 },
+        [L_RESIDENTIAL] = { 1, 2, 4, 5, 7 },
+        [L_SERVICE]     = { 1, 1, 2, 3, 4 },
+        [L_PEDESTRIAN]  = { 1, 1, 2, 3, 4 },
+        [L_TRACK]       = { 2, 2, 3, 3, 4 },
+        [L_CYCLEWAY]    = { 2, 3, 3, 4, 5 },
+        [L_WATER]       = { 2, 3, 4, 4, 5 },
     };
     if (st->width <= 1 || st->layer >= sizeof k_width / sizeof *k_width) return st->width;   /* railways, streams */
     int z = zoom < MAP_ZOOM_MIN ? 0 : zoom > MAP_ZOOM_MAX ? MAP_ZOOM_MAX - MAP_ZOOM_MIN : zoom - MAP_ZOOM_MIN;
@@ -699,7 +699,7 @@ static int line_width(const style_t *st, uint8_t zoom)
 }
 
 /* The route and the way back to it: never thinner than the widest road. */
-static int route_width(uint8_t zoom) { return zoom >= 17 ? 8 : zoom >= 16 ? 6 : zoom >= 15 ? 5 : 4; }
+static int route_width(uint8_t zoom) { return zoom >= 18 ? 10 : zoom >= 17 ? 8 : zoom >= 16 ? 6 : zoom >= 15 ? 5 : 4; }
 
 static void way_cb(const mapfile_way_t *w, void *ctx)
 {

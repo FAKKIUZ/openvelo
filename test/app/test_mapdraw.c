@@ -51,21 +51,21 @@ static int span(int w) { return w + (w % 2 == 0); }
 
 static void test_roads(void)
 {
-    static const struct { const char *tag; int w[4]; bool main; } k[] = {   /* widths at 500, 200, 100, 50 m */
-        { "highway=primary",       { 3, 5, 6, 8 }, true },
-        { "highway=secondary",     { 2, 4, 5, 7 }, true },
-        { "highway=tertiary",      { 1, 3, 5, 6 }, true },
-        { "highway=residential",   { 1, 2, 4, 5 }, false },
-        { "highway=unclassified",  { 1, 2, 4, 5 }, false },
-        { "highway=living_street", { 1, 2, 4, 5 }, false },
-        { "highway=service",       { 1, 1, 2, 3 }, false },
-        { "highway=pedestrian",    { 1, 1, 2, 3 }, false },
+    static const struct { const char *tag; int w[5]; bool main; } k[] = {   /* widths at 500, 200, 100, 50, 20 m */
+        { "highway=primary",       { 3, 5, 6, 8, 10 }, true },
+        { "highway=secondary",     { 2, 4, 5, 7, 9 }, true },
+        { "highway=tertiary",      { 1, 3, 5, 6, 8 }, true },
+        { "highway=residential",   { 1, 2, 4, 5, 7 }, false },
+        { "highway=unclassified",  { 1, 2, 4, 5, 7 }, false },
+        { "highway=living_street", { 1, 2, 4, 5, 7 }, false },
+        { "highway=service",       { 1, 1, 2, 3, 4 }, false },
+        { "highway=pedestrian",    { 1, 1, 2, 3, 4 }, false },
     };
     uint16_t c;
     for (int dark = 0; dark < 2; dark++) {
         s_dark = dark;
         for (size_t i = 0; i < sizeof k / sizeof *k; i++) {
-            for (int z = 0; z < 4; z++) {
+            for (int z = 0; z < 5; z++) {
                 int w = k[i].w[z], n = road(k[i].tag, (uint8_t)(14 + z), &c);
                 bool thin = w == 1 && !k[i].main;                        /* no casing, by day in its colour */
                 assert(n == (thin ? 1 : span(w + 2)));
@@ -75,7 +75,7 @@ static void test_roads(void)
                 if (i) assert(w <= k[i - 1].w[z]);                       /* never thicker than a more important road */
             }
         }
-        for (int z = 14; z <= 17; z++) assert(road("railway=rail", (uint8_t)z, &c) == 1);
+        for (int z = 14; z <= MAP_ZOOM_MAX; z++) assert(road("railway=rail", (uint8_t)z, &c) == 1);
     }
     s_dark = false;
     s_snap = true;                                                       /* pictures of a track keep their own look */
@@ -87,7 +87,7 @@ static void test_roads(void)
 static void test_route(void)
 {
     uint16_t c;
-    for (int z = 14; z <= 17; z++) {
+    for (int z = 14; z <= MAP_ZOOM_MAX; z++) {
         int shift = 20 - z;
         for (int i = 0; i < 2; i++) { route_x[i] = (i ? 2000 : -2000) * (1 << shift); route_y[i] = 0; }
         clear();
@@ -99,7 +99,7 @@ static void test_route(void)
             for (int y = 0; y < H; y++) { n += buf[y * W + x] != BG; arrow |= prio[y * W + x] == P_ARROW; }
             if (!arrow) break;
         }
-        int rw = z == 17 ? 8 : z == 16 ? 6 : z == 15 ? 5 : 4;
+        int rw = z == 18 ? 10 : z == 17 ? 8 : z == 16 ? 6 : z == 15 ? 5 : 4;
         assert(x < W && n == span(rw + 2));
         assert(n >= road("highway=primary", (uint8_t)z, &c));
     }
