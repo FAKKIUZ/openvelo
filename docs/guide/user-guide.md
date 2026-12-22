@@ -2,7 +2,7 @@
 
 Short tour of what OpenVelo does on the GEOID CC700 Pro.
 
-**How far to trust this page.** Items marked *(not yet tried on the device)* are in the code and pass the project's tests and the PC simulator, but nobody has used them on a real CC700 Pro yet. Sensors, battery life, Wi-Fi stability and speed on the device are not measured. The interface defaults to Italian; English, Spanish and Russian are available (Settings > Language and region); Spanish, Russian and parts of English still need review. This guide uses the English names.
+**How far to trust this page.** Items marked *(not yet tried on the device)* are in the code and pass the project's tests and the PC simulator, but nobody has used them on a real CC700 Pro yet. Sensors, battery life, Wi-Fi stability and speed on the device are not measured. The interface defaults to Italian; English, Spanish, French and Russian are available (Settings > Language and region); Spanish, French, Russian and parts of English still need review. This guide uses the English names.
 
 ## Keys and touch
 
@@ -88,7 +88,7 @@ OpenVelo writes only inside `openvelo/` on the eMMC. It never formats or deletes
 ## Known limits
 
 - Wi-Fi can be unstable; internal RAM is the bottleneck.
-- Some translations are unreviewed (English, Spanish, Russian).
+- Some translations are unreviewed (English, Spanish, French, Russian).
 - The sensors list is simple; two sensors of the same kind may mix up *(known)*.
 - Rejoin cannot cross from one map region to another.
 - After a USB reset the screen stays black until you press a key. If the unit does not start at all, see "The unit does not start" in [restore.md](restore.md).
