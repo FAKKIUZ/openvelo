@@ -17,6 +17,7 @@
 #include "esp_wifi.h"
 #include "l10n.h"
 #include "ov_clock.h"
+#include "ov_conn.h"
 #include "ov_form.h"
 #include "ov_recover.h"
 #include "ov_store.h"
@@ -391,8 +392,13 @@ static esp_err_t ride_get(httpd_req_t *req)
 static void ap_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     (void)arg; (void)base; (void)data;
-    if (id == WIFI_EVENT_AP_STACONNECTED) message("Dispositivo connesso");
-    else if (id == WIFI_EVENT_AP_STADISCONNECTED) message("In attesa del telefono");
+    if (id == WIFI_EVENT_AP_STACONNECTED) {
+        ov_conn_wifi_up(0);
+        message("Dispositivo connesso");
+    } else if (id == WIFI_EVENT_AP_STADISCONNECTED) {
+        ov_conn_wifi_down();
+        message("In attesa del telefono");
+    }
 }
 
 static void worker(void *arg)
@@ -461,6 +467,7 @@ done:
     if (ev_inst) esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, ev_inst);
     if (server) httpd_stop(server);
     if (started) esp_wifi_stop();
+    ov_conn_wifi_down();
     if (initialized) esp_wifi_deinit();
     if (netif) esp_netif_destroy_default_wifi(netif);
     if (own_loop) esp_event_loop_delete_default();

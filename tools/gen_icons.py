@@ -14,7 +14,7 @@ from PIL import Image
 
 # Interface icons are SVG files in assets/ui-icons/ (two-tone, currentColor); name -> file. Only the alpha is kept.
 UI_FILES = {
-    "gps": "satellite", "sens": "broadcast", "bt": "bluetooth", "wifi": "wifi-high", "back": "chevron-left", "chev": "chevron-right",
+    "gps": "satellite", "sens": "broadcast", "bt": "bluetooth", "wifi": "wifi-high", "wifi_low": "wifi-low", "wifi_mid": "wifi-medium", "back": "chevron-left", "chev": "chevron-right",
     "phone": "device-phone", "play": "play", "pause": "pause", "stop": "square", "trash": "trash", "route": "route",
     "routeoff": "route-off", "goal": "target", "clock": "history", "lock": "lock", "unlock": "unlock", "map": "map",
     "flag": "flag-triangle-end", "heart": "heart", "speaker": "volume-high", "mute": "volume-off", "mount": "mountain", "globe": "globe",
@@ -27,7 +27,7 @@ UI_FILES = {
 # Bike icons are the owner's own SVGs (assets/bike-icons/, filled shapes in currentColor); name -> file
 BIKE_FILES = {"road": "strada", "gravel": "gravel", "mtb": "mtb", "trek": "cicloturismo"}
 # (name, pixel size): one mask per use
-ICONS = [("usb", 48), ("refresh", 22), ("nav", 14), ("pause", 48), ("gps", 14), ("sens", 14), ("bt", 14), ("wifi", 14), ("chev", 17), ("back", 22), ("phone", 22), ("play", 22), ("trash", 22), ("stop", 22), ("sens", 17), ("route", 17), ("routeoff", 17), ("keys", 17), ("road", 17), ("mtb", 17), ("trek", 17),
+ICONS = [("usb", 48), ("refresh", 22), ("nav", 14), ("pause", 48), ("gps", 14), ("sens", 14), ("bt", 14), ("wifi", 14), ("wifi_low", 14), ("wifi_mid", 14), ("chev", 17), ("back", 22), ("phone", 22), ("play", 22), ("trash", 22), ("stop", 22), ("sens", 17), ("route", 17), ("routeoff", 17), ("keys", 17), ("road", 17), ("mtb", 17), ("trek", 17),
          ("road", 96), ("gravel", 96), ("mtb", 96), ("trek", 96),
          ("goal", 17), ("clock", 17), ("gear", 17), ("road", 30), ("gravel", 30), ("mtb", 30),
          ("trek", 30), ("lock", 14), ("lock", 17), ("unlock", 30),

@@ -4669,6 +4669,8 @@ static void reset_do(int unused)
     theme_set(config_get()->theme);
     l10n_set(config_get()->language);
     if (s_backlight_cb) s_backlight_cb();
+    ov_bt_apply();
+    ov_bar_apply();
     ov_pages_close_all();
     ui_settings_closed();   /* rebuilds the ride pages */
 }

@@ -17,6 +17,7 @@
 #include "esp_system.h"
 #include "esp_vfs_fat.h"
 #include "esp_wifi.h"
+#include "ov_conn.h"
 #include "ov_mapdl_esp.h"
 #include "ov_mapfiles.h"
 #include "ov_mapnet.h"
@@ -72,9 +73,11 @@ static void net_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         xEventGroupClearBits(ev, LOST_LINK);
         xEventGroupSetBits(ev, GOT_IP);
+        ov_conn_sta_up();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         xEventGroupClearBits(ev, GOT_IP);
         xEventGroupSetBits(ev, LOST_LINK);
+        ov_conn_wifi_down();
     }
 }
 
@@ -162,6 +165,7 @@ static bool on_progress(void *ctx, uint32_t done, uint32_t total)
     if (p->job != s_job || p->gen != s_gen) return false;
     s_total = total;
     s_done = done;
+    ov_conn_sta_poll();
     return true;
 }
 
@@ -256,6 +260,7 @@ static void worker(void *arg)
         set_state(gen, OV_MAPNET_READY);
     }
     while (gen == s_gen) {
+        ov_conn_sta_poll();
         taskENTER_CRITICAL(&s_mux);
         int cmd = s_cmd, what = s_arg;
         uint32_t job = s_job;
@@ -285,6 +290,7 @@ fail:
     set_state(gen, OV_MAPNET_ERROR);
 done:
     if (started) esp_wifi_stop();
+    ov_conn_wifi_down();
     if (ip_h) esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, ip_h);
     if (lost_h) esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, lost_h);
     if (initialized) esp_wifi_deinit();

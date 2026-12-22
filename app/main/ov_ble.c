@@ -11,6 +11,7 @@
 #include "ov_notify_wire.h"
 #include "ui.h"
 #include "ov_blebond.h"
+#include "ov_conn.h"
 #include "ov_slot.h"
 #include "ov_store.h"
 #include <stdio.h>
@@ -57,6 +58,9 @@ static struct {
     uint16_t conn;          /* BLE_HS_CONN_HANDLE_NONE when not connected */
     uint16_t svc_start, svc_end, h_ns, h_cp, h_ds;
     bool ready;             /* both subscriptions written */
+    bool trusted;           /* encrypted with keys confirmed by the code: only then the phone's data is read */
+    bool refused;           /* paired without the code (a device with no screen): its keys are not stored */
+    bool repairing;         /* the stored phone pairs again: its old keys are out of RAM but still on eMMC until the new ones come */
     uint8_t rx[RX_MAX];
     uint16_t rx_len;
     uint32_t n_seen;
@@ -82,7 +86,7 @@ static int (*s_write_orig)(int, const union ble_store_value *);
 static int (*s_delete_orig)(int, const union ble_store_key *);
 static bool s_loading;
 
-/* One work area for load and save (they never run together: load is before the host starts). It holds keys: wiped after use. */
+/* One work area for load and save (they never run together: the first load is before the host starts, the rest is in its task). It holds keys: wiped after use. */
 static struct { secs_t our, peer; uint8_t blk[sizeof(secs_t) * 2 + 16]; } s_bond;
 
 static void bond_wipe(void) { memset(&s_bond, 0, sizeof s_bond); }
@@ -104,36 +108,52 @@ static bool is_sec(int obj_type) { return obj_type == BLE_STORE_OBJ_TYPE_OUR_SEC
 
 static int store_write(int obj_type, const union ble_store_value *val)
 {
+    if (s.refused) return BLE_HS_EAUTHEN;   /* before the store is asked: with one place it would drop the rider's phone */
     int rc = s_write_orig(obj_type, val);
-    if (rc == 0 && is_sec(obj_type)) bond_save();
+    if (rc == 0 && is_sec(obj_type)) {
+        if (!s_loading) s.repairing = false;
+        bond_save();
+    }
     return rc;
 }
 
 static int store_delete(int obj_type, const union ble_store_key *key)
 {
     int rc = s_delete_orig(obj_type, key);
-    if (rc == 0 && is_sec(obj_type)) bond_save();
+    if (rc == 0 && is_sec(obj_type) && !s.repairing) bond_save();
     return rc;
 }
 
-/* Called after ble_store_config_init() and before the host starts. A missing or damaged file means no bond. */
+/* Keys made without the code (possible up to 0.2.0) are left out: that phone pairs again */
+static bool with_code(const struct ble_store_value_sec *k) { return !k->ltk_present || k->authenticated; }
+
+/* Copies the keys on eMMC to the RAM store. A missing or damaged file means no bond. */
 static void bond_load(void)
+{
+    if (!ov_store_ready()) return;
+    size_t len = ov_slot_load(BOND_A, BOND_B, s_bond.blk, sizeof s_bond.blk);
+    if (len && ov_blebond_unpack(s_bond.blk, len, sizeof(struct ble_store_value_sec), s_bond.our.rec, &s_bond.our.n,
+                                 s_bond.peer.rec, &s_bond.peer.n)) {
+        int used = 0;
+        s_loading = true;
+        for (int i = 0; i < s_bond.our.n; i++)
+            if (with_code(&s_bond.our.rec[i])) { ble_store_write_our_sec(&s_bond.our.rec[i]); used++; }
+        for (int i = 0; i < s_bond.peer.n; i++)
+            if (with_code(&s_bond.peer.rec[i])) { ble_store_write_peer_sec(&s_bond.peer.rec[i]); used++; }
+        s_loading = false;
+        ESP_LOGI(TAG, "bond loaded: %d of %d keys", used, s_bond.our.n + s_bond.peer.n);
+    }
+    bond_wipe();
+}
+
+/* Called after ble_store_config_init() and before the host starts */
+static void bond_init(void)
 {
     s_write_orig = ble_hs_cfg.store_write_cb;
     s_delete_orig = ble_hs_cfg.store_delete_cb;
     ble_hs_cfg.store_write_cb = store_write;
     ble_hs_cfg.store_delete_cb = store_delete;
-    if (!ov_store_ready()) return;
-    size_t len = ov_slot_load(BOND_A, BOND_B, s_bond.blk, sizeof s_bond.blk);
-    if (len && ov_blebond_unpack(s_bond.blk, len, sizeof(struct ble_store_value_sec), s_bond.our.rec, &s_bond.our.n,
-                                 s_bond.peer.rec, &s_bond.peer.n)) {
-        s_loading = true;
-        for (int i = 0; i < s_bond.our.n; i++) ble_store_write_our_sec(&s_bond.our.rec[i]);
-        for (int i = 0; i < s_bond.peer.n; i++) ble_store_write_peer_sec(&s_bond.peer.rec[i]);
-        s_loading = false;
-        ESP_LOGI(TAG, "bond loaded: %d+%d", s_bond.our.n, s_bond.peer.n);
-    }
-    bond_wipe();
+    bond_load();
 }
 
 static void advertise(void);
@@ -319,6 +339,28 @@ static void stack_log(const char *where)
 
 /* ---- GAP ---- */
 
+/* The keys of this link were confirmed by the rider with the code. sm_mitm only asks for it: NimBLE still pairs without a
+ * code with a device that says it has no screen and no keys. */
+static bool link_with_code(uint16_t conn)
+{
+    struct ble_gap_conn_desc d;
+    return ble_gap_conn_find(conn, &d) == 0 && d.sec_state.encrypted && d.sec_state.authenticated;
+}
+
+/* There is one connection: whoever takes it and does not finish the pairing would keep the rider's phone out */
+#define TRUST_MS 60000   /* from the connection to the keys; the stack gives each step of the pairing 30 s */
+static struct ble_npl_callout s_trust_timer;
+
+static void trust_timeout(struct ble_npl_event *ev)
+{
+    (void)ev;
+    if (s.conn == BLE_HS_CONN_HANDLE_NONE || s.trusted) return;
+    ESP_LOGW(TAG, "not paired in time: disconnected");
+    ble_gap_terminate(s.conn, BLE_ERR_REM_USER_CONN_TERM);
+}
+
+static void trust_wait(void) { ble_npl_callout_reset(&s_trust_timer, ble_npl_time_ms_to_ticks32(TRUST_MS)); }
+
 static int gap_event(struct ble_gap_event *ev, void *arg)
 {
     (void)arg;
@@ -326,8 +368,10 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
     case BLE_GAP_EVENT_CONNECT:
         if (ev->connect.status == 0) {
             s.conn = ev->connect.conn_handle;
+            s.trusted = s.refused = false;
             ESP_LOGI(TAG, "connected");
             stack_log("connect");
+            trust_wait();
             ble_gap_security_initiate(s.conn);
         } else {
             advertise();
@@ -337,12 +381,20 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
         ESP_LOGI(TAG, "disconnected reason %d", ev->disconnect.reason);
         s.conn = BLE_HS_CONN_HANDLE_NONE;
         s.ready = false;
+        s.trusted = s.refused = false;
+        ble_npl_callout_stop(&s_trust_timer);
+        ov_conn_bt_link(false);
+        if (s.repairing) {   /* it left without new keys: the old ones are good again */
+            s.repairing = false;
+            bond_load();
+        }
         ui_pair_close();
         if (s.running) advertise();
         break;
     case BLE_GAP_EVENT_PASSKEY_ACTION:
         if (ev->passkey.params.action == BLE_SM_IOACT_NUMCMP) {
             s.pair_conn = ev->passkey.conn_handle;
+            trust_wait();   /* the rider is comparing the code: the full time again */
             stack_log("passkey before dialog");
             ui_show_pair(ev->passkey.params.numcmp, pair_answer);
             stack_log("passkey after dialog");
@@ -350,21 +402,37 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
             ESP_LOGW(TAG, "pairing action %d not supported", ev->passkey.params.action);   /* the pairing times out */
         }
         break;
+    case BLE_GAP_EVENT_PARING_COMPLETE:   /* comes before the keys are stored */
+        s.refused = ev->pairing_complete.status == 0 && !link_with_code(ev->pairing_complete.conn_handle);
+        break;
     case BLE_GAP_EVENT_ENC_CHANGE:
         ESP_LOGI(TAG, "encryption status %d", ev->enc_change.status);
         stack_log("encryption change");
         ui_pair_close();
-        if (ev->enc_change.status == 0) start_discovery(ev->enc_change.conn_handle);
+        if (ev->enc_change.status == 0 && !link_with_code(ev->enc_change.conn_handle)) {
+            ESP_LOGW(TAG, "paired without the code: refused");
+            ble_gap_terminate(ev->enc_change.conn_handle, BLE_ERR_REM_USER_CONN_TERM);
+        } else if (ev->enc_change.status == 0) {
+            s.trusted = true;
+            ble_npl_callout_stop(&s_trust_timer);
+            ov_conn_bt_link(true);
+            start_discovery(ev->enc_change.conn_handle);
+        }
         break;
     case BLE_GAP_EVENT_REPEAT_PAIRING: {
         struct ble_gap_conn_desc d;
-        if (ble_gap_conn_find(ev->repeat_pairing.conn_handle, &d) == 0) ble_store_util_delete_peer(&d.peer_id_addr);
+        if (!ev->repeat_pairing.new_authenticated) return BLE_GAP_REPEAT_PAIRING_IGNORE;   /* no code: the stored phone stays */
+        if (ble_gap_conn_find(ev->repeat_pairing.conn_handle, &d) == 0) {
+            s.repairing = true;   /* NimBLE goes on only without the old keys; the file keeps them until the code is confirmed */
+            ble_store_util_delete_peer(&d.peer_id_addr);
+        }
         return BLE_GAP_REPEAT_PAIRING_RETRY;
     }
     case BLE_GAP_EVENT_ADV_COMPLETE:
         if (s.running && s.conn == BLE_HS_CONN_HANDLE_NONE) advertise();
         break;
     case BLE_GAP_EVENT_NOTIFY_RX: {
+        if (!s.trusted) break;   /* the handles below may still be those of the last phone */
         uint16_t len = OS_MBUF_PKTLEN(ev->notify_rx.om);
         uint8_t buf[RX_MAX];
         if (len > sizeof buf) len = sizeof buf;
@@ -428,7 +496,11 @@ static void on_sync(void)
     if (s.running) advertise();
 }
 
-static void on_reset(int reason) { ESP_LOGW(TAG, "host reset %d", reason); }
+static void on_reset(int reason)
+{
+    ESP_LOGW(TAG, "host reset %d", reason);
+    ov_conn_bt_link(false);
+}
 
 static void host_task(void *arg)
 {
@@ -452,6 +524,7 @@ int ov_ble_start(void)
     esp_err_t err = nimble_port_init();
     if (err) { ESP_LOGW(TAG, "nimble_port_init %d", (int)err); return -1; }
     ble_npl_event_init(&s_pair_ev, pair_inject, NULL);
+    ble_npl_callout_init(&s_trust_timer, nimble_port_get_dflt_eventq(), trust_timeout, NULL);
     ble_hs_cfg.reset_cb = on_reset;
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
@@ -467,8 +540,8 @@ int ov_ble_start(void)
     int grc = ble_gatts_count_cfg(k_svcs);
     if (!grc) grc = ble_gatts_add_svcs(k_svcs);
     if (grc) ESP_LOGW(TAG, "gatt server rc=%d (Android app will not work)", grc);
-    ble_store_config_init();                            /* RAM store (NVS_PERSIST is off); bond_load wraps it with the eMMC copy */
-    bond_load();
+    ble_store_config_init();                            /* RAM store (NVS_PERSIST is off); bond_init wraps it with the eMMC copy */
+    bond_init();
     s.running = true;
     s.inited = true;
     s.conn = BLE_HS_CONN_HANDLE_NONE;
@@ -489,6 +562,8 @@ void ov_ble_stop(void)
     ble_gap_adv_stop();   /* the stack stays up: tearing it down and starting it again panics the host task */
     s.conn = BLE_HS_CONN_HANDLE_NONE;
     s.ready = false;
+    s.trusted = false;
+    ov_conn_bt_link(false);
 }
 
 void ov_ble_status(void)

@@ -9,6 +9,7 @@
 #include "board.h"
 #include "config.h"
 #include "ov_bt.h"
+#include "ov_conn.h"
 #include "ov_fonts.h"
 #include "ov_home.h"
 #include "ov_style.h"
@@ -122,11 +123,14 @@ static void clock_refresh(void)
 
 static theme_id_t s_theme_seen = (theme_id_t)-1;
 
+static void conn_refresh(bool force);
+
 static void clock_timer_cb(lv_timer_t *t)
 {
     (void)t;
     if (!lv_obj_is_visible(s_time)) return;
     clock_refresh();
+    conn_refresh(false);
     if (theme_current() != s_theme_seen) ov_home_theme();   /* auto theme or menu changed it */
 }
 
@@ -138,25 +142,44 @@ static void rec_colors(void)
     lv_obj_set_style_bg_color(s_rec_dot, c, 0);
 }
 
+static void shown(lv_obj_t *o, bool on)
+{
+    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
+/* Bluetooth and Wi-Fi: hidden = switch off, grey = nothing connected, Wi-Fi arcs = signal. Touches the bar only on a change. */
+static void conn_refresh(bool force)
+{
+    static ov_conn_t bt_seen, wifi_seen;
+    const app_cfg_t *cfg = config_get();
+    const theme_colors_t *c = theme_colors();
+    ov_conn_t bt = ov_conn_bt(ov_bt_available() && cfg->bt_on), wifi = ov_conn_wifi(cfg->wifi_on);
+    if (force || bt != bt_seen) {
+        shown(s_bt, bt != OV_CONN_OFF);
+        lv_obj_set_style_image_recolor(s_bt, bt == OV_CONN_IDLE ? c->muted : c->fg, 0);
+    }
+    if (force || wifi != wifi_seen) {
+        shown(s_wifi, wifi != OV_CONN_OFF);
+        lv_image_set_src(s_wifi, wifi == OV_CONN_LOW ? &ov_icon_wifi_low_14 : wifi == OV_CONN_MID ? &ov_icon_wifi_mid_14 : &ov_icon_wifi_14);
+        lv_obj_set_style_image_recolor(s_wifi, wifi == OV_CONN_IDLE ? c->muted : c->fg, 0);
+    }
+    bt_seen = bt;
+    wifi_seen = wifi;
+}
+
 static void bar_colors(void)
 {
     const theme_colors_t *c = theme_colors();
     rec_colors();
     lv_obj_set_style_image_recolor(s_sens, c->fg, 0);
-    lv_obj_set_style_image_recolor(s_bt, c->fg, 0);
-    lv_obj_set_style_image_recolor(s_wifi, c->fg, 0);
+    conn_refresh(true);
     lv_obj_set_style_image_recolor(s_lock, c->fg, 0);
     lv_obj_set_style_image_recolor(s_gps, s_gps_state == 2 ? green() : s_gps_state == 1 ? theme_status(TS_AMBER) : c->muted, 0);
     lv_obj_set_style_border_color(s_bat_box, c->fg, 0);
     lv_color_t bc = s_pct <= 10 ? theme_status(TS_RED) : s_pct <= 20 ? theme_status(TS_AMBER) : green();
     lv_obj_set_style_bg_color(s_bat_fill, bc, 0);
     bolt_apply();
-}
-
-static void shown(lv_obj_t *o, bool on)
-{
-    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
 /* what the user chose to see (Impostazioni > Schermo > Barra di stato); clock, recording and lock always */
@@ -167,8 +190,7 @@ void ov_bar_apply(void)
     shown(s_temp, !(hide & BAR_HIDE_TEMP));
     shown(s_gps, !(hide & BAR_HIDE_GPS));
     shown(lv_obj_get_parent(s_sens), !(hide & BAR_HIDE_SENSORS));
-    shown(s_bt, ov_bt_available() && config_get()->bt_on);
-    shown(s_wifi, config_get()->wifi_on);   /* like Bluetooth: the switch in Connessioni decides */
+    conn_refresh(true);
     shown(s_bat_pct, !(hide & BAR_HIDE_BATPCT));
 }
 
@@ -228,9 +250,9 @@ static void bar_build(lv_obj_t *page)
     s_sens_n = text(sg, &lv_font_montserrat_12, &theme_st_text);
     lv_label_set_text(s_sens_n, "0");
     s_bt = icon(bar, &ov_icon_bt_14, theme_colors()->fg);
-    lv_obj_add_flag(s_bt, LV_OBJ_FLAG_HIDDEN);      /* shown by ov_bar_apply while Bluetooth is on */
+    lv_obj_add_flag(s_bt, LV_OBJ_FLAG_HIDDEN);      /* shown by conn_refresh() while Bluetooth is on */
     s_wifi = icon(bar, &ov_icon_wifi_14, theme_colors()->fg);
-    lv_obj_add_flag(s_wifi, LV_OBJ_FLAG_HIDDEN);    /* shown by ov_bar_apply() while the Wi-Fi switch is on */
+    lv_obj_add_flag(s_wifi, LV_OBJ_FLAG_HIDDEN);    /* shown by conn_refresh() while the Wi-Fi switch is on */
 
     lv_obj_t *bt = plain(bar);   /* battery: outline, fill, percentage */
     lv_obj_set_size(bt, LV_SIZE_CONTENT, LV_SIZE_CONTENT);

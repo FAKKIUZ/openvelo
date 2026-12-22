@@ -8,6 +8,7 @@
 #include "utc.h"
 #include "l10n.h"
 #include "agnss.h"
+#include "ov_conn.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -70,10 +71,13 @@ void wifi_aid_status(char *out, size_t size)
 static void network_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     job_t *j = arg;
-    if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP)
+    if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         xEventGroupSetBits(j->events, GOT_IP);
-    else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED)
+        ov_conn_sta_up();
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         xEventGroupSetBits(j->events, LOST_LINK);
+        ov_conn_wifi_down();
+    }
 }
 
 static void worker(void *arg)
@@ -117,7 +121,11 @@ static void worker(void *arg)
     esp_sntp_config_t ntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
     TRY(esp_netif_sntp_init(&ntp));
     sntp = true;
-    err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(30000));
+    err = ESP_ERR_TIMEOUT;
+    for (int i = 0; i < 30 && err != ESP_OK; i++) {   /* 30 s, the signal icon follows meanwhile */
+        err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(1000));
+        ov_conn_sta_poll();
+    }
     if (err != ESP_OK) {
         status("NTP timeout. Check Internet / UDP 123. GPS time not sent.");
         goto done;
@@ -148,6 +156,7 @@ fail: {
 done:
     if (sntp) esp_netif_sntp_deinit();
     if (started) esp_wifi_stop();
+    ov_conn_wifi_down();
     if (ip_handler) esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, ip_handler);
     if (disconnect_handler) esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, disconnect_handler);
     if (initialized) esp_wifi_deinit();

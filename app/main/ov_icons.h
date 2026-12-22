@@ -11,6 +11,8 @@ extern const lv_image_dsc_t ov_icon_gps_14;
 extern const lv_image_dsc_t ov_icon_sens_14;
 extern const lv_image_dsc_t ov_icon_bt_14;
 extern const lv_image_dsc_t ov_icon_wifi_14;
+extern const lv_image_dsc_t ov_icon_wifi_low_14;
+extern const lv_image_dsc_t ov_icon_wifi_mid_14;
 extern const lv_image_dsc_t ov_icon_chev_17;
 extern const lv_image_dsc_t ov_icon_back_22;
 extern const lv_image_dsc_t ov_icon_phone_22;
