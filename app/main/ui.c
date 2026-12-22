@@ -1345,7 +1345,7 @@ static void battery_warning(uint8_t pct)
     s_bat_warned = true;
     static const dlg_btn_t b[] = { { "Ok", B_MAIN, DA_CANCEL } };
     char text[96];
-    const char *art = pct == 8 || pct == 1 ? "l'" : pct == 0 ? ov_tr("lo ") : ov_tr("il ");
+    const char *art = pct == 8 || pct == 1 ? ov_tr("l'") : pct == 0 ? ov_tr("lo ") : ov_tr("il ");
     snprintf(text, sizeof text, ride_mode() != RIDE_IDLE ? ov_tr("Resta %s%u%%. Metti in carica o termina la corsa per salvarla.") : ov_tr("Resta %s%u%%. Metti in carica."), art, pct);
     show_popup(UI_POPUP_BATTERY, "Batteria quasi scarica", text, b, 1);
 }
