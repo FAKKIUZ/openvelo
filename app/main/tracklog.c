@@ -544,7 +544,9 @@ static esp_err_t write_preamble(uint32_t ts)
     if (err == ESP_OK) err = fit_write(&s_w, LOCAL_OTHER, &k_bike_profile, &bp, sizeof bp);
     if (route_loaded() && err == ESP_OK) {
         course_t co = { .sport = SPORT_CYCLING, .capabilities = COURSE_CAP_NAVIGATION, .sub_sport = SUB_SPORT_GENERIC };
-        strncpy(co.name, route_name(), sizeof co.name - 1);
+        char title[ROUTE_NAME_MAX];
+        route_title(route_name(), title, sizeof title);
+        strncpy(co.name, title, sizeof co.name - 1);
         err = fit_write(&s_w, LOCAL_OTHER, &k_course, &co, sizeof co);
     }
     if (err == ESP_OK) err = write_event(ts, EVT_START);

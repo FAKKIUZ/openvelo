@@ -58,6 +58,7 @@
 #include "mapview.h"
 #include "ov_fit.h"
 #include "route.h"
+#include "ov_vroute.h"
 #include "sun.h"
 #include "theme.h"
 #include "tracklog.h"
@@ -1054,6 +1055,13 @@ static void sens_detail_build(lv_obj_t *root, int idx)
 static char s_routes[MAX_ROUTES][ROUTE_NAME_MAX];
 static int s_nroutes;
 
+/* a .gpx file is named without its extension, an original route by the name written inside */
+static void route_label(const char *id, char *out, size_t n)
+{
+    route_title(id, out, n);
+    if (!ov_vroute_is(id)) remove_ext(out);
+}
+
 static void load_route(const char *name, bool reverse)
 {
     app_cfg_t *c = config_get();
@@ -1319,11 +1327,15 @@ static void routes_build(lv_obj_t *root, int mode)   /* 0 browse, 1 choose for a
     routes_close();
     title_bar(root, mode ? "Scegli percorso" : "Percorsi");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H - (mode == 0 ? PIN_H : 0));
-    s_nroutes = route_list(s_routes, MAX_ROUTES);
-    if (route_loaded() && config_get()->route[0]) {   /* the route in use is a ride (Storico > Usa percorso): it is not among the files */
+    int total;
+    s_nroutes = route_list(s_routes, MAX_ROUTES, &total);
+    if (route_loaded() && config_get()->route[0]) {   /* the route in use is always listed: a ride (Storico > Usa percorso) is not
+                                                       * among the files, an old route may be past the limit */
         bool there = false;
         for (int i = 0; i < s_nroutes && !there; i++) there = !strcmp(s_routes[i], config_get()->route);
-        if (!there && s_nroutes < MAX_ROUTES) {
+        if (!there) {
+            if (strchr(config_get()->route, '/') && !ov_vroute_is(config_get()->route)) total++;   /* one more than the files */
+            if (s_nroutes == MAX_ROUTES) s_nroutes--;   /* the oldest makes room */
             for (int i = s_nroutes; i > 0; i--) memcpy(s_routes[i], s_routes[i - 1], sizeof s_routes[0]);
             snprintf(s_routes[0], sizeof s_routes[0], "%s", config_get()->route);
             s_nroutes++;
@@ -1336,15 +1348,15 @@ static void routes_build(lv_obj_t *root, int mode)   /* 0 browse, 1 choose for a
     }
     if (s_nroutes) {
         lv_obj_t *cnt = lbl(list, &lv_font_montserrat_12, &theme_st_muted);
-        lv_label_set_text_fmt(cnt, s_nroutes == 1 ? ov_tr("%d percorso") : ov_tr("%d percorsi"), s_nroutes);
+        if (total > s_nroutes) lv_label_set_text_fmt(cnt, ov_tr("%d di %d percorsi"), s_nroutes, total);   /* the oldest do not fit */
+        else lv_label_set_text_fmt(cnt, s_nroutes == 1 ? ov_tr("%d percorso") : ov_tr("%d percorsi"), s_nroutes);
     }
     lv_obj_t *first = NULL;
     for (int i = 0; i < s_nroutes; i++) {
         char name[ROUTE_NAME_MAX];
-        strncpy(name, s_routes[i], sizeof name - 1);
-        name[sizeof name - 1] = 0;
-        remove_ext(name);
-        if (strchr(s_routes[i], '/')) {   /* a ride of the history: named by its day */
+        route_label(s_routes[i], name, sizeof name);
+        bool vendor = ov_vroute_is(s_routes[i]);   /* read only: no "Elimina" */
+        if (!vendor && strchr(s_routes[i], '/')) {   /* a ride of the history: named by its day */
             history_entry_t e = { .vendor = true };
             const char *base = strrchr(s_routes[i], '/') + 1;
             e.start_unix = (uint32_t)strtoul(base, NULL, 10);
@@ -1353,7 +1365,7 @@ static void routes_build(lv_obj_t *root, int mode)   /* 0 browse, 1 choose for a
         }
         bool cur = route_loaded() && !strcmp(s_routes[i], config_get()->route);
         lv_obj_t *scr;
-        lv_obj_t *card = swipe_row(list, ROW_H2, select ? route_tap_select : route_tap_browse, mode == 0 ? route_del : NULL, i, &scr);
+        lv_obj_t *card = swipe_row(list, ROW_H2, select ? route_tap_select : route_tap_browse, mode == 0 && !vendor ? route_del : NULL, i, &scr);
         rstat_t *rs = rstat_find(s_routes[i]);
         char txt[40];
         if (rs) rstat_text(rs, txt, sizeof txt);
@@ -1363,7 +1375,7 @@ static void routes_build(lv_obj_t *root, int mode)   /* 0 browse, 1 choose for a
             lv_obj_set_style_border_width(card, 2, 0);
             lv_obj_set_style_border_color(card, theme_colors()->accent, 0);
         }
-        if (!first && mode == 0) first = scr;
+        if (!first && mode == 0 && !vendor) first = scr;
     }
     if (!s_nroutes) {
         lv_obj_t *h = lbl(list, &lv_font_montserrat_12, &theme_st_muted);
@@ -1541,8 +1553,7 @@ static void snap_start(lv_obj_t *box, lv_obj_t *line, lv_obj_t *ma, lv_obj_t *mb
 static void route_detail_build(lv_obj_t *root, int idx)
 {
     char name[ROUTE_NAME_MAX];
-    snprintf(name, sizeof name, "%s", s_routes[idx]);
-    remove_ext(name);
+    route_label(s_routes[idx], name, sizeof name);
     title_bar(root, name);
     s_mk_first = s_mk_last = s_up_lbl = s_down_lbl = NULL;
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H - PIN_H);
@@ -1671,8 +1682,7 @@ static void route_choose_build(lv_obj_t *root, int idx)
     title_bar(root, "Quale attivit\xC3\xA0?");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
     char name[ROUTE_NAME_MAX];
-    snprintf(name, sizeof name, "%s", s_routes[idx]);
-    remove_ext(name);
+    route_label(s_routes[idx], name, sizeof name);
     lv_obj_t *what = lbl(list, &lv_font_montserrat_12, &theme_st_muted);
     lv_obj_set_width(what, LV_PCT(100));
     lv_label_set_long_mode(what, LV_LABEL_LONG_DOT);
@@ -2704,8 +2714,7 @@ static void act_route_text(char *out, size_t n)
 {
     if (!route_loaded()) { snprintf(out, n, "Nessun percorso scelto"); return; }
     char rn[ROUTE_NAME_MAX];
-    snprintf(rn, sizeof rn, "%s", route_name());
-    remove_ext(rn);
+    route_label(route_name(), rn, sizeof rn);
     if (config_get()->route_reverse && strlen(rn) < sizeof rn - 12) strcat(rn, ov_tr(" (inverso)"));
     char far[16];
     units_far(far, sizeof far, route_length_m(), 1);

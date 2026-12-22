@@ -289,7 +289,9 @@ static void home_route_refresh(void)
     uint32_t g = route_generation() << 1 | config_get()->imperial;   /* openvelo: shown again when the units change */
     if (g == s_home_route_gen) return;
     s_home_route_gen = g;
-    ov_home_set_route(route_loaded() ? route_name() : NULL, (uint32_t)route_length_m());
+    char title[ROUTE_NAME_MAX] = "";
+    if (route_loaded()) route_title(route_name(), title, sizeof title);
+    ov_home_set_route(route_loaded() ? title : NULL, (uint32_t)route_length_m());
 }
 
 /* The ride page with the climb (the first of ov_ride) opens by itself shortly before a climb of the route and goes
@@ -1199,7 +1201,9 @@ static void strips_tick_cb(lv_timer_t *t)
         static const dlg_btn_t b[] = { { "Termina la corsa", B_MAIN, DA_OK }, { "Continua", B_SOFT, DA_CANCEL } };
         char far[16];
         units_far(far, sizeof far, len, 1);
-        snprintf(buf, sizeof buf, "%s \xC2\xB7 %s", route_name(), far);
+        char title[ROUTE_NAME_MAX];
+        route_title(route_name(), title, sizeof title);
+        snprintf(buf, sizeof buf, "%s \xC2\xB7 %s", title, far);
         show_popup(UI_POPUP_ARRIVAL, "Sei arrivato", buf, b, 2);
     }
 }

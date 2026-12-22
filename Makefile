@@ -70,9 +70,9 @@ perf-patch-check:
 size-test:
 	python3 -B -I test/app/test_size_tool.py
 
-ROUTE_SCAN_SRCS := app/main/route.c app/main/mapfile.c app/main/fitread.c sim/shim/shim.c
+ROUTE_SCAN_SRCS := app/main/route.c app/main/ov_vroute.c app/main/mapfile.c app/main/fitread.c sim/shim/shim.c
 $(BUILD)/test_route_scan: test/app/test_route_scan.c app/main/route.h $(ROUTE_SCAN_SRCS) | $(BUILD)
-	$(CC) -O1 -g -std=gnu11 -D_GNU_SOURCE -pthread -w -include stdio.h -include stdlib.h -include esp_heap_caps.h -Isim/app/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -Wl,--wrap=fopen -o $@ test/app/test_route_scan.c $(ROUTE_SCAN_SRCS) $(LDLIBS) -lz
+	$(CC) -O1 -g -std=gnu11 -D_GNU_SOURCE -pthread -w -include stdio.h -include stdlib.h -include esp_heap_caps.h -Isim/app/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -Wl,--wrap=fopen,--wrap=opendir,--wrap=stat -o $@ test/app/test_route_scan.c $(ROUTE_SCAN_SRCS) $(LDLIBS) -lz
 
 scan-test: $(BUILD)/test_route_scan
 	mkdir -p $(BUILD)/scan_test

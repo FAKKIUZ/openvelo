@@ -1,11 +1,17 @@
-/* Host test: route_scan_step gives the same summary as route_scan, whatever the slice size. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Host test: route_scan_step gives the same summary as route_scan, whatever the slice size; original routes
+ * (NAVIGATION/route_<n>.bin, made here: no real data) and the list of both kinds. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <utime.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "freertos/semphr.h"
 #include "route.h"
+#include "ov_vroute.h"
 
 static const char *s_dir;
 extern FILE *__real_fopen(const char *, const char *);
@@ -16,6 +22,17 @@ FILE *__wrap_fopen(const char *p, const char *m)   /* every route file lives in 
     snprintf(b, sizeof b, "%s/%s", s_dir, s ? s + 1 : p);
     return __real_fopen(b, m);
 }
+static const char *in_dir(const char *p, char *b, size_t n)   /* the card folders are one directory here */
+{
+    const char *s = strrchr(p, '/');
+    if (!strcmp(s, "/routes") || !strcmp(s, "/NAVIGATION")) return s_dir;
+    snprintf(b, n, "%s/%s", s_dir, s + 1);
+    return b;
+}
+extern DIR *__real_opendir(const char *);
+DIR *__wrap_opendir(const char *p) { char b[512]; return __real_opendir(in_dir(p, b, sizeof b)); }
+extern int __real_stat(const char *, struct stat *);
+int __wrap_stat(const char *p, struct stat *st) { char b[512]; return __real_stat(in_dir(p, b, sizeof b), st); }
 SemaphoreHandle_t xSemaphoreCreateMutex(void) { return (SemaphoreHandle_t)1; }
 BaseType_t xSemaphoreTake(SemaphoreHandle_t s, TickType_t t) { return 1; }
 BaseType_t xSemaphoreGive(SemaphoreHandle_t s) { return 1; }
@@ -33,6 +50,57 @@ static void write_gpx(const char *name, int n, int with_ele)
         else fprintf(f, "<trkpt lat=\"%.6f\" lon=\"%.6f\"/>\n", lat, lon);
     }
     fputs("</trkseg></trk></gpx>\n", f);
+    fclose(f);
+}
+
+/* ---- a made-up original route ---- */
+
+static size_t put_varint(uint8_t *p, uint32_t v)
+{
+    size_t n = 0;
+    do { p[n] = (v & 0x7F) | (v > 0x7F ? 0x80 : 0); v >>= 7; n++; } while (v);
+    return n;
+}
+static size_t put_field(uint8_t *p, unsigned num, int32_t v)   /* zigzag varint */
+{
+    size_t n = put_varint(p, num << 3);
+    return n + put_varint(p + n, (uint32_t)(v << 1) ^ (uint32_t)(v >> 31));
+}
+static void put_u32(FILE *f, uint32_t v) { fwrite(&v, 4, 1, f); }
+
+/* `blocks` blocks of `per` points, each block repeating the last point of the one before; `cut`: the file stops short */
+static void write_vroute(const char *file, const char *name, uint32_t created, int blocks, int per, int cut)
+{
+    char b[512];
+    snprintf(b, sizeof b, "%s/%s", s_dir, file);
+    FILE *f = __real_fopen(b, "wb");
+    assert(f);
+    uint8_t head[128] = { 0 };
+    memcpy(head, &created, 4);
+    memcpy(head + 4, name, strlen(name) < 32 ? strlen(name) : 32);
+    memcpy(head + 124, "\xA5\x5A\x55\xAA", 4);
+    fwrite(head, 1, sizeof head, f);
+    for (int k = 0; k < blocks; k++) {
+        static uint8_t msg[60000];
+        size_t len = 0;
+        msg[len++] = 0x0a; msg[len++] = 2; msg[len++] = 0x08; msg[len++] = 0x01;   /* a turn instruction, skipped */
+        for (int j = 0; j <= per; j++) {
+            int i = k * per + j - (k ? 1 : 0);
+            if (!k && j == per) break;
+            uint8_t pt[64];
+            size_t n = put_field(pt, 1, (int32_t)((45.0 + i * 0.0001) * 2147483648.0 / 180));
+            n += put_field(pt + n, 2, (int32_t)(9.0 * 2147483648.0 / 180));
+            n += put_field(pt + n, 3, 2500 + i);        /* 250 m, 10 cm a point */
+            pt[n++] = 0x45; memset(pt + n, 0, 4); n += 4;   /* heading, a float: skipped */
+            msg[len++] = 0x1a;
+            len += put_varint(msg + len, (uint32_t)n);
+            memcpy(msg + len, pt, n);
+            len += n;
+        }
+        put_u32(f, (uint32_t)len);
+        fwrite(msg, 1, len, f);
+    }
+    if (!cut) put_u32(f, 0xFFFFFFFFu);
     fclose(f);
 }
 
@@ -63,7 +131,11 @@ int main(int argc, char **argv)
     write_gpx("flat.gpx", 500, 0);
     const size_t points[] = { 24, 100, 4000 };
     const size_t slices[] = { 1, 4096, 20000, (size_t)1 << 30 };
-    for (const char *const *nm = (const char *[]){ "ele.gpx", "flat.gpx", NULL }; *nm; nm++) {
+    write_vroute("route_7.bin", "Giro finto", 1700000000u, 40, 30, 0);
+    write_vroute("route_8.bin", "Un nome molto lungo che finisce \xC3\xA8", 1900000000u, 2, 10, 0);
+    write_vroute("route_9.bin", "Rotto", 2000000000u, 3, 10, 1);
+    write_vroute("reroute_use.bin", "no", 2000000000u, 1, 10, 0);
+    for (const char *const *nm = (const char *[]){ "ele.gpx", "flat.gpx", "NAVIGATION/route_7.bin", NULL }; *nm; nm++) {
         for (unsigned p = 0; p < 3; p++) {
             route_info_t whole;
             assert(route_scan(*nm, points[p], &whole) == 0 && whole.npoints > 100);
@@ -103,6 +175,44 @@ int main(int argc, char **argv)
         assert(r == 0);
         route_info_free(&z);
     }
+    /* the original route: every point once, names, a cut file refused */
+    assert(ov_vroute_is("NAVIGATION/route_7.bin") && !ov_vroute_is("NAVIGATION/reroute_use.bin") && !ov_vroute_is("FITS/FIT/1.fit"));
+    route_info_t v;
+    assert(route_scan("NAVIGATION/route_7.bin", 4000, &v) == 0);
+    assert(v.npoints == 1200 && v.has_ele && fabsf(v.len_m - 1199 * 11.12f) < 20);
+    assert(fabsf(v.min_ele_m - 250) < 0.2f && fabsf(v.max_ele_m - 369.9f) < 0.2f && v.climb_m > 110);
+    route_info_free(&v);
+    assert(route_scan("NAVIGATION/route_9.bin", 100, &v) != 0);
+    route_scan_t *cut = route_scan_begin("NAVIGATION/route_9.bin", 100);
+    int r;
+    while ((r = route_scan_step(cut, 100, &v)) == ROUTE_SCAN_MORE) {}
+    assert(r != 0);
+    assert(route_load("NAVIGATION/route_7.bin", false) == 0 && route_loaded() && route_length_m() > 13000);
+    route_clear();
+    char t[64];
+    route_title("NAVIGATION/route_7.bin", t, sizeof t);
+    assert(!strcmp(t, "Giro finto"));
+    route_title("NAVIGATION/route_8.bin", t, sizeof t);
+    assert(!strncmp(t, "Un nome molto lungo", 19) && ((unsigned char)t[strlen(t) - 1]) != 0xC3);
+    route_title("flat.gpx", t, sizeof t);
+    assert(!strcmp(t, "flat.gpx"));
+
+    /* one list, newest first: ours by file date, theirs by the date inside */
+    char path[512];
+    snprintf(path, sizeof path, "%s/ele.gpx", s_dir);
+    utime(path, &(struct utimbuf){ 1800000000, 1800000000 });
+    snprintf(path, sizeof path, "%s/flat.gpx", s_dir);
+    utime(path, &(struct utimbuf){ 1600000000, 1600000000 });
+    snprintf(path, sizeof path, "%s/empty.gpx", s_dir);
+    utime(path, &(struct utimbuf){ 1500000000, 1500000000 });
+    char names[8][ROUTE_NAME_MAX];
+    int total = 0;
+    assert(route_list(names, 8, &total) == 6 && total == 6);   /* empty.gpx comes from the cases above; a cut route is listed, then refused */
+    assert(!strcmp(names[0], "NAVIGATION/route_9.bin") && !strcmp(names[1], "NAVIGATION/route_8.bin"));
+    assert(!strcmp(names[2], "ele.gpx") && !strcmp(names[3], "NAVIGATION/route_7.bin") && !strcmp(names[4], "flat.gpx"));
+    assert(route_list(names, 2, &total) == 2 && total == 6 && !strcmp(names[1], "NAVIGATION/route_8.bin"));
+    assert(route_list(names, 2, NULL) == 2);
+
     printf("PASS: route_scan_step equals route_scan for every slice size, errors and cancel\n");
     return 0;
 }

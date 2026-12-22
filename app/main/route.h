@@ -27,7 +27,8 @@
 #define ROUTE_PATH_MAX   (sizeof ROUTE_DIR + ROUTE_NAME_MAX + 1)
 #define ROUTE_MAX_POINTS 16384
 
-/* A route name is a .gpx file in ROUTE_DIR, a recorded ride (.fit in the
+/* A route name is a .gpx file in ROUTE_DIR, a route of the original firmware
+ * ("NAVIGATION/route_<n>.bin", read only, ov_vroute.c), a recorded ride (.fit in the
  * ride directory, loaded through fitread.c), or "dir/file" relative to the
  * card (the vendor's FITS/FIT/<epoch>.fit rides); route_path() resolves
  * it. NULL or "" clears. `reverse` loads the points end to start (ride the
@@ -89,5 +90,9 @@ route_scan_t *route_scan_begin(const char *name, size_t max_points);
 int route_scan_step(route_scan_t *s, size_t max_bytes, route_info_t *info);
 void route_scan_cancel(route_scan_t *s);
 
-/* Lists the .gpx files in ROUTE_DIR; returns the count (<= max). */
-int route_list(char names[][ROUTE_NAME_MAX], int max);
+/* The name to show: the one written inside an original route, else `name` as it is. */
+void route_title(const char *name, char *out, size_t n);
+
+/* Lists the .gpx files in ROUTE_DIR and the original routes, newest first; returns the count (<= max).
+ * `total` (may be NULL): how many there are, the oldest ones past `max` included. */
+int route_list(char names[][ROUTE_NAME_MAX], int max, int *total);

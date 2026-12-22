@@ -20,6 +20,7 @@
 #include "mapfile.h"
 #include "fitread.h"
 #include "tracklog.h"
+#include "ov_vroute.h"
 
 static const char *TAG = "route";
 
@@ -190,6 +191,14 @@ static void fit_record_cb(const fit_rec_t *r, void *ctx)
     if (r->has_alt) add_ele(b, r->alt_m);
 }
 
+static void vroute_cb(double lat, double lon, float ele_m, void *ctx)
+{
+    build_t *b = ctx;
+    if (b->total && lat == b->last_lat && lon == b->last_lon) return;   /* a block may repeat the point before it */
+    add_point(b, lat, lon);
+    if (!isnan(ele_m)) add_ele(b, ele_m);
+}
+
 /* Parses the file `name` (see route_path) into `b` (x/y/cap set by the caller). */
 static esp_err_t parse_file(const char *name, build_t *b, fit_summary_t *fit)
 {
@@ -204,16 +213,24 @@ static esp_err_t parse_file(const char *name, build_t *b, fit_summary_t *fit)
         ESP_LOGW(TAG, "cannot open %s", path);
         return ESP_ERR_NOT_FOUND;
     }
-    char *buf = heap_caps_malloc(CHUNK + CARRY, MALLOC_CAP_SPIRAM);
+    bool vr = ov_vroute_is(name);
+    char *buf = heap_caps_malloc(vr ? OV_VROUTE_BLOCK : CHUNK + CARRY, MALLOC_CAP_SPIRAM);
     if (!buf) { fclose(f); return ESP_ERR_NO_MEM; }
-    size_t len = 0;
-    for (;;) {
-        size_t got = fread(buf + len, 1, CHUNK, f);
-        if (!got) break;
-        len += got;
-        scan(b, buf, &len, false);
+    if (vr) {
+        ov_vroute_head_t h;
+        int r = ov_vroute_head(f, &h) ? 1 : -1;
+        while (r > 0) r = ov_vroute_block(f, (uint8_t *)buf, OV_VROUTE_BLOCK, vroute_cb, b);
+        if (r < 0) b->total = 0;   /* damaged: not half a route */
+    } else {
+        size_t len = 0;
+        for (;;) {
+            size_t got = fread(buf + len, 1, CHUNK, f);
+            if (!got) break;
+            len += got;
+            scan(b, buf, &len, false);
+        }
+        scan(b, buf, &len, true);
     }
-    scan(b, buf, &len, true);
     fclose(f);
     free(buf);
     if (!b->total) {
@@ -316,6 +333,7 @@ struct route_scan {
     FILE *f;
     char *buf;
     size_t len;
+    bool vr;                   /* an original route: read by blocks */
     char name[ROUTE_NAME_MAX];
 };
 
@@ -336,8 +354,10 @@ route_scan_t *route_scan_begin(const char *name, size_t max_points)
     route_path(name, path, sizeof path);
     s->b.stride = 1;
     s->f = fopen(path, "rb");
-    s->buf = heap_caps_malloc(CHUNK + CARRY, MALLOC_CAP_SPIRAM);
-    if (!s->f || !s->buf || !alloc_points(&s->b, max_points, true)) { scan_free(s); return NULL; }
+    s->vr = ov_vroute_is(name);
+    s->buf = heap_caps_malloc(s->vr ? OV_VROUTE_BLOCK : CHUNK + CARRY, MALLOC_CAP_SPIRAM);
+    ov_vroute_head_t h;
+    if (!s->f || !s->buf || (s->vr && !ov_vroute_head(s->f, &h)) || !alloc_points(&s->b, max_points, true)) { scan_free(s); return NULL; }
     strncpy(s->name, name, sizeof s->name - 1);
     return s;
 }
@@ -345,13 +365,21 @@ route_scan_t *route_scan_begin(const char *name, size_t max_points)
 int route_scan_step(route_scan_t *s, size_t max_bytes, route_info_t *info)
 {
     for (size_t done = 0; done == 0 || done < max_bytes; done += CHUNK) {   /* at least one block, so max_bytes 0 still advances */
-        size_t got = fread(s->buf + s->len, 1, CHUNK, s->f);
-        if (got) {
-            s->len += got;
-            scan(&s->b, s->buf, &s->len, false);
-            continue;
+        if (s->vr) {   /* about a kilobyte a block: CHUNK counts as several of them */
+            long from = ftell(s->f);
+            int r = 1;
+            while (r > 0 && ftell(s->f) - from < CHUNK) r = ov_vroute_block(s->f, (uint8_t *)s->buf, OV_VROUTE_BLOCK, vroute_cb, &s->b);
+            if (r > 0) continue;
+            if (r < 0) s->b.total = 0;
+        } else {
+            size_t got = fread(s->buf + s->len, 1, CHUNK, s->f);
+            if (got) {
+                s->len += got;
+                scan(&s->b, s->buf, &s->len, false);
+                continue;
+            }
+            scan(&s->b, s->buf, &s->len, true);
         }
-        scan(&s->b, s->buf, &s->len, true);
         memset(info, 0, sizeof *info);
         esp_err_t err = s->b.total ? ESP_OK : ESP_ERR_INVALID_ARG;
         if (err == ESP_OK) finish_info(s->name, &s->b, info);
@@ -475,17 +503,44 @@ void route_bbox(int32_t *min_lat, int32_t *min_lon, int32_t *max_lat, int32_t *m
     *min_lat = s_min_lat; *min_lon = s_min_lon; *max_lat = s_max_lat; *max_lon = s_max_lon;
 }
 
-int route_list(char names[][ROUTE_NAME_MAX], int max)
+void route_title(const char *name, char *out, size_t n)
 {
-    enum { KEEP_MAX = 64 };
-    if (max > KEEP_MAX) max = KEEP_MAX;
-    DIR *d = opendir(ROUTE_DIR);
-    if (!d) return 0;
-    time_t when[KEEP_MAX];
-    int n = 0;
+    snprintf(out, n, "%s", name);
+    if (!ov_vroute_is(name)) return;
+    char path[ROUTE_PATH_MAX];
+    route_path(name, path, sizeof path);
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    ov_vroute_head_t h;
+    if (ov_vroute_head(f, &h) && h.name[0]) snprintf(out, n, "%s", h.name);
+    fclose(f);
+}
+
+#define LIST_MAX 64
+
+/* newest first, same date by name; past `max` the oldest drop off */
+static void list_add(char names[][ROUTE_NAME_MAX], time_t *when, int *n, int max, const char *name, time_t t)
+{
+    int pos = 0;
+    while (pos < *n && (when[pos] > t || (when[pos] == t && strcmp(names[pos], name) < 0))) pos++;
+    if (pos >= max) return;
+    int last = *n < max ? *n : max - 1;
+    for (int i = last; i > pos; i--) { memcpy(names[i], names[i - 1], ROUTE_NAME_MAX); when[i] = when[i - 1]; }
+    strcpy(names[pos], name);
+    when[pos] = t;
+    if (*n < max) (*n)++;
+}
+
+int route_list(char names[][ROUTE_NAME_MAX], int max, int *total)
+{
+    if (total) *total = 0;
+    if (max > LIST_MAX) max = LIST_MAX;
+    if (max <= 0) return 0;
+    time_t when[LIST_MAX];
+    int n = 0, all = 0;
     struct dirent *e;
-    /* newest first (file date), same date by name; with more files than max the newest are kept */
-    while (max > 0 && (e = readdir(d)) != NULL) {
+    DIR *d = opendir(ROUTE_DIR);   /* ours: the file date */
+    while (d && (e = readdir(d)) != NULL) {
         size_t l = strlen(e->d_name);
         if (l < 5 || l >= ROUTE_NAME_MAX || strcasecmp(e->d_name + l - 4, ".gpx") != 0) continue;
         char path[ROUTE_PATH_MAX + 1];
@@ -493,16 +548,22 @@ int route_list(char names[][ROUTE_NAME_MAX], int max)
         char nm[ROUTE_NAME_MAX];
         memcpy(nm, e->d_name, l + 1);   /* l < ROUTE_NAME_MAX, checked above */
         snprintf(path, sizeof path, "%s/%s", ROUTE_DIR, nm);
-        time_t t = stat(path, &st) == 0 ? st.st_mtime : 0;
-        int pos = 0;
-        while (pos < n && (when[pos] > t || (when[pos] == t && strcmp(names[pos], e->d_name) < 0))) pos++;
-        if (pos >= max) continue;
-        int last = n < max ? n : max - 1;
-        for (int i = last; i > pos; i--) { memcpy(names[i], names[i - 1], ROUTE_NAME_MAX); when[i] = when[i - 1]; }
-        strcpy(names[pos], e->d_name);
-        when[pos] = t;
-        if (n < max) n++;
+        list_add(names, when, &n, max, nm, stat(path, &st) == 0 ? st.st_mtime : 0);
+        all++;
     }
-    closedir(d);
+    if (d) closedir(d);
+    d = opendir(SD_MOUNT_POINT "/" OV_VROUTE_DIR);   /* the original firmware's: the date written inside */
+    while (d && (e = readdir(d)) != NULL) {
+        char nm[ROUTE_NAME_MAX], path[ROUTE_PATH_MAX];
+        if (snprintf(nm, sizeof nm, OV_VROUTE_DIR "/%.*s", ROUTE_NAME_MAX, e->d_name) >= (int)sizeof nm || !ov_vroute_is(nm)) continue;
+        route_path(nm, path, sizeof path);
+        FILE *f = fopen(path, "rb");
+        if (!f) continue;
+        ov_vroute_head_t h;
+        if (ov_vroute_head(f, &h)) { list_add(names, when, &n, max, nm, (time_t)h.created); all++; }
+        fclose(f);
+    }
+    if (d) closedir(d);
+    if (total) *total = all;
     return n;
 }

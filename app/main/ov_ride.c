@@ -21,6 +21,7 @@
 #include "ride.h"
 #include "shifting.h"
 #include "route.h"
+#include "ov_vroute.h"
 #include "ui.h"
 #include "ui_fonts.h"
 #include "stats.h"
@@ -126,7 +127,7 @@ static void climb_sync(void)
     if (cfg->climb_off) ov_climb_drop_climbs();   /* switched off in Settings: no climbs, no climb page; waypoints stay */
     const ov_track_t *t = ov_climb_track();
     int points = 0;
-    if (t && !route_is_fit(route_name())) {
+    if (t && !route_is_fit(route_name()) && !ov_vroute_is(route_name())) {   /* waypoints are a GPX thing */
         char path[ROUTE_PATH_MAX];
         route_path(route_name(), path, sizeof path);
         points = ov_climb_waypoints(path);
