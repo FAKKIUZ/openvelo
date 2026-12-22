@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "freertos/FreeRTOS.h"
 #include "datasource.h"
 #include "ov_climb.h"
 #include "ovclimb.h"
@@ -11,14 +12,23 @@
 #define MAX_CLIMBS 128
 #define MAX_POINTS 64
 #define NAME_LEN   19
-#define WPT_NAME_LEN 24   /* waypoint names for the map, whole on the label (23 characters) */
 
 static struct { uint32_t at_cm; char name[NAME_LEN]; } s_point[MAX_POINTS];   /* in route order */
 static int s_points;
 
-#define MAX_WPT 16
-static struct { int32_t lat, lon; char name[WPT_NAME_LEN]; } s_wpt[MAX_WPT];   /* every <wpt> of the GPX, for the map */
+/* every <wpt> of the GPX, for the map: written by the interface, read by the render task, both under s_wpt_mux */
+static ov_climb_wpt_t s_wpt[OV_WPT_MAX];
 static int s_nwpt;
+static portMUX_TYPE s_wpt_mux = portMUX_INITIALIZER_UNLOCKED;
+
+/* replaces the whole list at once, so a reader never sees half of it */
+static void publish_wpts(const ov_climb_wpt_t *list, int n)
+{
+    portENTER_CRITICAL(&s_wpt_mux);
+    if (n) memcpy(s_wpt, list, (size_t)n * sizeof *s_wpt);
+    s_nwpt = n;
+    portEXIT_CRITICAL(&s_wpt_mux);
+}
 
 static uint32_t *s_dist;
 static int32_t *s_ele, *s_lat, *s_lon;
@@ -34,7 +44,7 @@ static void unload(void)
     s_climbs = NULL;
     s_n = 0;
     s_points = 0;
-    s_nwpt = 0;
+    publish_wpts(NULL, 0);
     memset(&s_track, 0, sizeof s_track);
 }
 
@@ -135,44 +145,46 @@ static int read_file(void *ctx, uint32_t offset, void *buf, uint32_t len)
 int ov_climb_waypoints(const char *path)
 {
     s_points = 0;
-    s_nwpt = 0;
+    publish_wpts(NULL, 0);
     if (!s_n) return 0;
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
     ovg_t *g = malloc(sizeof *g);                        /* large (index of the file): only while reading */
     ov_waypoint_t *w = malloc(sizeof *w);
+    ov_climb_wpt_t *list = malloc(OV_WPT_MAX * sizeof *list);   /* filled here, published when complete */
+    int listed = 0;
     long size = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
     int result = -1;
-    if (g && w && size > 0 && ovg_open(g, read_file, f, (uint32_t)size) == OVR_OK) {
+    if (g && w && list && size > 0 && ovg_open(g, read_file, f, (uint32_t)size) == OVR_OK) {
         ov_route_source_t src = ovg_source(g);
         uint32_t count = src.waypoint_count(src.ctx);
         for (uint32_t i = 0; i < count; i++)
             if (ovg_waypoint(g, i, w) == OVR_OK) {
                 place(w->lat, w->lon, w->name[0] ? w->name : "Punto");
-                if (s_nwpt < MAX_WPT) {
-                    s_wpt[s_nwpt].lat = w->lat;
-                    s_wpt[s_nwpt].lon = w->lon;
-                    ascii_name(w->name[0] ? w->name : "Punto", s_wpt[s_nwpt].name, sizeof s_wpt[s_nwpt].name);
-                    s_nwpt++;
+                if (listed < OV_WPT_MAX) {
+                    list[listed].lat = w->lat;
+                    list[listed].lon = w->lon;
+                    ascii_name(w->name[0] ? w->name : "Punto", list[listed].name, sizeof list[listed].name);
+                    listed++;
                 }
             }
+        publish_wpts(list, listed);
         result = s_points;
     }
+    free(list);
     free(w);
     free(g);
     fclose(f);
     return result;
 }
 
-int ov_climb_wpt_count(void) { return s_nwpt; }
-
-bool ov_climb_wpt_at(int i, int32_t *lat, int32_t *lon, const char **name)
+int ov_climb_wpts(ov_climb_wpt_t out[OV_WPT_MAX])
 {
-    if (i < 0 || i >= s_nwpt) return false;
-    *lat = s_wpt[i].lat;
-    *lon = s_wpt[i].lon;
-    *name = s_wpt[i].name;
-    return true;
+    portENTER_CRITICAL(&s_wpt_mux);
+    int n = s_nwpt;
+    if (n) memcpy(out, s_wpt, (size_t)n * sizeof *s_wpt);
+    portEXIT_CRITICAL(&s_wpt_mux);
+    return n;
 }
 
 bool ov_climb_load(const int32_t *x20, const int32_t *y20, const float *cum_m, const int32_t *ele_cm, size_t n)

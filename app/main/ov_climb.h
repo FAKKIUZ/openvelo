@@ -1,5 +1,5 @@
 /* openvelo: climbs and waypoints of the loaded route. Climbs are computed on the device from the elevations of its GPX (ovclimb.c).
- * Plain C (also built by the host tests); one thread only. SPDX-License-Identifier: GPL-3.0-or-later */
+ * Plain C (also built by the host tests); one thread only, except ov_climb_wpts(). SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -18,9 +18,12 @@ void ov_climb_keep_gain(uint32_t min_ascent_cm);   /* forgets the climbs that ga
  * Call after ov_climb_load(). They are reached through ov_track_t.next_point. */
 #define OV_WPT_RADIUS_M 75
 int ov_climb_waypoints(const char *gpx_path);
-/* The <wpt> read by the last ov_climb_waypoints() (first 16, file order), wherever they are on the route. */
-int ov_climb_wpt_count(void);
-bool ov_climb_wpt_at(int i, int32_t *lat, int32_t *lon, const char **name);   /* 1e-7 degrees */
+/* The <wpt> read by the last ov_climb_waypoints() (first 16, file order), wherever they are on the route.
+ * Copies the whole list out and returns how many: always one file's, safe from any task (the map draws them while the route changes). */
+#define OV_WPT_MAX 16
+#define OV_WPT_NAME_LEN 24   /* whole on the label (23 characters) */
+typedef struct { int32_t lat, lon; char name[OV_WPT_NAME_LEN]; } ov_climb_wpt_t;   /* 1e-7 degrees */
+int ov_climb_wpts(ov_climb_wpt_t out[OV_WPT_MAX]);
 
 /* `along_m` = distance ridden along the route. Returns it in cm and publishes climb.active / distance_remaining /
  * ascent_remaining. on_route == false invalidates them and returns 0. */

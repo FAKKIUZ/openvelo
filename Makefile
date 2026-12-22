@@ -312,12 +312,25 @@ $(BUILD)/tsan_ds: $(DS_MT) $(HDRS) | $(BUILD)
 $(BUILD)/tsan_ds_nolock: $(DS_MT) $(HDRS) | $(BUILD)
 	$(CC) $(CFLAGS) -fsanitize=thread -DOV_SHIM_NO_LOCK -o $@ $(DS_MT) $(LDLIBS)
 
-tsan: $(BUILD)/tsan_ds $(BUILD)/tsan_ds_nolock
+# the same pair for the waypoint list of ov_climb.c, read by the map while the route changes
+TSAN_CLIMB := test/app/test_ov_climb.c $(CLIMB_SRCS)
+$(BUILD)/tsan_climb: $(TSAN_CLIMB) app/main/ov_climb.h $(HDRS) | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -fsanitize=thread -o $@ $(TSAN_CLIMB) $(LDLIBS)
+
+$(BUILD)/tsan_climb_nolock: $(TSAN_CLIMB) app/main/ov_climb.h $(HDRS) | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -fsanitize=thread -DOV_SHIM_NO_LOCK -o $@ $(TSAN_CLIMB) $(LDLIBS)
+
+tsan: $(BUILD)/tsan_ds $(BUILD)/tsan_ds_nolock $(BUILD)/tsan_climb $(BUILD)/tsan_climb_nolock
 	TSAN_OPTIONS=halt_on_error=1 $(BUILD)/tsan_ds
 	@if out=$$(TSAN_OPTIONS=halt_on_error=1 $(BUILD)/tsan_ds_nolock 2>&1); then \
 	    echo "FAIL negative control: no error without the lock"; exit 1; fi; \
 	 echo "$$out" | grep -q 'WARNING: ThreadSanitizer: data race' || { echo "$$out"; exit 1; }; \
 	 echo "tsan negative control: race detected without the lock, as expected"
+	TSAN_OPTIONS=halt_on_error=1 $(BUILD)/tsan_climb
+	@if out=$$(TSAN_OPTIONS=halt_on_error=1 $(BUILD)/tsan_climb_nolock 2>&1); then \
+	    echo "FAIL waypoint negative control: no error without the lock"; exit 1; fi; \
+	 echo "$$out" | grep -q 'WARNING: ThreadSanitizer: data race' || { echo "$$out"; exit 1; }; \
+	 echo "tsan waypoint negative control: race detected without the lock, as expected"
 
 # host tests with ASan+UBSan inside the ESP-IDF container (the host may lack libasan); no device is passed through
 IDF_IMAGE ?= docker.io/espressif/idf:v5.4.2

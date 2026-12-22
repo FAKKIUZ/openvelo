@@ -944,16 +944,17 @@ static void screen_point(double x, double y, double cx20, double cy20, float sca
 /* The <wpt> of the loaded GPX: a pin (head + tail, colours swap at night) and its name, drawn over the route. */
 static void draw_waypoints(double cx20, double cy20, uint8_t zoom, double dx, double dy)
 {
+    static ov_climb_wpt_t *wpt;   /* under s_mtx; PSRAM, taken on first use */
+    if (!wpt) wpt = heap_caps_malloc(OV_WPT_MAX * sizeof *wpt, MALLOC_CAP_SPIRAM);
+    if (!wpt) return;             /* tried again at the next render */
+    int n = ov_climb_wpts(wpt);
     float scale = ldexpf(1.0f, (int)zoom - 20);
     uint16_t head = s_dark ? RGB(0xe8, 0xe8, 0xe8) : RGB(0x18, 0x1c, 0x21);
     uint16_t dot = s_dark ? RGB(0x18, 0x1c, 0x21) : RGB(0xff, 0xff, 0xff);
-    for (int i = 0; i < ov_climb_wpt_count(); i++) {
-        int32_t lat, lon;
-        const char *name;
-        if (!ov_climb_wpt_at(i, &lat, &lon, &name)) break;
+    for (int i = 0; i < n; i++) {
         int sx, sy;
-        screen_point(mapfile_lon_to_px(lon * 1e-7, 20), mapfile_lat_to_py(lat * 1e-7, 20), cx20, cy20, scale, dx, dy,
-                     &sx, &sy);
+        screen_point(mapfile_lon_to_px(wpt[i].lon * 1e-7, 20), mapfile_lat_to_py(wpt[i].lat * 1e-7, 20), cx20, cy20,
+                     scale, dx, dy, &sx, &sy);
         if (sx < -20 || sx > s_w + 20 || sy < -40 || sy > s_h + 20) continue;
         for (int y = sy - 9; y <= sy; y++) {                /* tail: the point is at (sx, sy) */
             int hw = (sy - y) * 6 / 9;
@@ -964,7 +965,7 @@ static void draw_waypoints(double cx20, double cy20, uint8_t zoom, double dx, do
         uint16_t fill = s_dark ? RGB(0x14, 0x17, 0x1c) : RGB(0xff, 0xff, 0xff);
         uint16_t edge = s_dark ? RGB(0x2d, 0x34, 0x3e) : RGB(0x14, 0x18, 0x1d);
         uint16_t ink = s_dark ? RGB(0xf2, 0xf5, 0xf8) : RGB(0x14, 0x18, 0x1d);
-        mapnames_label(s_back, s_prio, sx + 11, sy - 21, name, fill, edge, ink, P_POINT);
+        mapnames_label(s_back, s_prio, sx + 11, sy - 21, wpt[i].name, fill, edge, ink, P_POINT);
     }
 }
 
