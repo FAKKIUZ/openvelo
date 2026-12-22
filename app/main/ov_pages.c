@@ -2445,13 +2445,17 @@ static void kb_save_async(void *u)
         snprintf(config_get()->name, sizeof config_get()->name, "%.*s", (int)sizeof config_get()->name - 1, text);
         config_save();
         break;
-    case KB_BIKE:
+    case KB_BIKE: {
         if (!text[0]) { ui_toast_icon(UI_TOAST_INFO, "Scrivi un nome"); return; }
-        ov_bikes_set_name(idx, text);
+        const ov_bike_t *b = ov_bike(idx);   /* saved as it was shown: keep the stored name, it follows the language */
+        if (!b || strcmp(text, ov_tr_fit(b->name, OV_BIKE_NAME - 1))) ov_bikes_set_name(idx, text);
         break;
-    case KB_ACT:
-        ov_profile_set_name(idx, text);   /* empty: the name of the type */
+    }
+    case KB_ACT: {
+        const ov_profile_t *a = ov_profile(idx);
+        if (!a || strcmp(text, ov_tr_fit(a->name, OV_PROFILE_NAME - 1))) ov_profile_set_name(idx, text);   /* empty: the name of the type */
         break;
+    }
     case KB_SSID:   /* then the password, on the same page */
         if (!text[0]) { ui_toast_icon(UI_TOAST_INFO, "Scrivi il nome della rete"); return; }
         snprintf(s_kb_ssid, sizeof s_kb_ssid, "%.32s", text);
@@ -2566,7 +2570,7 @@ static void kb_build(lv_obj_t *root, int arg)
     kb_show();
 }
 
-/* what to write: the current text is loaded first */
+/* what to write: the current text is loaded first, the name as the lists show it (ov_tr_fit) */
 static void kb_open_async(void *u)
 {
     int arg = (int)(intptr_t)u, what = arg & 0xFF, idx = arg >> 8 & 0xFF;
@@ -2575,8 +2579,8 @@ static void kb_open_async(void *u)
     bool ascii = false;
     uint8_t mode = OV_T9_ABC_FIRST;
     if (what == KB_RIDER) now = config_get()->name;
-    else if (what == KB_BIKE) { const ov_bike_t *b = ov_bike(idx); if (b) now = b->name; max = OV_BIKE_NAME - 1; }
-    else if (what == KB_ACT) { const ov_profile_t *a = ov_profile(idx); if (a) now = a->name; max = OV_PROFILE_NAME - 1; }
+    else if (what == KB_BIKE) { const ov_bike_t *b = ov_bike(idx); max = OV_BIKE_NAME - 1; if (b) now = ov_tr_fit(b->name, max); }
+    else if (what == KB_ACT) { const ov_profile_t *a = ov_profile(idx); max = OV_PROFILE_NAME - 1; if (a) now = ov_tr_fit(a->name, max); }
     else {
         ascii = true;
         max = what == KB_SSID ? 32 : OV_T9_MAX;

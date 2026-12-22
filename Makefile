@@ -194,7 +194,8 @@ fieldfmt-test: $(BUILD)/test_ov_fieldfmt
 $(BUILD)/test_ov_towns: test/app/test_ov_towns.c app/main/ov_towns.c app/main/ov_towns.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_towns.c app/main/ov_towns.c -lm
 
-upload-test: $(BUILD)/test_mapnames_fold $(BUILD)/test_mapnames_place $(BUILD)/test_mapfile_poi $(BUILD)/test_ov_mapdl $(BUILD)/test_ov_update $(BUILD)/test_ov_update_write $(BUILD)/test_ov_mapfiles $(BUILD)/test_ov_upload $(BUILD)/test_ov_form $(BUILD)/test_ov_wifi $(BUILD)/test_ov_t9 $(BUILD)/test_ov_calib
+upload-test: $(BUILD)/test_ov_tr_fit $(BUILD)/test_mapnames_fold $(BUILD)/test_mapnames_place $(BUILD)/test_mapfile_poi $(BUILD)/test_ov_mapdl $(BUILD)/test_ov_update $(BUILD)/test_ov_update_write $(BUILD)/test_ov_mapfiles $(BUILD)/test_ov_upload $(BUILD)/test_ov_form $(BUILD)/test_ov_wifi $(BUILD)/test_ov_t9 $(BUILD)/test_ov_calib
+	$(BUILD)/test_ov_tr_fit
 	$(BUILD)/test_mapnames_fold
 	$(BUILD)/test_mapnames_place
 	$(BUILD)/test_mapfile_poi
@@ -239,6 +240,9 @@ $(BUILD)/test_ov_mapfiles: test/app/test_ov_mapfiles.c app/main/ov_mapfiles.c ap
 
 $(BUILD)/test_mapfile_poi: test/app/test_mapfile_poi.c app/main/mapfile.c app/main/mapfile.h | $(BUILD)
 	$(CC) $(CFLAGS) -D_GNU_SOURCE -ffunction-sections -fdata-sections -Wl,--gc-sections -Itest/app/mapshot/shim -Isim/shim -Iapp/main -o $@ test/app/test_mapfile_poi.c -lm
+
+$(BUILD)/test_ov_tr_fit: test/app/test_ov_tr_fit.c test/app/lvstub/lvgl.h app/main/ov_tr.c app/main/ov_tr.h app/main/ov_tr.inc app/main/l10n.h | $(BUILD)
+	$(CC) $(CFLAGS) -Itest/app/lvstub -Iapp/main -o $@ test/app/test_ov_tr_fit.c app/main/ov_tr.c
 
 $(BUILD)/test_mapnames_place: test/app/test_mapnames_place.c test/app/lvstub/lvgl.h app/main/mapnames.c app/main/mapnames.h app/main/mapfold.inc | $(BUILD)
 	$(CC) $(CFLAGS) -Itest/app/lvstub -Iapp/main -o $@ test/app/test_mapnames_place.c app/main/mapnames.c -lm

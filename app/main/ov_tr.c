@@ -19,3 +19,9 @@ const char *ov_tr(const char *italian)
         if (!strcmp(italian, k_tr[i].it)) return k_tr[i].other[col] ? k_tr[i].other[col] : italian;
     return italian;
 }
+
+const char *ov_tr_fit(const char *italian, size_t max)
+{
+    const char *shown = ov_tr(italian);
+    return shown && strlen(shown) <= max ? shown : "";
+}

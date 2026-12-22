@@ -6,5 +6,7 @@
 #include "lvgl.h"
 
 const char *ov_tr(const char *italian);   /* unknown text (names, numbers) comes back as it is */
+/* ov_tr() for a text field of `max` bytes: "" when the translation does not fit (cutting would split a letter) */
+const char *ov_tr_fit(const char *italian, size_t max);
 
 #define lv_label_set_text(label, text) (lv_label_set_text)((label), ov_tr(text))
