@@ -60,7 +60,7 @@ Settings > Sensors. ANT+ heart rate, speed, cadence and power sensors. Power cal
 
 ## Phone and Wi-Fi
 
-Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from phone": the device shows a code, you join its network and fill in the name and password on a web page, so nobody types on the small screen; T9 typing is also available where you write). "Get from phone" and "Rides to phone" (History) use the same temporary network, called `OpenVelo`, with a password shown on the screen. The phone page is in Italian only for now. Wi-Fi uses a lot of the device's memory and has been unstable at times *(known issue)*.
+Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from phone": the device shows a code, you join its network and fill in the name and password on a web page, so nobody types on the small screen; T9 typing is also available where you write). "Get from phone" and "Rides to phone" (History) use the same temporary network, called `OpenVelo`, with a password shown on the screen. The phone page is in Italian when the device is in Italian, in English with any other language. Wi-Fi uses a lot of the device's memory and has been unstable at times *(known issue)*.
 
 ## Control centre and pause menu
 
