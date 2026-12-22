@@ -58,7 +58,8 @@ fetched by `tools/fetch_tinyusb.sh` into `build/deps`, hashes pinned); Unscii fo
 `font_cyrillic_*.c` are generated from DejaVu Sans (licence in `app/main/DejaVu-LICENSE.txt`).
 Storage changes (2026-12-08): settings and position moved from NVS to `openvelo/` (new `ov_slot.[ch]`,
 `ov_store.[ch]`, ours), all other writes under `openvelo/`, ride deletion and log rotation removed, console write
-commands removed, Wi-Fi credentials not stored, NVS options off. Details in `app/README.md`.
+commands removed, Wi-Fi credentials not stored, NVS options off. Since then the rider can
+delete rides and save Wi-Fi networks, both inside `openvelo/`. Current rules in `app/README.md`.
 `ui.c` shows our ride screen first (2026-12-08).
 Mini menu and CC700 Pro key roles (2026-12-08): `main.c`, `ui.c`, `ride.c`, `board_cc700pro.h`. `menu.c`/`menu.h` (c606-oss settings menu) removed 2026-12-11: every screen was redrawn in `ov_pages.c`.
 `ui.c` shows up to ten of our pages, editable box by box (2026-12-08).
