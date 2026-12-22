@@ -2,7 +2,9 @@
 
 You need the flash copy made in [backup.md](backup.md) (`flash-A.bin`). Nothing else on the device has to change: OpenVelo writes only `ota_0` (and, at install, `otadata`), and its own files live in the `openvelo/` folder of the eMMC.
 
-Status: the way back follows the method used by c606-oss and the project's own dry run on one unit (backup compared byte for byte with the live flash, nothing written). **A full restore from zero on a factory unit has not been tried by the project.** If something here does not match your unit, stop and ask before writing.
+Status: the steps of this guide were followed on the project's unit: the original software came back, and OpenVelo could be installed again with [install.md](install.md). **It has been tried on that one unit only, never on a second one.** If something here does not match your unit, stop and ask before writing.
+
+**At the end the unit will probably stay in download mode, with a black screen.** It is not broken: see [Step 3](#step-3-check-that-what-is-in-the-flash-is-the-backup) for the command that starts it.
 
 ## Before you start
 
@@ -42,7 +44,17 @@ esptool.py --chip esp32s3 --port /dev/ttyACM0 --no-stub --before no_reset --afte
   0x20000 restore-ota0.bin 0xd000 restore-otadata.bin
 ```
 
-`verify OK (digest matched)` for both. The unit restarts by itself. The original firmware should start with your settings, maps and rides.
+`verify OK (digest matched)` for both.
+
+> **The unit stays in download mode: this is expected, do one more step.** On the project's unit the screen stayed black after the last command, although it ends with `--after hard_reset` (seen both after restoring the original software and after installing OpenVelo). Nothing is broken. Run this command, which changes nothing in the flash:
+>
+> ```sh
+> esptool.py --chip esp32s3 --port /dev/ttyACM0 --no-stub --after watchdog_reset read_mac
+> ```
+>
+> Then wait and press a key. The port number may have changed (`/dev/ttyACM1`...).
+
+The original firmware should then start with your settings, maps and rides.
 
 ## The unit does not start
 

@@ -6,9 +6,11 @@ OpenVelo replaces only the application slot `ota_0` (and clears `otadata`, the s
 1. [backup.md](backup.md): a verified backup is **required**. Do not continue without it.
 2. [restore.md](restore.md): know the way back before you leave.
 
-Status of this procedure: the write method (image into `ota_0`, `otadata` cleared) is the one documented by c606-oss for the CC700 Pro. The project's own unit was installed with an equivalent sequence (image into `ota_0`, `otadata` written, then read back equal). **The project has not repeated this exact sequence on a factory unit.** You use it at your own risk; this is why the backup comes first. The authors accept no responsibility or liability for any damage to your device or data (see the README and the licence).
+Status of this procedure: the write method (image into `ota_0`, `otadata` cleared) is the one documented by c606-oss for the CC700 Pro. The project's own unit was installed with an equivalent sequence (image into `ota_0`, `otadata` written, then read back equal). The steps of this guide were then followed on that unit, after putting the original software back with [restore.md](restore.md): it worked. **It has been tried on that one unit only, never on a second one.** You use it at your own risk; this is why the backup comes first. The authors accept no responsibility or liability for any damage to your device or data (see the README and the licence).
 
 This project is not affiliated with GEOID, Magene or Onelap. Installing third-party firmware may void your warranty.
+
+**At the end the unit will probably stay in download mode, with a black screen.** It is not broken: see [Step 4](#step-4-check-and-start) for the command that starts it.
 
 ## What you need
 
@@ -60,7 +62,17 @@ esptool.py --chip esp32s3 --port /dev/ttyACM0 --no-stub --before no_reset --afte
   0x20000 openvelo-cc700pro-<version>.bin
 ```
 
-Expect `verify OK (digest matched)`. The unit restarts and shows the OpenVelo logo. If the screen stays black, press a key. After a USB reset the serial port may disappear or change number.
+Expect `verify OK (digest matched)`.
+
+> **The unit stays in download mode: this is expected, do one more step.** On the project's unit the screen stayed black after the last command, although it ends with `--after hard_reset` (seen both after restoring the original software and after installing OpenVelo). Nothing is broken. Run this command, which changes nothing in the flash:
+>
+> ```sh
+> esptool.py --chip esp32s3 --port /dev/ttyACM0 --no-stub --after watchdog_reset read_mac
+> ```
+>
+> Then wait and press a key. The port number may have changed (`/dev/ttyACM1`...).
+
+The unit then shows the OpenVelo logo.
 
 If the logo does not appear, or the unit loops, follow "The unit does not start" in [restore.md](restore.md).
 
