@@ -24,7 +24,27 @@ def load(name):
     return dict(rows)
 
 
-it, ru = load("l10n_it.inc"), load("l10n_ru.inc")
-assert set(it) - set(ru) == set(), f"missing in RU: {sorted(set(it) - set(ru))}"
-assert set(ru) - set(it) == RU_ONLY, f"RU only: {sorted(set(ru) - set(it))}"
-print(f"PASS: {len(it)} IT, {len(ru)} RU")
+enum = re.search(r"typedef enum \{(.*?)\} language_t", (MAIN / "l10n.h").read_text()).group(1)
+codes = [n.lower() for n in re.findall(r"LANG_(\w+)", enum) if n not in ("EN", "COUNT")]
+tables = {c: load(f"l10n_{c}.inc") for c in codes}
+it = tables["it"]
+for code, t in tables.items():
+    extra = RU_ONLY if code == "ru" else set()
+    assert set(it) - set(t) == set(), f"missing in {code}: {sorted(set(it) - set(t))}"
+    assert set(t) - set(it) == extra, f"{code} only: {sorted(set(t) - set(it))}"
+    if code != "ru":   # Latin-1 is all the fonts have
+        for v in t.values():
+            plain = re.sub(rb"\\x([0-9A-Fa-f]{2})", lambda m: bytes([int(m[1], 16)]), v.encode()).decode()
+            assert all(ord(c) <= 0xFF for c in plain), f"{code}: no glyph in {v!r}"
+
+# the C tables: a language missing in the middle would compile and leave an empty entry
+l10n_c = (MAIN / "l10n.c").read_text(encoding="utf-8")
+for code in codes:
+    assert f'#include "l10n_{code}.inc"' in l10n_c, f"l10n.c does not include l10n_{code}.inc"
+every = [c.upper() for c in codes] + ["EN"]
+for file, table, need in (("l10n.c", "k_table", [c.upper() for c in codes]), ("l10n.c", "k_name", every),
+                          ("fields.c", "k_agg_after", every), ("fields.c", "k_dir", every)):
+    body = re.search(rf"\b{table}\[[^=]*=\s*\{{(.*?)\}};", (MAIN / file).read_text(encoding="utf-8"), re.S).group(1)
+    missing = [c for c in need if f"[LANG_{c}]" not in body]
+    assert not missing, f"{file} {table}: no entry for {missing}"
+print("PASS: " + ", ".join(f"{len(t)} {c.upper()}" for c, t in tables.items()))

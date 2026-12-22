@@ -3378,14 +3378,14 @@ static int theme_choice(void)   /* 0 light, 1 dark, 2 follow the sun */
 typedef struct {
     const char *title;
     int n;
-    const char *name[4], *sub[4];
+    const char *name[LANG_COUNT > 4 ? LANG_COUNT : 4], *sub[LANG_COUNT > 4 ? LANG_COUNT : 4];
 } picker_t;
 
 static const picker_t k_picker[] = {
     [PK_THEME] = {"Tema", 3, {"Chiaro", "Scuro", "Automatico"}, {NULL, NULL, NULL}},
     [PK_SEX] = {"Sesso", 2, {"Uomo", "Donna"}, {NULL, NULL}},
     [PK_ZONES] = {"Zone cardio", 2, {"% della FC massima", "% della soglia FC"}, {NULL, NULL}},
-    [PK_LANG] = {"Lingua", LANG_COUNT, {"English", "Русский", "Italiano"}, {NULL, NULL, NULL}},
+    [PK_LANG] = {"Lingua", LANG_COUNT, {NULL}, {NULL}},   /* names: l10n_name() */
     [PK_KEY_LEFT] = {"Tasto sinistro", 4, {"Nessuna azione", "Cambia pagina", "Pausa", "Giro"}, {NULL, NULL, NULL, NULL}},
     [PK_KEY_RIGHT] = {"Tasto destro", 4, {"Nessuna azione", "Cambia pagina", "Pausa", "Giro"}, {NULL, NULL, NULL, NULL}},
     [PK_KEY_POWER] = {"Tasto accensione", 4, {"Nessuna azione", "Cambia pagina", "Pausa", "Giro"}, {NULL, NULL, NULL, NULL}},
@@ -3489,7 +3489,7 @@ static void picker_build(lv_obj_t *root, int kind)
     if (kind == PK_THEME) info(root, "Automatico segue il sole: chiaro di giorno, scuro di notte.");
     int cur = pk_get(kind);
     for (int i = 0; i < d->n; i++) {
-        lv_obj_t *r = val_row(list, d->name[i], d->sub[i], "", pick_cb, (void *)(intptr_t)(kind << 8 | i));
+        lv_obj_t *r = val_row(list, kind == PK_LANG ? l10n_name((language_t)i) : d->name[i], d->sub[i], "", pick_cb, (void *)(intptr_t)(kind << 8 | i));
         lv_obj_t *chev = lv_obj_get_child(r, -1);
         if (i == cur) {   /* the chevron becomes a mark on the chosen row */
             lv_obj_delete(chev);
@@ -4447,10 +4447,11 @@ static void first_lang_build(lv_obj_t *root, int arg)
     first_title(root, "Lingua");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H - PIN_H);
     note(list, "Benvenuto. Scegli la lingua.");
-    static const uint8_t order[] = { 2, 0, 1 };   /* Italiano first, as in the design */
-    for (int i = 0; i < 3; i++) {
+    static const uint8_t order[] = { LANG_IT, LANG_EN, LANG_RU };   /* Italiano first, as in the design */
+    _Static_assert(sizeof order == LANG_COUNT, "every language at first run");
+    for (int i = 0; i < LANG_COUNT; i++) {
         int v = order[i];
-        row_mark(val_row(list, k_picker[PK_LANG].name[v], NULL, "", first_lang_cb, (void *)(intptr_t)v),
+        row_mark(val_row(list, l10n_name((language_t)v), NULL, "", first_lang_cb, (void *)(intptr_t)v),
                  v == pk_get(PK_LANG));
     }
     pinned_button(root, B_MAIN, NULL, "Avanti", first_next_cb, NULL);

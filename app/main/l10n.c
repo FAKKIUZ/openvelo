@@ -8,17 +8,21 @@
 #include <string.h>
 
 static atomic_int s_language = LANG_EN;
-static const struct { const char *en, *ru; } k_strings[] = {
-#define T(en, ru) { en, ru },
+typedef struct { const char *en, *text; } l10n_row_t;
+#define T(en, text) { en, text },
+static const l10n_row_t k_ru[] = {
 #include "l10n_ru.inc"
-#undef T
 };
-
-static const struct { const char *en, *it; } k_it[] = {   /* openvelo */
-#define T(en, it) { en, it },
+static const l10n_row_t k_it[] = {   /* openvelo */
 #include "l10n_it.inc"
-#undef T
 };
+#undef T
+
+/* openvelo: one table and one name per language; English is the key */
+#define ROWS(t) { t, sizeof t / sizeof t[0] }
+static const struct { const l10n_row_t *rows; size_t n; } k_table[LANG_COUNT] = { [LANG_RU] = ROWS(k_ru), [LANG_IT] = ROWS(k_it) };
+static const char *const k_name[] = { [LANG_EN] = "English", [LANG_RU] = "Русский", [LANG_IT] = "Italiano" };
+_Static_assert(sizeof k_name / sizeof k_name[0] == LANG_COUNT, "a name for every language");
 
 void l10n_set(language_t language)
 {
@@ -26,20 +30,14 @@ void l10n_set(language_t language)
 }
 
 language_t l10n_current(void) { return atomic_load(&s_language); }
-const char *l10n_name(language_t language) { return language == LANG_RU ? "Русский" : language == LANG_IT ? "Italiano" : "English"; }
+const char *l10n_name(language_t language) { return k_name[language < LANG_COUNT && language >= LANG_EN ? language : LANG_EN]; }
 
 const char *tr(const char *english)
 {
     language_t lang = l10n_current();
-    if (!english || lang == LANG_EN) return english;
-    if (lang == LANG_IT) {
-        for (size_t i = 0; i < sizeof k_it / sizeof k_it[0]; i++) {
-            if (!strcmp(english, k_it[i].en)) return k_it[i].it;
-        }
-        return english;
-    }
-    for (size_t i = 0; i < sizeof k_strings / sizeof k_strings[0]; i++) {
-        if (!strcmp(english, k_strings[i].en)) return k_strings[i].ru;
+    if (!english) return english;
+    for (size_t i = 0; i < k_table[lang].n; i++) {
+        if (!strcmp(english, k_table[lang].rows[i].en)) return k_table[lang].rows[i].text;
     }
     return english;
 }

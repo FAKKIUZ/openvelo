@@ -92,12 +92,16 @@ static int other_idx(field_id_t id)
     return -1;
 }
 
+/* openvelo: where min/max/average go: 1 = after the name */
+static const bool k_agg_after[] = { [LANG_EN] = 0, [LANG_RU] = 0, [LANG_IT] = 1 };
+_Static_assert(sizeof k_agg_after / sizeof k_agg_after[0] == LANG_COUNT, "word order of every language");
+
 void fields_init(void)
 {
     for (int s = 0; s < STAT_COUNT; s++) {
         for (int a = 0; a < AGG_COUNT; a++) {
             /* openvelo: Italian puts min/max/media after the name */
-            bool after = a && l10n_current() == LANG_IT;
+            bool after = a && k_agg_after[l10n_current()];
             const char *p = tr(k_agg_prefix[a]), *n = tr(stats_info(s)->name);
             l10n_format(s_name[FIELD_STAT(s, a)], sizeof s_name[0], after ? "%s %s" : "%s%s", after ? n : p, after ? p : n);
         }
@@ -211,12 +215,15 @@ void field_value(field_id_t id, char *buf, size_t n)
         break;
     }
     case FIELD_HEADING: {
-        static const char *k_dir[] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+        static const char *const k_dir[][8] = {
+            [LANG_EN] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" },
+            [LANG_RU] = { "С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ" },
+            [LANG_IT] = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" },
+        };
+        _Static_assert(sizeof k_dir / sizeof k_dir[0] == LANG_COUNT, "compass points of every language");
         gps_fix_t g;
         gps_get(&g);
-        static const char *k_dir_ru[] = { "С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ" };
-        static const char *k_dir_it[] = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" };
-        if (g.valid && g.speed_kmh > 2.0f) l10n_format(buf, n, "%s", (l10n_current() == LANG_RU ? k_dir_ru : l10n_current() == LANG_IT ? k_dir_it : k_dir)[((int)(g.course_deg + 22.5f) / 45) & 7]);
+        if (g.valid && g.speed_kmh > 2.0f) l10n_format(buf, n, "%s", k_dir[l10n_current()][((int)(g.course_deg + 22.5f) / 45) & 7]);
         else snprintf(buf, n, "--");
         break;
     }

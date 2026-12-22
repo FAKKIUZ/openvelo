@@ -254,6 +254,7 @@ void config_load(void)
         tmp.version = CFG_VERSION;
         len = sizeof tmp;
     }
+    if (tmp.language >= LANG_COUNT) tmp.language = LANG_EN;   /* a newer firmware's language: keep the other settings */
     if (len == sizeof tmp && valid(&tmp)) {
         s_cfg = tmp;
         ov_profile_reload();
