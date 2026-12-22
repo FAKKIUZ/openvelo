@@ -48,6 +48,7 @@
 #include "ride.h"
 #include "trip.h"
 #include "tracklog.h"
+#include "ov_totals.h"
 #include "ov_tr.h"
 #include "ov_button.h"
 #include "ov_style.h"
@@ -1217,15 +1218,29 @@ static void autolock_cb(lv_timer_t *t)
     if (lv_display_get_inactive_time(NULL) >= s * 1000) ov_lock_set(true);
 }
 
-/* Boot screen (canvas "Avvio"): white logo on black, over the status bar too, gone after BOOT_MS. */
-#define BOOT_MS 1800
+/* Boot screen (canvas "Avvio"): white logo on black, over the status bar too. It stays at least BOOT_MS, then until
+ * the start work is over (maps, route, Home totals), so that Home answers when it shows; never past BOOT_MAX_MS. */
+#define BOOT_MS     1800
+#define BOOT_MAX_MS 8000
 static lv_obj_t *s_boot;
 static lv_timer_t *s_boot_timer;
+static uint32_t s_boot_since;
+static volatile bool s_boot_ready;   /* ui_boot_ready() */
+
+void ui_boot_ready(void) { s_boot_ready = true; }
+bool ui_boot_active(void) { return s_boot != NULL; }
+
+static void close_boot(void)
+{
+    if (s_boot_timer) { lv_timer_delete(s_boot_timer); s_boot_timer = NULL; }
+    if (s_boot) { lv_obj_delete(s_boot); s_boot = NULL; }
+    ov_totals_hurry(false);
+}
+
 static void boot_done_cb(lv_timer_t *t)
 {
-    lv_timer_delete(t);
-    s_boot_timer = NULL;
-    if (s_boot) { lv_obj_delete(s_boot); s_boot = NULL; }
+    uint32_t ms = lv_tick_elaps(s_boot_since);
+    if (ms >= BOOT_MAX_MS || (ms >= BOOT_MS && s_boot_ready && ov_totals_done())) close_boot();
 }
 
 static void show_boot(void)
@@ -1240,7 +1255,9 @@ static void show_boot(void)
     lv_obj_set_style_image_recolor(logo, lv_color_white(), 0);
     lv_obj_set_style_image_recolor_opa(logo, LV_OPA_COVER, 0);
     lv_obj_center(logo);
-    s_boot_timer = lv_timer_create(boot_done_cb, BOOT_MS, NULL);
+    s_boot_since = lv_tick_get();
+    s_boot_timer = lv_timer_create(boot_done_cb, 100, NULL);
+    ov_totals_hurry(true);
 }
 
 void ui_create(void)
@@ -1379,7 +1396,7 @@ void ui_set_env(int16_t temp_c100, uint32_t pressure_pa100)
 void ui_boot_hide(void)
 {
     ui_lock();
-    if (s_boot) { lv_obj_delete(s_boot); s_boot = NULL; }
+    close_boot();
     ui_unlock();
 }
 
@@ -1387,8 +1404,7 @@ void ui_boot_hide(void)
 void ui_boot_show(void)
 {
     ui_lock();
-    if (s_boot_timer) { lv_timer_delete(s_boot_timer); s_boot_timer = NULL; }
-    if (s_boot) { lv_obj_delete(s_boot); s_boot = NULL; }
+    close_boot();
     show_boot();
     ui_unlock();
 }

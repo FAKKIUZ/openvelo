@@ -19,7 +19,9 @@ void ui_set_env(int16_t temp_c100, uint32_t pressure_pa100);
 void ui_set_charging(bool on);
 bool ui_power_ok_for_update(void);   /* the cable is in, or the battery is at 40% or more */
 void ui_show_charge_screen(void);
+void ui_boot_ready(void);     /* maps and route are loaded: the logo may close */
 void ui_boot_hide(void);      /* no logo when the cable started the unit */
+bool ui_boot_active(void);    /* the logo is up: keys are ignored, but for a held power key */
 void ui_boot_show(void);      /* a full logo from now: screen lit, or power hold on the charging screen */
 bool ui_charge_screen_active(void);
 void ui_bt_apply_async(void);   /* from another task: Bluetooth on or off as set, run on the screen task (ov_bt_apply) */

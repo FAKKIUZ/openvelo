@@ -192,6 +192,8 @@ static void on_key(const nrf_key_event_t *ev)
         }
         return;
     }
+    /* nothing happens unseen under the logo; a held power key still asks to switch off, and that question (drawn over the logo) takes keys */
+    if (ui_boot_active() && ui_popup_active() != UI_POPUP_POWER && ev->key != KEY_USB_EXIT && !(ev->key == KEY_POWER && ev->event == KEY_EVT_LONG_RELEASE)) return;
     if (ui_key_wake(ev->key, ev->event)) return;   /* the screen was off: this press only wakes it */
     ui_key_event(ev->key, ev->event);
     if (ev->event == KEY_EVT_CLICK) ov_beep_key();
@@ -484,6 +486,7 @@ void app_main(void)
         if (tracklog_interrupted(&cut_km)) ui_show_recover(cut_km, recover_ride, drop_ride);
     }
     s_init_done = true;
+    ui_boot_ready();
     if (s_screen_released) bt_apply();
 
     bool sensors_started = false;

@@ -255,6 +255,7 @@ static void key(uint8_t k, bool held)
         if (k == KEY_POWER) { fflush(stdout); execv(s_argv[0], s_argv); }
         return;
     }
+    if (ui_boot_active() && ui_popup_active() != UI_POPUP_POWER && !(k == KEY_POWER && held)) return;   /* as main.c */
     if (ui_key_wake(k, held ? KEY_EVT_LONG_RELEASE : KEY_EVT_CLICK)) return;   /* screen was off: only wake it */
     if (held && k == KEY_POWER && ui_popup_active() == UI_POPUP_NONE && !ui_summary_active() && !ui_menu_active()) {
         ui_show_power_popup();   /* as main.c: hold the power key */
@@ -457,6 +458,7 @@ int main(int argc, char **argv)
     mapview_init();
     route_load(getenv("OV_SIM_ROUTE") ? getenv("OV_SIM_ROUTE") : "demo.gpx", false);   /* OV_SIM_ROUTE: another file of the card */
     ui_maps_changed();
+    ui_boot_ready();
     ui_unlock();
 
     uint32_t last = now_ms(), last_tick = 0;
