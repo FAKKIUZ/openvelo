@@ -44,7 +44,7 @@ Limits of the guarantee:
 - **One source at a time.** There is no snapshot of several sources: latitude and longitude read one after the other may belong to different fixes, and `ds_reset` clears sources one by one. A consumer that needs a consistent group needs a new API (not in T1.3).
 - Not for interrupt handlers.
 
-Host verification: the shim maps the critical section to a recursive mutex. `test_datasource_mt` runs concurrent publishers, invalidation, reset, clock and readers and checks for torn samples (`make test`, and under ASan/UBSan). `make san` also runs it under ThreadSanitizer, with a negative control built without the lock that must report a data race.
+Host verification: the shim maps the critical section to a recursive mutex. `test_datasource_mt` runs concurrent publishers, invalidation, reset, clock and readers and checks for torn samples (`make test`, and under ASan/UBSan). `make san` also runs it under ThreadSanitizer, with a negative control built without the lock that must report a data race. That control can rarely stop on its own torn-sample assertion first, and `make tsan` then fails: see "Intermittent TSan anomaly" in `ovroute-test-results.md`. The waypoint list read by the map (`app/main/ov_climb.c`) has the same pair of checks.
 
 **Not verifiable without hardware** (gate H2): the real spinlock between the two cores, interrupt masking, task priorities and priority inversion, time spent with interrupts disabled (a slot copy of a few tens of bytes; not measured), cost of `esp_timer_get_time()` inside the section, and behaviour under real producer rates. A mutex on the PC shows that the code takes the lock where needed, not that the target performs acceptably.
 
