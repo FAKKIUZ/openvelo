@@ -6,13 +6,15 @@
 #include "ov_ble_copy.c"
 
 /* ---- card, screen ---- */
-static uint8_t s_file[512];
-static size_t s_file_len;
+static uint8_t s_file[512], s_prev[512];   /* newest slot, other slot */
+static size_t s_file_len, s_prev_len;
+static bool s_card = true, s_late;   /* s_late: the save that fails has written, only the check after it failed */
+static int s_fail_at;                 /* the n-th save from now fails */
 static int s_attr_asked, s_closed;
 bool ov_store_ready(void) { return true; }
-bool ov_store_dir(const char *d) { (void)d; return true; }
+bool ov_store_dir(const char *d) { (void)d; return s_card; }
 size_t ov_slot_load(const char *a, const char *b, void *d, size_t n) { (void)a; (void)b; if (s_file_len > n) return 0; memcpy(d, s_file, s_file_len); return s_file_len; }
-bool ov_slot_save(const char *a, const char *b, const void *d, size_t n) { (void)a; (void)b; assert(n <= sizeof s_file); memcpy(s_file, d, n); s_file_len = n; return true; }
+bool ov_slot_save(const char *a, const char *b, const void *d, size_t n) { (void)a; (void)b; assert(n <= sizeof s_file); bool bad = s_fail_at && --s_fail_at == 0; if (bad && !s_late) { s_prev_len = 0; return false; } memcpy(s_prev, s_file, s_file_len); s_prev_len = s_file_len; memcpy(s_file, d, n); s_file_len = n; return !bad; }
 void ui_notify_push(const ov_notify_t *n) { (void)n; }
 bool ui_notify_wire(const uint8_t *r, size_t n) { (void)r; (void)n; return true; }
 void ui_show_pair(uint32_t c, void (*a)(bool)) { (void)c; (void)a; }
@@ -70,9 +72,11 @@ int ble_store_write_peer_sec(const struct ble_store_value_sec *v) { return store
 static struct ble_gap_conn_desc s_link;
 static bool s_up;
 static int s_adv;
+static bool s_adv_on, s_stuck, s_no_term;
 int ble_gap_conn_find(uint16_t c, struct ble_gap_conn_desc *o) { (void)c; if (!s_up) return BLE_HS_ENOENT; *o = s_link; return 0; }
 int ble_gap_adv_start(uint8_t o, const ble_addr_t *d, int32_t ms, const struct ble_gap_adv_params *p, int (*cb)(struct ble_gap_event *, void *), void *a)
-{ (void)o; (void)d; (void)ms; (void)p; (void)cb; (void)a; s_adv++; return 0; }
+{ (void)o; (void)d; (void)ms; (void)p; (void)cb; (void)a; s_adv++; s_adv_on = true; return 0; }
+int ble_gap_adv_stop(void) { s_adv_on = false; return 0; }
 int ble_gattc_write_flat(uint16_t c, uint16_t h, const void *d, uint16_t n, ble_gatt_attr_fn *cb, void *a)
 { (void)c; (void)h; (void)d; (void)n; (void)cb; (void)a; s_attr_asked++; return 0; }
 int ble_sm_inject_io(uint16_t c, struct ble_sm_io *io) { (void)c; (void)io; return 0; }
@@ -83,11 +87,20 @@ static void leave(void)
     gap_event(&(struct ble_gap_event){ .type = BLE_GAP_EVENT_DISCONNECT }, NULL);
 }
 static bool s_term;   /* the disconnection comes after the event that asked for it */
-int ble_gap_terminate(uint16_t c, uint8_t r) { (void)c; (void)r; s_term = true; s_closed++; return 0; }
+int ble_gap_terminate(uint16_t c, uint8_t r) { (void)c; (void)r; if (!s_up) return BLE_HS_ENOTCONN; if (s_no_term) return BLE_HS_ETIMEOUT; if (s_term) return BLE_HS_EALREADY; s_term = true; s_closed++; return 0; }
 static void settle(void) { if (s_term) { s_term = false; leave(); } }
+
+int ble_store_util_bonded_peers(ble_addr_t *o, int *n, int max) { assert(max > 0); *n = s_has[0]; if (*n) o[0] = s_ram[0].peer_addr; return 0; }
+int ble_gap_unpair(const ble_addr_t *a)   /* the phone gave an identity key */
+{
+    assert(!s_up);
+    if (s_adv_on || s_stuck) return BLE_HS_EBUSY;
+    return ble_store_util_delete_peer(a);
+}
 
 static void join(uint8_t who)
 {
+    s_adv_on = false;
     s_up = true;
     s_link = (struct ble_gap_conn_desc){ .peer_id_addr = { 0, { who } } };
     gap_event(&(struct ble_gap_event){ .type = BLE_GAP_EVENT_CONNECT, .connect = { 0, 1 } }, NULL);
@@ -132,6 +145,16 @@ static bool in_file(uint8_t who, uint8_t key)
     secs_t a, b;
     return ov_blebond_unpack(s_file, s_file_len, sizeof(struct ble_store_value_sec), a.rec, &a.n, b.rec, &b.n) && a.n == 1 && b.n == 1 &&
            a.rec[0].peer_addr.val[0] == who && b.rec[0].peer_addr.val[0] == who && a.rec[0].ltk[0] == key && b.rec[0].ltk[0] == key;
+}
+static bool empty(const uint8_t *f, size_t len)
+{
+    secs_t a, b;
+    return ov_blebond_unpack(f, len, sizeof(struct ble_store_value_sec), a.rec, &a.n, b.rec, &b.n) && a.n == 0 && b.n == 0;
+}
+static bool forgotten(void)   /* nowhere: RAM, both slots; and visible again */
+{
+    return !s_has[0] && !s_has[1] && empty(s_file, s_file_len) && empty(s_prev, s_prev_len) && ov_ble_phone() == OV_BT_PHONE_NONE &&
+           ov_ble_forget_state() == OV_BT_FORGET_DONE && !s_up;
 }
 static bool grey(void) { return ov_conn_bt(true) == OV_CONN_IDLE; }
 static void pass(uint32_t ms)
@@ -187,6 +210,51 @@ int main(void)
     int adv = s_adv;
     pass(1); assert(!s_up && s_adv == adv + 1 && in_ram(OTHER, 20));
     pass(TRUST_MS); assert(s_closed == 2);          /* the timer does not outlive the link */
+
+    /* forget the phone: not connected, then connected; it stays forgotten after a restart and can pair again */
+    assert(ov_ble_phone() == OV_BT_PHONE_PAIRED && s_adv_on);
+    ov_ble_forget(); assert(forgotten() && s_adv_on);
+    ov_ble_forget(); assert(forgotten() && s_adv_on);                 /* nothing to forget */
+    bond_load(); assert(!s_has[0] && !s_has[1]);
+    join(PHONE); assert(ask(true)); done(true, 12);
+    assert(ov_ble_phone() == OV_BT_PHONE_LINKED && in_file(PHONE, 12));
+    ov_ble_forget(); assert(ov_ble_forget_state() == OV_BT_FORGET_BUSY && s_up);
+    ov_ble_forget(); settle(); assert(forgotten() && s_adv_on && grey());
+
+    /* while the stored phone pairs again: neither the old keys nor the new ones come back */
+    join(PHONE); assert(ask(true)); done(true, 13); leave();
+    join(PHONE); assert(ask(true) && ov_ble_phone() == OV_BT_PHONE_PAIRED);
+    ov_ble_forget(); done(true, 14); assert(forgotten() && s_adv_on);
+
+    /* the card does not answer or does not write: the phone stays, even connected */
+    join(PHONE); assert(ask(true)); done(true, 15);
+    s_card = false; ov_ble_forget(); settle();
+    assert(ov_ble_forget_state() == OV_BT_FORGET_FAILED && s_up && in_ram(PHONE, 15) && in_file(PHONE, 15));
+    s_card = true;
+    for (int i = 0; i < 4; i++) {   /* first or second slot, not written or written and not confirmed */
+        s_fail_at = 1 + i % 2; s_late = i >= 2;
+        ov_ble_forget(); settle();
+        assert(!s_fail_at && ov_ble_forget_state() == OV_BT_FORGET_FAILED && s_up && in_ram(PHONE, 15) && in_file(PHONE, 15));
+    }
+
+    /* the link cannot be closed: still paired and connected; the same while it pairs again, the old keys are kept */
+    s_no_term = true; ov_ble_forget();
+    assert(ov_ble_forget_state() == OV_BT_FORGET_FAILED && ov_ble_phone() == OV_BT_PHONE_LINKED && in_ram(PHONE, 15) && in_file(PHONE, 15));
+    leave(); join(PHONE); assert(ask(true)); ov_ble_forget();
+    assert(ov_ble_forget_state() == OV_BT_FORGET_FAILED && in_file(PHONE, 15));
+    leave(); assert(in_ram(PHONE, 15));
+    s_no_term = false;
+    join(PHONE); restored();
+
+    /* the stack does not delete: the phone is still known, in RAM and in the file */
+    leave(); s_stuck = true; ov_ble_forget();
+    assert(ov_ble_forget_state() == OV_BT_FORGET_FAILED && in_ram(PHONE, 15) && in_file(PHONE, 15) && s_adv_on);
+    s_stuck = false;
+
+    /* switched off while the link goes down: forgotten, and not visible */
+    join(PHONE); restored(); ov_ble_forget(); s.running = false; s_adv_on = false; settle();
+    assert(forgotten() && !s_adv_on);
+    s.running = true;
 
     /* keys of an old version, made without the code: not loaded */
     struct ble_store_value_sec old = { .peer_addr = { 0, { PHONE } }, .ltk = { 5 }, .ltk_present = 1 };

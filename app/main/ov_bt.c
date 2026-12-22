@@ -14,7 +14,13 @@ void ov_bt_apply(void)
     if (config_get()->bt_on && !ui_charge_screen_active()) ov_ble_start();   /* idempotent */
     else ov_ble_stop();
 }
+ov_bt_phone_t ov_bt_phone(void) { return ov_ble_phone(); }
+void ov_bt_forget(void) { ov_ble_forget(); }
+ov_bt_forget_t ov_bt_forget_state(void) { return ov_ble_forget_state(); }
 #else
 bool ov_bt_available(void) { return false; }
 void ov_bt_apply(void) {}
+ov_bt_phone_t ov_bt_phone(void) { return OV_BT_PHONE_NONE; }
+void ov_bt_forget(void) {}
+ov_bt_forget_t ov_bt_forget_state(void) { return OV_BT_FORGET_IDLE; }
 #endif

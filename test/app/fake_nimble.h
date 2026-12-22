@@ -27,7 +27,7 @@ void ui_show_pair(uint32_t code, void (*answer)(bool match));
 void ui_pair_close(void);
 
 /* codes */
-enum { BLE_HS_EALREADY = 2, BLE_HS_ENOENT = 5, BLE_HS_EDONE = 14, BLE_HS_EAUTHEN = 23, BLE_HS_ESTORE_CAP = 27 };
+enum { BLE_HS_EALREADY = 2, BLE_HS_ENOENT = 5, BLE_HS_ENOTCONN = 7, BLE_HS_ETIMEOUT = 13, BLE_HS_EDONE = 14, BLE_HS_EBUSY = 15, BLE_HS_EAUTHEN = 23, BLE_HS_ESTORE_CAP = 27 };
 #define BLE_HS_CONN_HANDLE_NONE 0xffff
 #define BLE_HS_FOREVER INT32_MAX
 #define BLE_ERR_REM_USER_CONN_TERM 0x13
@@ -86,6 +86,7 @@ int ble_store_iterate(int type, int (*cb)(int, union ble_store_value *, void *),
 int ble_store_write_our_sec(const struct ble_store_value_sec *v);
 int ble_store_write_peer_sec(const struct ble_store_value_sec *v);
 int ble_store_util_delete_peer(const ble_addr_t *a);
+int ble_store_util_bonded_peers(ble_addr_t *out, int *n, int max);
 static inline int ble_store_util_status_rr(struct ble_store_status_event *e, void *a) { (void)e; (void)a; return 0; }
 
 /* host */
@@ -122,7 +123,8 @@ struct ble_gap_adv_params { uint8_t conn_mode, disc_mode; };
 int ble_gap_conn_find(uint16_t conn, struct ble_gap_conn_desc *out);
 int ble_gap_terminate(uint16_t conn, uint8_t reason);
 int ble_gap_adv_start(uint8_t own, const ble_addr_t *direct, int32_t ms, const struct ble_gap_adv_params *p, int (*cb)(struct ble_gap_event *, void *), void *arg);
-static inline int ble_gap_adv_stop(void) { return 0; }
+int ble_gap_adv_stop(void);
+int ble_gap_unpair(const ble_addr_t *peer);
 static inline int ble_gap_adv_set_fields(const struct ble_hs_adv_fields *f) { (void)f; return 0; }
 static inline int ble_gap_adv_rsp_set_fields(const struct ble_hs_adv_fields *f) { (void)f; return 0; }
 static inline int ble_gap_security_initiate(uint16_t conn) { (void)conn; return 0; }

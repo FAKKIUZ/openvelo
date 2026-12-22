@@ -61,6 +61,7 @@ static struct {
     bool trusted;           /* encrypted with keys confirmed by the code: only then the phone's data is read */
     bool refused;           /* paired without the code (a device with no screen): its keys are not stored */
     bool repairing;         /* the stored phone pairs again: its old keys are out of RAM but still on eMMC until the new ones come */
+    bool forgetting;        /* the rider deletes the pairing: the file is already empty, the keys in RAM go when the link is down */
     uint8_t rx[RX_MAX];
     uint16_t rx_len;
     uint32_t n_seen;
@@ -91,6 +92,18 @@ static struct { secs_t our, peer; uint8_t blk[sizeof(secs_t) * 2 + 16]; } s_bond
 
 static void bond_wipe(void) { memset(&s_bond, 0, sizeof s_bond); }
 
+/* Read by the UI task, so it does not touch the NimBLE store */
+static volatile bool s_bonded;
+static int count_cb(int obj_type, union ble_store_value *val, void *cookie) { (void)obj_type; (void)val; ++*(int *)cookie; return 0; }
+static int keys_in_ram(void)
+{
+    int n = 0;
+    ble_store_iterate(BLE_STORE_OBJ_TYPE_OUR_SEC, count_cb, &n);
+    ble_store_iterate(BLE_STORE_OBJ_TYPE_PEER_SEC, count_cb, &n);
+    return n;
+}
+static void bonded_update(void) { s_bonded = s.repairing || keys_in_ram() > 0; }
+
 static void bond_save(void)
 {
     if (s_loading) return;
@@ -108,11 +121,13 @@ static bool is_sec(int obj_type) { return obj_type == BLE_STORE_OBJ_TYPE_OUR_SEC
 
 static int store_write(int obj_type, const union ble_store_value *val)
 {
+    if (s.forgetting) return BLE_HS_EAUTHEN;   /* a pairing that ends while the link goes down */
     if (s.refused) return BLE_HS_EAUTHEN;   /* before the store is asked: with one place it would drop the rider's phone */
     int rc = s_write_orig(obj_type, val);
     if (rc == 0 && is_sec(obj_type)) {
         if (!s_loading) s.repairing = false;
         bond_save();
+        bonded_update();
     }
     return rc;
 }
@@ -120,7 +135,10 @@ static int store_write(int obj_type, const union ble_store_value *val)
 static int store_delete(int obj_type, const union ble_store_key *key)
 {
     int rc = s_delete_orig(obj_type, key);
-    if (rc == 0 && is_sec(obj_type) && !s.repairing) bond_save();
+    if (rc == 0 && is_sec(obj_type)) {
+        if (!s.repairing && !s.forgetting) bond_save();
+        bonded_update();
+    }
     return rc;
 }
 
@@ -144,6 +162,29 @@ static void bond_load(void)
         ESP_LOGI(TAG, "bond loaded: %d of %d keys", used, s_bond.our.n + s_bond.peer.n);
     }
     bond_wipe();
+    bonded_update();
+}
+
+/* Puts back the block bond_erase() left in the work area */
+static void bond_unerase(size_t len)
+{
+    if (len && !ov_slot_save(BOND_A, BOND_B, s_bond.blk, len)) ESP_LOGW(TAG, "bond not put back");
+}
+
+/* Writes "no phone" over both slots: after one save the other slot would still hold the old keys. False: not done, the
+ * old block is put back (a save may fail after it has written). The old block stays in s_bond.blk, *old_len bytes, for
+ * bond_unerase(): the caller wipes it. */
+static bool bond_erase(size_t *old_len)
+{
+    *old_len = 0;
+    if (!ov_store_dir(BOND_DIR)) return false;
+    uint8_t blk[16];
+    size_t n = ov_blebond_pack(blk, sizeof blk, sizeof(struct ble_store_value_sec), NULL, 0, NULL, 0);
+    if (!n) return false;
+    *old_len = ov_slot_load(BOND_A, BOND_B, s_bond.blk, sizeof s_bond.blk);
+    if (ov_slot_save(BOND_A, BOND_B, blk, n) && ov_slot_save(BOND_A, BOND_B, blk, n)) return true;
+    bond_unerase(*old_len);
+    return false;
 }
 
 /* Called after ble_store_config_init() and before the host starts */
@@ -331,6 +372,67 @@ static void pair_answer(bool match)
     ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &s_pair_ev);
 }
 
+/* ---- forget the phone ---- */
+
+static struct ble_npl_event s_forget_ev;
+static volatile ov_bt_forget_t s_forget_state;
+
+/* Second half, with no link. Advertising must be off: with it on, NimBLE refuses to delete a phone that gave an identity key. */
+static void forget_keys(void)
+{
+    ble_addr_t peer[OV_BLEBOND_MAX];
+    int n = 0;
+    s.repairing = false;
+    ble_gap_adv_stop();
+    if (ble_store_util_bonded_peers(peer, &n, OV_BLEBOND_MAX)) n = 0;
+    for (int i = 0; i < n; i++) {
+        int rc = ble_gap_unpair(&peer[i]);
+        if (rc) ESP_LOGW(TAG, "unpair rc=%d", rc);
+    }
+    bool gone = keys_in_ram() == 0;
+    s.forgetting = false;
+    if (!gone) bond_save();   /* the phone is still known: the file says so again */
+    bonded_update();
+    s_forget_state = gone ? OV_BT_FORGET_DONE : OV_BT_FORGET_FAILED;
+}
+
+/* First half, in the host task. The file goes first; if it cannot be written, or the link cannot be closed, the phone stays paired. */
+static void forget_start(struct ble_npl_event *ev)
+{
+    (void)ev;
+    size_t old_len;
+    bool ok = bond_erase(&old_len);
+    int rc = BLE_HS_ENOTCONN;
+    if (ok && s.conn != BLE_HS_CONN_HANDLE_NONE) {
+        rc = ble_gap_terminate(s.conn, BLE_ERR_REM_USER_CONN_TERM);
+        if (rc != 0 && rc != BLE_HS_EALREADY && rc != BLE_HS_ENOTCONN) {
+            bond_unerase(old_len);
+            ok = false;
+        }
+    }
+    bond_wipe();
+    if (!ok) {
+        ESP_LOGW(TAG, "phone not forgotten: rc=%d", rc);
+        s_forget_state = OV_BT_FORGET_FAILED;
+        return;
+    }
+    s.forgetting = true;
+    if (rc != BLE_HS_ENOTCONN) return;   /* forget_keys() at the disconnection */
+    forget_keys();
+    if (s.running) advertise();
+}
+
+void ov_ble_forget(void)
+{
+    if (s_forget_state == OV_BT_FORGET_BUSY) return;
+    if (!s.inited) { s_forget_state = OV_BT_FORGET_FAILED; return; }
+    s_forget_state = OV_BT_FORGET_BUSY;
+    ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &s_forget_ev);
+}
+
+ov_bt_forget_t ov_ble_forget_state(void) { return s_forget_state; }
+ov_bt_phone_t ov_ble_phone(void) { return s.trusted ? OV_BT_PHONE_LINKED : s_bonded ? OV_BT_PHONE_PAIRED : OV_BT_PHONE_NONE; }
+
 /* Lowest free stack the host task has seen (bytes in ESP-IDF), to size CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE */
 static void stack_log(const char *where)
 {
@@ -384,7 +486,9 @@ static int gap_event(struct ble_gap_event *ev, void *arg)
         s.trusted = s.refused = false;
         ble_npl_callout_stop(&s_trust_timer);
         ov_conn_bt_link(false);
-        if (s.repairing) {   /* it left without new keys: the old ones are good again */
+        if (s.forgetting) {
+            forget_keys();
+        } else if (s.repairing) {   /* it left without new keys: the old ones are good again */
             s.repairing = false;
             bond_load();
         }
@@ -524,6 +628,7 @@ int ov_ble_start(void)
     esp_err_t err = nimble_port_init();
     if (err) { ESP_LOGW(TAG, "nimble_port_init %d", (int)err); return -1; }
     ble_npl_event_init(&s_pair_ev, pair_inject, NULL);
+    ble_npl_event_init(&s_forget_ev, forget_start, NULL);
     ble_npl_callout_init(&s_trust_timer, nimble_port_get_dflt_eventq(), trust_timeout, NULL);
     ble_hs_cfg.reset_cb = on_reset;
     ble_hs_cfg.sync_cb = on_sync;
