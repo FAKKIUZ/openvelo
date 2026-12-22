@@ -93,7 +93,7 @@ static int other_idx(field_id_t id)
 }
 
 /* openvelo: where min/max/average go: 1 = after the name */
-static const bool k_agg_after[] = { [LANG_EN] = 0, [LANG_RU] = 0, [LANG_IT] = 1, [LANG_ES] = 1, [LANG_FR] = 1 };
+static const bool k_agg_after[] = { [LANG_EN] = 0, [LANG_RU] = 0, [LANG_IT] = 1, [LANG_ES] = 1, [LANG_FR] = 1, [LANG_DE] = 0 };
 _Static_assert(sizeof k_agg_after / sizeof k_agg_after[0] == LANG_COUNT, "word order of every language");
 
 void fields_init(void)
@@ -221,6 +221,7 @@ void field_value(field_id_t id, char *buf, size_t n)
             [LANG_IT] = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" },
             [LANG_ES] = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" },
             [LANG_FR] = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" },
+            [LANG_DE] = { "N", "NO", "O", "SO", "S", "SW", "W", "NW" },
         };
         _Static_assert(sizeof k_dir / sizeof k_dir[0] == LANG_COUNT, "compass points of every language");
         gps_fix_t g;
