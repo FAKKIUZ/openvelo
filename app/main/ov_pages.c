@@ -373,6 +373,7 @@ static void confirm(const char *title, const char *text, const char *ok_text, bo
                     void (*ok)(int), int arg)
 {
     if (s_dlg) return;
+    ov_beep_alert(OV_TONE_CLICK);   /* a question: the short beep of "Spegnere?" */
     s_dlg_ok = ok;
     s_dlg_arg = arg;
     s_dlg = plain(lv_layer_top());
