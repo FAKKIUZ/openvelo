@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ov_beep.h"
+#include "ov_boot.h"
 #include "ov_clock.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -161,6 +162,13 @@ static void screen_power(bool on)
 
 static bool power_busy(void) { return usb_msc_active(); }
 
+/* Bluetooth waits for the maps and the route to be loaded; app_main() applies it then. */
+static volatile bool s_init_done;
+static void bt_apply(void)
+{
+    if (s_init_done) ui_bt_apply_async();
+}
+
 static void on_key(const nrf_key_event_t *ev)
 {
     ESP_LOGI(TAG, "KEY idx=%u event=%u aux=%u", ev->key, ev->event, ev->aux);
@@ -174,12 +182,12 @@ static void on_key(const nrf_key_event_t *ev)
         ui_key_wake(ev->key, ev->event);   /* any key lights a dark screen */
         if (ev->key == KEY_POWER && ev->event == KEY_EVT_LONG_START) {
             ui_hide_charge_screen();
-            ui_bt_apply_async();   /* the unit is really on now */
+            bt_apply();   /* the unit is really on now */
             ui_boot_show();
             swallow_power_release = true;
         } else if (ev->key == KEY_POWER && ev->event == KEY_EVT_LONG_RELEASE) {
             ui_hide_charge_screen();   /* no start frame came: the release is enough */
-            ui_bt_apply_async();
+            bt_apply();
             ui_boot_show();
         }
         return;
@@ -312,13 +320,30 @@ static void connect_paired_sensors(void)
 /* Runs in the nRF link task. */
 /* The screen stays dark until the nRF says why the unit started (a cable start shows "In carica", no logo). */
 static volatile bool s_screen_released;
+static uint32_t s_nrf_asked_ms, s_nrf_sent_ms;   /* first question to the nRF, last power-on command */
+static ov_boot_t s_boot;                          /* whether the power-on reason has arrived */
 static void release_screen(void)
 {
     if (s_screen_released) return;
     s_screen_released = true;
-    ui_bt_apply_async();   /* Bluetooth as set, but not while "In carica" is up: the power-on reason is known by now */
+    bt_apply();   /* Bluetooth as set, but not while "In carica" is up: the power-on reason is known by now */
     apply_backlight();
-    ui_boot_restart();
+    if (!ui_charge_screen_active()) ui_boot_show();   /* a full logo: the one of ui_create() may have timed out in the dark */
+}
+
+/* Vendor boot: a slave-mode query once, then a power-on command every second (ov_boot_again). The answer says why
+ * the unit started. */
+static void nrf_power_on(bool query)
+{
+    if (query) {
+        uint8_t q[8] = {0x24, 0x01, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF};
+        nrf_link_send(NRF_TYPE_SET, 0x01, q, sizeof q);
+        vTaskDelay(pdMS_TO_TICKS(50));
+        s_nrf_asked_ms = esp_timer_get_time() / 1000;
+    }
+    s_nrf_sent_ms = esp_timer_get_time() / 1000;
+    nrf_link_send_power_on();
+    nrf_link_send_gps_power(NRF_GPS_ON);  /* vendor default; harmless if already on */
 }
 
 static void on_frame(const uint8_t *f, size_t len, void *ctx)
@@ -333,16 +358,16 @@ static void on_frame(const uint8_t *f, size_t len, void *ctx)
     if (nrf_link_decode_key(f, len, &ev)) {
         on_key(&ev);
     } else if (cmd == NRF_CMD_SYS && p[0] == NRF_SYS_CTRL && p[1] == 0x02) {
-        if (p[2] == 0x00) {
-            s_nrf_reason = p[5];   /* power-on reason: 4 = the cable (seen on the unit; the vendor notes say the opposite), 5 / 6 = the key */
+        ov_boot_answer_t a = ov_boot_answer(&s_boot, p, ride_mode() == RIDE_IDLE);
+        if (a != OV_BOOT_OTHER) {
+            s_nrf_reason = p[5];
             ESP_LOGI(TAG, "power-on reason %u", s_nrf_reason);
-            if (!s_screen_released) {
-                if (s_nrf_reason == 4) {   /* switched on by the cable: "In carica", no logo */
-                    ui_boot_hide();
-                    ui_show_charge_screen();
-                }
-                release_screen();
+            if (a == OV_BOOT_CABLE) {   /* "In carica", no logo, even if the screen was lit without the reason */
+                ui_boot_hide();
+                ui_show_charge_screen();
+                bt_apply();   /* off again, if it had started */
             }
+            release_screen();
         }
         s_nrf_alive = true;
         ui_set_nrf(true, s_nrf_reason, s_nrf_fw);
@@ -445,6 +470,7 @@ void app_main(void)
     ant_set_wheel_mm(config_get()->wheel_mm);
     ESP_ERROR_CHECK(nrf_link_init(on_frame, NULL));
     ESP_ERROR_CHECK(gps_init(on_gps, NULL));
+    nrf_power_on(true);   /* before the maps and the route: loading them takes longer than the wait for the answer */
 
     if (sd_ok) {
         const sdcard_info_t *sd = sdcard_info();
@@ -457,14 +483,14 @@ void app_main(void)
         float cut_km;
         if (tracklog_interrupted(&cut_km)) ui_show_recover(cut_km, recover_ride, drop_ride);
     }
+    s_init_done = true;
+    if (s_screen_released) bt_apply();
 
-    uint32_t last_pwr_ms = 0;
-    bool first = true;
     bool sensors_started = false;
     bool usb_connected = usb_serial_jtag_is_connected();
     for (;;) {
         uint32_t now = esp_timer_get_time() / 1000;
-        if (!s_screen_released && now > 4000) release_screen();   /* no answer from the nRF: light the screen anyway */
+        if (!s_screen_released && now - s_nrf_asked_ms > OV_BOOT_WAIT_MS) release_screen();   /* no answer from the nRF: light the screen anyway */
         bool connected = usb_serial_jtag_is_connected();
         if (connected != usb_connected) {
             usb_connected = connected;
@@ -472,19 +498,7 @@ void app_main(void)
                      connected ? "connected" : "disconnected", (unsigned long)(now / 1000));
         }
 
-        /* vendor boot: a slave-mode query once, then a power-on command every
-         * second until the nRF acknowledges (state INIT_QUERY) */
-        if (!s_nrf_alive && (first || now - last_pwr_ms >= 1000)) {
-            if (first) {
-                uint8_t q[8] = {0x24, 0x01, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF};
-                nrf_link_send(NRF_TYPE_SET, 0x01, q, sizeof q);
-                vTaskDelay(pdMS_TO_TICKS(50));
-            }
-            first = false;
-            last_pwr_ms = now;
-            nrf_link_send_power_on();
-            nrf_link_send_gps_power(NRF_GPS_ON);  /* vendor default; harmless if already on */
-        }
+        if (ov_boot_again(&s_boot, s_nrf_alive, now - s_nrf_asked_ms, now - s_nrf_sent_ms)) nrf_power_on(false);
 
         /* The nRF tears its ANT channels down after our power-on command and
          * reports its device list every 5 s. A connect sent while that is in

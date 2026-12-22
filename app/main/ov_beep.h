@@ -25,6 +25,7 @@ bool ov_beep_any_on(void);            /* at least one of the three sound setting
 bool ov_beep_muted(void);             /* control center: every tone off, the settings stay */
 void ov_beep_set_muted(bool on);      /* tones back on: one click says so (if the settings allow any) */
 void ov_beep_hush_touch(bool on);     /* no touch click for the tap in progress (the mute tile itself) */
+void ov_beep_dark(bool on);           /* "In carica": the unit looks off, so keys, touch and alerts are silent */
 void ov_beep_key(void);               /* follows "Suoni dei tasti" */
 void ov_beep_alert(int tone);         /* follows "Suoni degli avvisi" */
 /* the touch driver reports every reading: a tap (not a drag) clicks when the finger leaves */

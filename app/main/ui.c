@@ -1376,13 +1376,6 @@ void ui_set_env(int16_t temp_c100, uint32_t pressure_pa100)
 }
 
 /* The screen only lights once the nRF has said why the unit started: a cable start shows "In carica" and no logo. */
-void ui_boot_restart(void)
-{
-    ui_lock();
-    if (s_boot_timer) lv_timer_reset(s_boot_timer);
-    ui_unlock();
-}
-
 void ui_boot_hide(void)
 {
     ui_lock();
@@ -1390,7 +1383,7 @@ void ui_boot_hide(void)
     ui_unlock();
 }
 
-/* The unit was started by the cable and the power hold now starts the app: show the logo as after a normal start. */
+/* The logo from the start: when the screen first lights, and when the power hold leaves the charging screen. */
 void ui_boot_show(void)
 {
     ui_lock();
@@ -1421,7 +1414,8 @@ void ui_show_charge_screen(void)
     ui_lock();
     if (!s_chg) {
         const theme_colors_t *c = theme_colors();
-        s_chg = lv_obj_create(lv_layer_top());
+        ov_beep_dark(true);
+        s_chg = lv_obj_create(lv_layer_sys());        /* above every window, message and strip of the top layer */
         lv_obj_remove_style_all(s_chg);
         lv_obj_set_pos(s_chg, 0, 0);                  /* the whole screen, over the status bar */
         lv_obj_set_size(s_chg, LCD_H_RES, LCD_V_RES);
@@ -1474,7 +1468,7 @@ void ui_bt_apply_async(void)
 void ui_hide_charge_screen(void)
 {
     ui_lock();
-    if (s_chg) { lv_obj_delete(s_chg); s_chg = NULL; }
+    if (s_chg) { lv_obj_delete(s_chg); s_chg = NULL; ov_beep_dark(false); }
     ui_unlock();
 }
 

@@ -51,6 +51,11 @@ int main(void)
     assert(count(tap) == 0);
     ov_beep_hush_touch(false);
     assert(count(tap) == 1);
+    s_cfg.sound_keys = 1;
+    ov_beep_dark(true);   /* "In carica": silent, the settings stay */
+    assert(count(key) == 0 && count(alert) == 0 && count(tap) == 0);
+    ov_beep_dark(false);
+    assert(count(key) == 1 && count(alert) == 1 && count(tap) == 1);
     /* every setting off: nothing to mute, and no confirmation click */
     s_cfg.sound_keys = s_cfg.sound_system = s_cfg.sound_touch = 0;
     assert(!ov_beep_any_on());

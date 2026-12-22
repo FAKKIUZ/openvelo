@@ -27,7 +27,7 @@ static void cover_cb(lv_event_t *e) { (void)e; lv_async_call(wake_async, NULL); 
 
 static void sleep_now(void)
 {
-    s_cover = lv_obj_create(lv_layer_top());
+    s_cover = lv_obj_create(lv_layer_sys());   /* also above "In carica", which a touch must wake */
     lv_obj_remove_style_all(s_cover);
     lv_obj_set_size(s_cover, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_color(s_cover, lv_color_black(), 0);
