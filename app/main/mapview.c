@@ -665,6 +665,7 @@ static void joint_disc(float fx, float fy, int width, uint16_t c, uint8_t prio)
 {
     float rad = 0.5f * width - 0.5f, rr = rad * rad + 0.25f;
     int cx = (int)lroundf(fx), cy = (int)lroundf(fy), n = (int)rad + 1;
+    if (cx + n < 0 || cy + n < 0 || cx - n >= s_w || cy - n >= s_h) return;   /* most points of a base tile are off the screen */
     for (int y = -n; y <= n; y++) {
         for (int x = -n; x <= n; x++) {
             if ((float)(x * x + y * y) <= rr) put_px(cx + x, cy + y, c, prio);
@@ -673,6 +674,32 @@ static void joint_disc(float fx, float fy, int width, uint16_t c, uint8_t prio)
 }
 
 #define SNAP_MINOR_ZOOM 15   /* below this zoom a snapshot leaves out residential and service roads */
+
+/* Line widths in pixels, casing not counted, at the four zooms of the live map (scale bar 500, 200, 100, 50 m): thinner
+ * when zoomed out, a more important road never thinner than a lesser one, the route (route_width) on top of them all.
+ * Lines not listed keep the width of their style. */
+static int line_width(const style_t *st, uint8_t zoom)
+{
+    static const uint8_t k_width[][MAP_ZOOM_MAX - MAP_ZOOM_MIN + 1] = {
+        [L_MOTORWAY]    = { 3, 5, 6, 8 },
+        [L_PRIMARY]     = { 3, 5, 6, 8 },
+        [L_SECONDARY]   = { 2, 4, 5, 7 },
+        [L_TERTIARY]    = { 1, 3, 5, 6 },
+        [L_RESIDENTIAL] = { 1, 2, 4, 5 },
+        [L_SERVICE]     = { 1, 1, 2, 3 },
+        [L_PEDESTRIAN]  = { 1, 1, 2, 3 },
+        [L_TRACK]       = { 2, 2, 3, 3 },
+        [L_CYCLEWAY]    = { 2, 3, 3, 4 },
+        [L_WATER]       = { 2, 3, 4, 4 },
+    };
+    if (st->width <= 1 || st->layer >= sizeof k_width / sizeof *k_width) return st->width;   /* railways, streams */
+    int z = zoom < MAP_ZOOM_MIN ? 0 : zoom > MAP_ZOOM_MAX ? MAP_ZOOM_MAX - MAP_ZOOM_MIN : zoom - MAP_ZOOM_MIN;
+    int w = k_width[st->layer][z];
+    return w ? w : st->width;
+}
+
+/* The route and the way back to it: never thinner than the widest road. */
+static int route_width(uint8_t zoom) { return zoom >= 17 ? 8 : zoom >= 16 ? 6 : zoom >= 15 ? 5 : 4; }
 
 static void way_cb(const mapfile_way_t *w, void *ctx)
 {
@@ -697,11 +724,17 @@ static void way_cb(const mapfile_way_t *w, void *ctx)
     uint8_t lprio = st->area && r->filling ? st->prio + 1 : st->prio;
     int lw = st->area ? 1 : st->width;
     bool cased = !st->area && (st->ol_light || st->ol_dark);
-    if (cased) lw += r->zoom >= 17 ? 2 : r->zoom >= 16 ? 1 : r->zoom >= 15 ? 0 : -1;
     cased = cased && r->zoom >= 14;
     if (s_snap && !st->area && !st->dash && (st->prio == P_MAJOR || st->prio == P_MINOR || st->prio == P_BIKE)) {
         lw = st->prio == P_MINOR ? 1 : 2;
         cased = false;
+    }
+    if (!s_snap && !st->area) {
+        lw = line_width(st, r->zoom);
+        if (lw == 1 && st->prio == P_MINOR && !st->dash) {   /* thin: no casing; by day in its colour, white would not show */
+            cased = false;
+            if (!s_dark) lc = st->ol_light;
+        }
     }
     int phase = 0;
     bool named = !s_snap && !config_get()->map_no_street_names && !st->area && r->zoom >= 15 && (st->prio == P_MINOR || st->prio == P_MAJOR || st->prio == P_BIKE);
@@ -794,10 +827,25 @@ static int rrect_cover(float px, float py, float h, float r)
 /* Same symbol as the settings list (ov_pages.c poi_disc): 30 px rounded square, 2 px white edge, 18 px glyph. */
 static void poi_draw(int layer, int x, int y)
 {
+    /* The shape is the same for every symbol: worked out once (cover of the edge square, of the inner one). */
+    static uint8_t (*shape)[2];   /* under s_mtx; PSRAM, taken on first use */
+    if (!shape) {
+        shape = heap_caps_malloc(30 * 30 * sizeof *shape, MALLOC_CAP_SPIRAM);
+        if (!shape) {   /* tried again at the next symbol; logged once */
+            static bool warned;
+            if (!warned) ESP_LOGW(TAG, "no memory for the point symbols");
+            warned = true;
+            return;
+        }
+        for (int k = 0; k < 30 * 30; k++) {
+            float px = k % 30 - 14.5f, py = k / 30 - 14.5f;
+            shape[k][0] = (uint8_t)rrect_cover(px, py, 15, 9);
+            shape[k][1] = (uint8_t)rrect_cover(px, py, 13, 7);
+        }
+    }
     for (int j = 0; j < 30; j++) {
         for (int i = 0; i < 30; i++) {
-            float px = i - 14.5f, py = j - 14.5f;
-            int ao = rrect_cover(px, py, 15, 9), ai = rrect_cover(px, py, 13, 7);
+            int ao = shape[j * 30 + i][0], ai = shape[j * 30 + i][1];
             if (ao) put_aa(x - 15 + i, y - 15 + j, RGB(0xff, 0xff, 0xff), P_POINT, ao);
             if (ai) put_aa(x - 15 + i, y - 15 + j, k_poi_style[layer].color, P_POINT, ai);
         }
@@ -982,7 +1030,7 @@ static void draw_route(double cx20, double cy20, uint8_t zoom, double dx, double
         int sx, sy;
         screen_point(x[i], y[i], cx20, cy20, scale, dx, dy, &sx, &sy);
         if (i && (sx != px || sy != py || i == n - 1)) {
-            int rw = zoom >= 17 ? 6 : 4;
+            int rw = route_width(zoom);
             draw_line(px, py, sx, sy, RGB(0xff, 0xff, 0xff), rw + 2, P_ROUTE_CASING);
             draw_line(px, py, sx, sy, c, rw, P_ROUTE);
             float len = hypotf((float)(sx - px), (float)(sy - py));
@@ -1020,7 +1068,7 @@ static void draw_back(double cx20, double cy20, uint8_t zoom, double dx, double 
     ov_back_lock();
     size_t n = ov_back_points(&x, &y);
     float scale = ldexpf(1.0f, (int)zoom - 20);
-    int rw = zoom >= 17 ? 6 : 4;
+    int rw = route_width(zoom);
     for (int pass = 0; pass < 2; pass++) {   /* a dark edge first: main roads are yellow too */
         int px = 0, py = 0;
         for (size_t i = 0; i < n; i++) {

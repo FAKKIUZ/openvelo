@@ -31,7 +31,7 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+.PHONY: mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
 test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
@@ -241,6 +241,13 @@ $(BUILD)/test_ov_mapfiles: test/app/test_ov_mapfiles.c app/main/ov_mapfiles.c ap
 $(BUILD)/test_mapfile_poi: test/app/test_mapfile_poi.c app/main/mapfile.c app/main/mapfile.h | $(BUILD)
 	$(CC) $(CFLAGS) -D_GNU_SOURCE -ffunction-sections -fdata-sections -Wl,--gc-sections -Itest/app/mapshot/shim -Isim/shim -Iapp/main -o $@ test/app/test_mapfile_poi.c -lm
 
+# The drawing code of app/main/mapview.c. Needs the LVGL headers (tools/fetch_lvgl.sh), so it runs in `make check`, not in `make test`.
+mapdraw-test: $(BUILD)/test_mapdraw
+	$(BUILD)/test_mapdraw
+
+$(BUILD)/test_mapdraw: test/app/test_mapdraw.c app/main/mapview.c app/main/ov_icons.c $(wildcard app/main/*.h firmware/components/*/include/*.h sim/shim/*.h sim/shim/freertos/*.h test/app/mapshot/shim/*.h test/app/mapshot/shim/*/*.h) | $(BUILD)
+	$(CC) -std=gnu11 -O1 -g -D_GNU_SOURCE -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_12=1 -DLV_FONT_MONTSERRAT_20=1 -ffunction-sections -fdata-sections -Wl,--gc-sections -Itest/app/mapshot/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $@ test/app/test_mapdraw.c app/main/ov_icons.c -lm
+
 $(BUILD)/test_ov_tr_fit: test/app/test_ov_tr_fit.c test/app/lvstub/lvgl.h app/main/ov_tr.c app/main/ov_tr.h app/main/ov_tr.inc app/main/l10n.h | $(BUILD)
 	$(CC) $(CFLAGS) -Itest/app/lvstub -Iapp/main -o $@ test/app/test_ov_tr_fit.c app/main/ov_tr.c
 
@@ -300,7 +307,7 @@ policy: gen-check
 	python3 -B -I tools/ovconfig_check.py samples/openvelo
 	python3 -B -I tools/budget.py
 
-check: test policy
+check: test policy mapdraw-test
 	$(MAKE) -s -C sim check
 
 # ThreadSanitizer on the registry concurrency test, plus a negative control: without the lock it MUST report a race,
