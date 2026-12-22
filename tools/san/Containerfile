@@ -1,0 +1,5 @@
+# Image for `make san`: the ESP-IDF image plus the zlib headers that the host tests need (app/main/fitread.c).
+# SPDX-License-Identifier: GPL-3.0-or-later
+ARG IDF_IMAGE=docker.io/espressif/idf:v5.4.2
+FROM ${IDF_IMAGE}
+RUN apt-get update && apt-get install -y --no-install-recommends zlib1g-dev && rm -rf /var/lib/apt/lists/*

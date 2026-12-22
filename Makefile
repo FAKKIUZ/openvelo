@@ -317,9 +317,12 @@ tsan: $(BUILD)/tsan_ds $(BUILD)/tsan_ds_nolock
 
 # host tests with ASan+UBSan inside the ESP-IDF container (the host may lack libasan); no device is passed through
 IDF_IMAGE ?= docker.io/espressif/idf:v5.4.2
+SAN_IMAGE ?= localhost/openvelo-san
+# builds the image once (downloads zlib1g-dev), later runs take it from the cache
 san:
-	podman run --rm --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(IDF_IMAGE) test gen-check SAN=1 BUILD=build/san
-	podman run --rm --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(IDF_IMAGE) tsan SAN=0 BUILD=build/tsan
+	podman build --build-arg IDF_IMAGE=$(IDF_IMAGE) -t $(SAN_IMAGE) tools/san
+	podman run --rm --network=none --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(SAN_IMAGE) test gen-check SAN=1 BUILD=build/san
+	podman run --rm --network=none --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(SAN_IMAGE) tsan SAN=0 BUILD=build/tsan
 
 budget:
 	tools/budget_probe/run.sh
