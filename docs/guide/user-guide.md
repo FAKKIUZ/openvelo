@@ -65,6 +65,13 @@ Settings > Sensors. ANT+ heart rate, speed, cadence and power sensors. Power cal
 
 Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from phone": the device shows a code, you join its network and fill in the name and password on a web page, so nobody types on the small screen; T9 typing is also available where you write). "Get from phone" and "Rides to phone" (History) use the same temporary network, called `OpenVelo`, with a password shown on the screen. The phone page is in Italian when the device is in Italian, in English with any other language. Wi-Fi uses a lot of the device's memory and has been unstable at times *(known issue)*.
 
+## Status bar icons
+
+- **Bluetooth**: no icon = switched off; grey = on, no phone connected; dark (white at night) = phone connected.
+- **Wi-Fi**: no icon = switched off; grey = on, not connected; dark (white at night) = connected, with one to three arcs for the signal. Wi-Fi connects only while a function needs it (maps, update, time, GPS help), so the icon is grey most of the time. With "Get from phone" it lights up when the phone joins the device's network.
+
+*(not yet tried on the device)*
+
 ## Control centre and pause menu
 
 - **Control centre**: tiles for lock, theme (day/night), sound mute (grey when all sounds are off) and power off.
@@ -83,7 +90,7 @@ Bluetooth is off by default. Settings > Connections > Bluetooth turns it on.
 - **iPhone**: no app needed. Pair in the iPhone's Settings > Bluetooth (the device is called "OpenVelo") and allow it to share system notifications.
 - **Android**: install the companion app OpenVelo Notify (`openvelo-notify-<version>.apk` on the [Releases page](https://github.com/FAKKIUZ/openvelo/releases)) and choose the apps to forward. Read [its instructions](../../android/README.md) first: Play Protect blocks the install.
 
-The phone and the device show the same 6-digit code when they pair. The device remembers one phone at a time.
+The phone and the device show the same 6-digit code when they pair. A device that cannot show the code is refused and does not replace your phone *(not yet tried on the device)*. The device remembers one phone at a time.
 
 A notification shows as a band at the bottom of the screen for 6 seconds; tap it to close it. The band shows the app name, the title and up to two lines of text; a call has a green frame. Settings > Connections > Notifications chooses: show, sound, title only. Messages are never saved: the text stays in memory only while it is shown. The pairing key is kept in `openvelo/ble/` on the device, so the phone reconnects after a restart. *(tested with one iPhone and, for pairing and the test notification only, one Android phone; not tested during a ride, and battery use is not measured.)* After the first time Bluetooth is turned on, it keeps about 39 KB of memory until the next restart, even when switched off.
 
