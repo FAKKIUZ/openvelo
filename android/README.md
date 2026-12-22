@@ -26,6 +26,10 @@ metadata; they do not stop the build [on-device behaviour not tested yet].
 ## Install and use (Xiaomi / MIUI)
 
 1. Copy `openvelo-notify.apk` to the phone and open it (allow "install unknown apps" for the file manager).
+   Play Protect blocks the install, because the APK does not come from a store (seen on a Redmi, Android 13, HyperOS 1).
+   To install it, turn off app scanning (Play Store > profile > Play Protect > settings) and turn it on again afterwards.
+   This removes a protection for every app while it is off: install only an APK you built yourself or trust.
+   [Not tested yet: whether the app keeps working with scanning turned on again.]
 2. Android 13+ on sideloaded apps: in Settings > Apps > OpenVelo Notify > menu "Allow restricted settings", or the notification access switch stays grey.
 3. In the app: 1 notification access, 2 permissions, then on the GEOID turn Bluetooth on (Settings > Connections), then 3 "Collega a OpenVelo".
    Both screens show a 6-digit code: compare and accept.
