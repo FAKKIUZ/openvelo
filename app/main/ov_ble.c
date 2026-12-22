@@ -94,6 +94,7 @@ static void bond_wipe(void) { memset(&s_bond, 0, sizeof s_bond); }
 
 /* Read by the UI task, so it does not touch the NimBLE store */
 static volatile bool s_bonded;
+static volatile bool s_bond_read;   /* the file was looked at: "no phone" is true, not just not known */
 static int count_cb(int obj_type, union ble_store_value *val, void *cookie) { (void)obj_type; (void)val; ++*(int *)cookie; return 0; }
 static int keys_in_ram(void)
 {
@@ -148,7 +149,8 @@ static bool with_code(const struct ble_store_value_sec *k) { return !k->ltk_pres
 /* Copies the keys on eMMC to the RAM store. A missing or damaged file means no bond. */
 static void bond_load(void)
 {
-    if (!ov_store_ready()) return;
+    s_bond_read = ov_store_ready();
+    if (!s_bond_read) return;
     size_t len = ov_slot_load(BOND_A, BOND_B, s_bond.blk, sizeof s_bond.blk);
     if (len && ov_blebond_unpack(s_bond.blk, len, sizeof(struct ble_store_value_sec), s_bond.our.rec, &s_bond.our.n,
                                  s_bond.peer.rec, &s_bond.peer.n)) {
@@ -391,7 +393,8 @@ static void forget_keys(void)
     }
     bool gone = keys_in_ram() == 0;
     s.forgetting = false;
-    if (!gone) bond_save();   /* the phone is still known: the file says so again */
+    if (gone) s_bond_read = true;   /* bond_erase() wrote the file */
+    else bond_save();   /* the phone is still known: the file says so again */
     bonded_update();
     s_forget_state = gone ? OV_BT_FORGET_DONE : OV_BT_FORGET_FAILED;
 }
@@ -431,7 +434,7 @@ void ov_ble_forget(void)
 }
 
 ov_bt_forget_t ov_ble_forget_state(void) { return s_forget_state; }
-ov_bt_phone_t ov_ble_phone(void) { return s.trusted ? OV_BT_PHONE_LINKED : s_bonded ? OV_BT_PHONE_PAIRED : OV_BT_PHONE_NONE; }
+ov_bt_phone_t ov_ble_phone(void) { return s.trusted ? OV_BT_PHONE_LINKED : s_bonded ? OV_BT_PHONE_PAIRED : s_bond_read ? OV_BT_PHONE_NONE : OV_BT_PHONE_UNKNOWN; }
 
 /* Lowest free stack the host task has seen (bytes in ESP-IDF), to size CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE */
 static void stack_log(const char *where)

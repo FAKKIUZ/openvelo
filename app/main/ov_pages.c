@@ -5370,7 +5370,71 @@ static void bt_cb(lv_event_t *e)
     ov_bar_apply();   /* the icon in the status bar */
 }
 
-/* connections: Wi-Fi, saved networks, Bluetooth, phone notifications; Strava is not there yet */
+/* the paired phone: its state, and forgetting it. The radio task does the work (ov_bt.h), the ticks show what changed */
+#define PHONE_BUSY (-1)
+#define PHONE_HIDDEN (-2)       /* Bluetooth off: the stored keys may not have been read yet, so the row is not shown */
+static int s_phone_drawn;       /* what the page on top shows */
+static bool s_phone_asked;      /* asked from here: the result is still to be told */
+
+static int phone_look(void)
+{
+    if (!ov_bt_available() || !config_get()->bt_on) return PHONE_HIDDEN;
+    return ov_bt_forget_state() == OV_BT_FORGET_BUSY ? PHONE_BUSY : (int)ov_bt_phone();
+}
+
+static const char *phone_text(int look)
+{
+    return look == PHONE_BUSY ? "Attendi..." : look == OV_BT_PHONE_LINKED ? "Collegato" : look == OV_BT_PHONE_PAIRED ? "Abbinato" : look == OV_BT_PHONE_UNKNOWN ? "Non disponibile" : "Nessuno";
+}
+
+static void phone_tick(void)   /* also of Connections: the rider may go back before the end */
+{
+    ov_bt_forget_t r = ov_bt_forget_state();
+    if (s_phone_asked && r != OV_BT_FORGET_BUSY) {
+        s_phone_asked = false;
+        bool ok = r == OV_BT_FORGET_DONE;
+        ui_toast_icon(ok ? UI_TOAST_OK : UI_TOAST_WARN, ok ? "Telefono dimenticato" : "Non riuscito, riprova");
+    }
+    if (phone_look() != s_phone_drawn) rebuild_top();
+}
+
+/* a result nobody was there to see is not told later */
+static void phone_open(void) { if (ov_bt_forget_state() != OV_BT_FORGET_BUSY) s_phone_asked = false; }
+
+static void phone_forget_ok(int arg)
+{
+    (void)arg;
+    s_phone_asked = true;
+    ov_bt_forget();
+    phone_tick();
+}
+
+static void phone_forget_async(void *u)
+{
+    (void)u;
+    confirm("Dimenticare il telefono?", "Le notifiche non arriveranno pi\xC3\xB9. Rimuovi OpenVelo anche dal Bluetooth del telefono.", "Dimentica", true, phone_forget_ok, 0);
+}
+static void phone_forget_cb(lv_event_t *e) { (void)e; lv_async_call(phone_forget_async, NULL); }
+
+static void phone_build(lv_obj_t *root, int arg)
+{
+    (void)arg;
+    title_bar(root, "Telefono");
+    lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
+    int look = s_phone_drawn = phone_look();
+    val_row(list, "Stato", NULL, phone_text(look), NULL, NULL);
+    if (look == OV_BT_PHONE_PAIRED || look == OV_BT_PHONE_LINKED)
+        end_button(list, B_RED, &ov_icon_trash_22, "Dimentica il telefono", phone_forget_cb, NULL);
+    else if (look == OV_BT_PHONE_NONE)
+        note(list, "Per abbinarlo: su iPhone scegli OpenVelo nelle impostazioni Bluetooth, su Android usa l'app OpenVelo Notify.");
+    else if (look == OV_BT_PHONE_UNKNOWN)
+        note(list, "Non riesco a leggere il telefono abbinato. Riavvia il dispositivo.");
+    info(root, "Si abbina un telefono alla volta: uno nuovo prende il posto di quello di prima.");
+}
+static void phone_async(void *u) { (void)u; phone_open(); push(phone_build, 0, phone_tick, page_closed); }
+static void phone_cb(lv_event_t *e) { (void)e; lv_async_call(phone_async, NULL); }
+
+/* connections: Wi-Fi, saved networks, Bluetooth, the phone, phone notifications; Strava is not there yet */
 static void services_build(lv_obj_t *root, int arg)
 {
     (void)arg;
@@ -5383,6 +5447,8 @@ static void services_build(lv_obj_t *root, int arg)
         val_row(list, "Reti Wi-Fi", NULL, c, wifi_menu_cb, NULL);
     }
     if (ov_bt_available()) tog_row(list, "Bluetooth", config_get()->bt_on, bt_cb, NULL);
+    s_phone_drawn = phone_look();
+    if (s_phone_drawn != PHONE_HIDDEN) val_row(list, "Telefono", NULL, phone_text(s_phone_drawn), phone_cb, NULL);
     val_row(list, "Notifiche", NULL, "", notif_cb, NULL);
     val_row(list, "Percorsi e nomi", NULL, "", receive_cb, NULL);
     if (ov_bt_available()) {
@@ -5393,7 +5459,7 @@ static void services_build(lv_obj_t *root, int arg)
 
 static void keys_async(void *u) { (void)u; push(keys_build, 0, NULL, page_closed); }
 static void keys_cb(lv_event_t *e) { (void)e; lv_async_call(keys_async, NULL); }
-static void services_async(void *u) { (void)u; push(services_build, 0, NULL, NULL); }
+static void services_async(void *u) { (void)u; phone_open(); push(services_build, 0, phone_tick, NULL); }
 static void services_cb(lv_event_t *e) { (void)e; lv_async_call(services_async, NULL); }
 
 static void settings_build(lv_obj_t *root, int arg)

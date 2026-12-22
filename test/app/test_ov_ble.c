@@ -11,7 +11,8 @@ static size_t s_file_len, s_prev_len;
 static bool s_card = true, s_late;   /* s_late: the save that fails has written, only the check after it failed */
 static int s_fail_at;                 /* the n-th save from now fails */
 static int s_attr_asked, s_closed;
-bool ov_store_ready(void) { return true; }
+static bool s_ready = true;
+bool ov_store_ready(void) { return s_ready; }
 bool ov_store_dir(const char *d) { (void)d; return s_card; }
 size_t ov_slot_load(const char *a, const char *b, void *d, size_t n) { (void)a; (void)b; if (s_file_len > n) return 0; memcpy(d, s_file, s_file_len); return s_file_len; }
 bool ov_slot_save(const char *a, const char *b, const void *d, size_t n) { (void)a; (void)b; assert(n <= sizeof s_file); bool bad = s_fail_at && --s_fail_at == 0; if (bad && !s_late) { s_prev_len = 0; return false; } memcpy(s_prev, s_file, s_file_len); s_prev_len = s_file_len; memcpy(s_file, d, n); s_file_len = n; return !bad; }
@@ -171,7 +172,8 @@ static void notification(void)
 int main(void)
 {
     enum { PHONE = 1, OTHER = 2, THIEF = 9 };
-    assert(ov_ble_start() == 0);
+    assert(ov_ble_phone() == OV_BT_PHONE_UNKNOWN);
+    assert(ov_ble_start() == 0 && ov_ble_phone() == OV_BT_PHONE_NONE);
 
     /* first pairing with the code; the phone comes back; its notifications are read */
     join(PHONE); assert(grey() && ask(true)); done(true, 10);
@@ -255,6 +257,12 @@ int main(void)
     join(PHONE); restored(); ov_ble_forget(); s.running = false; s_adv_on = false; settle();
     assert(forgotten() && !s_adv_on);
     s.running = true;
+
+    /* the card is not ready when the keys are read: not known, until a phone pairs or is forgotten */
+    s_ready = false; bond_load(); assert(ov_ble_phone() == OV_BT_PHONE_UNKNOWN);
+    join(PHONE); assert(ask(true)); done(true, 16); leave(); assert(ov_ble_phone() == OV_BT_PHONE_PAIRED);
+    ov_ble_forget(); assert(forgotten());
+    s_ready = true;
 
     /* keys of an old version, made without the code: not loaded */
     struct ble_store_value_sec old = { .peer_addr = { 0, { PHONE } }, .ltk = { 5 }, .ltk_present = 1 };

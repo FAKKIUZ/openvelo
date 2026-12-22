@@ -353,6 +353,23 @@ static void pointer_cb(lv_indev_t *i, lv_indev_data_t *data)
     ov_beep_touch(s_down, s_px, s_py);
 }
 
+/* no radio in the simulator: the rows are shown so the pages can be seen. The phone of command l; forgetting takes about 3 s */
+static bool s_phone_paired, s_forget_fails, s_phone_unknown;
+static ov_bt_forget_t s_forget;
+static time_t s_forget_at;
+bool ov_bt_available(void) { return true; }
+void ov_bt_apply(void) {}
+ov_bt_phone_t ov_bt_phone(void) { return s_phone_unknown ? OV_BT_PHONE_UNKNOWN : !s_phone_paired ? OV_BT_PHONE_NONE : ov_conn_bt(true) == OV_CONN_FULL ? OV_BT_PHONE_LINKED : OV_BT_PHONE_PAIRED; }
+void ov_bt_forget(void) { s_forget = OV_BT_FORGET_BUSY; s_forget_at = time(NULL) + 3; }
+ov_bt_forget_t ov_bt_forget_state(void)
+{
+    if (s_forget == OV_BT_FORGET_BUSY && time(NULL) >= s_forget_at) {
+        s_forget = s_forget_fails ? OV_BT_FORGET_FAILED : OV_BT_FORGET_DONE;
+        if (!s_forget_fails) { s_phone_paired = false; ov_conn_bt_link(false); }
+    }
+    return s_forget;
+}
+
 static void sim_pair_answer(bool match) { fprintf(stderr, "pairing answer: %s\n", match ? "match" : "no match"); }
 
 static void command(char *line, lv_display_t *d)
@@ -366,8 +383,11 @@ static void command(char *line, lv_display_t *d)
     else if (line[0] == 't' && n == 1) { config_get()->theme_auto = 0; config_get()->theme = a ? THEME_LIGHT : THEME_DARK; theme_set(config_get()->theme); }
     else if (line[0] == 'g' && n == 1) s_gps_off = a;
     else if (line[0] == 'w' && n == 1) s_wifi_from_phone = a;
-    else if (line[0] == 'l' && n == 2) {   /* links for the bar icons: phone 0/1, signal of the network in dBm (1 = no network) */
+    else if (line[0] == 'l' && n >= 2) {   /* links: phone 0/1 (1 also pairs it), signal of the network in dBm (1 = no network), 1 = forgetting the phone fails, 2 = stored phone not readable */
         ov_conn_bt_link(a != 0);
+        if (a) s_phone_paired = true;
+        s_forget_fails = c == 1;
+        s_phone_unknown = c == 2;
         if (b > 0) ov_conn_wifi_down(); else ov_conn_wifi_up(b);
     }
     else if (line[0] == 'b' && n == 1 && a >= 0 && a <= 100) ui_set_battery((uint8_t)a, 3300);
@@ -414,10 +434,6 @@ static void command(char *line, lv_display_t *d)
     }
     ui_unlock();
 }
-
-/* no radio in the simulator: the Bluetooth row is shown so the page can be seen */
-bool ov_bt_available(void) { return true; }
-void ov_bt_apply(void) {}
 
 int main(int argc, char **argv)
 {
