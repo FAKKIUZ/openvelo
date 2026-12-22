@@ -4,7 +4,7 @@
 #pragma once
 #include <stddef.h>
 
-typedef enum { LANG_EN = 0, LANG_RU, LANG_IT, LANG_ES, LANG_COUNT } language_t;   /* append only: stored in the config */
+typedef enum { LANG_EN = 0, LANG_RU, LANG_IT, LANG_ES, LANG_FR, LANG_COUNT } language_t;   /* append only: stored in the config */
 void l10n_set(language_t language);
 language_t l10n_current(void);
 const char *l10n_name(language_t language);

@@ -19,12 +19,15 @@ static const l10n_row_t k_it[] = {   /* openvelo */
 static const l10n_row_t k_es[] = {   /* openvelo */
 #include "l10n_es.inc"
 };
+static const l10n_row_t k_fr[] = {   /* openvelo */
+#include "l10n_fr.inc"
+};
 #undef T
 
 /* openvelo: one table and one name per language; English is the key */
 #define ROWS(t) { t, sizeof t / sizeof t[0] }
-static const struct { const l10n_row_t *rows; size_t n; } k_table[LANG_COUNT] = { [LANG_RU] = ROWS(k_ru), [LANG_IT] = ROWS(k_it), [LANG_ES] = ROWS(k_es) };
-static const char *const k_name[] = { [LANG_EN] = "English", [LANG_RU] = "Русский", [LANG_IT] = "Italiano", [LANG_ES] = "Español" };
+static const struct { const l10n_row_t *rows; size_t n; } k_table[LANG_COUNT] = { [LANG_RU] = ROWS(k_ru), [LANG_IT] = ROWS(k_it), [LANG_ES] = ROWS(k_es), [LANG_FR] = ROWS(k_fr) };
+static const char *const k_name[] = { [LANG_EN] = "English", [LANG_RU] = "Русский", [LANG_IT] = "Italiano", [LANG_ES] = "Español", [LANG_FR] = "Français" };
 _Static_assert(sizeof k_name / sizeof k_name[0] == LANG_COUNT, "a name for every language");
 
 void l10n_set(language_t language)
