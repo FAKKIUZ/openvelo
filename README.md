@@ -21,7 +21,7 @@ An independent, open-source firmware for the **GEOID CC700 Pro** bike computer.
 - **Routes from GPX**, turn guidance, and a way back to the route when you leave it.
 - **ClimbPro-style climbs**: profile, gradient and remaining ascent while you ride.
 - **Recording** to standard FIT files, ride history, bikes, activities, ANT+ sensors, heart-rate and power zones.
-- **Phone transfer** over Wi-Fi (routes in, rides out), day and night themes, Italian, English and Russian.
+- **Phone transfer** over Wi-Fi (routes in, rides out), day and night themes, Italian, English, Spanish and Russian.
 - **Updates from the device**: signed releases from this repository, checked and installed only when you ask.
 - **Your data stays yours**: OpenVelo writes only inside the `openvelo/` folder on the device's eMMC, and the original firmware can be put back.
 
@@ -74,7 +74,7 @@ OpenVelo 0.1.x is early software. Be aware of these before you install it:
 - Tested on **one unit** and one install procedure. Other hardware revisions and original-firmware versions are untested ([compat](compat/compat.json) lists them as `untested`).
 - Several features have been tried only in the simulator, or only briefly on a device. Do not rely on any of them for something important.
 - Wi-Fi can be unstable: the device has little free internal RAM. The phone transfer page is in Italian only.
-- Russian and English texts are drafts and need review.
+- English, Spanish and Russian texts are drafts and need review.
 - Sensors, power calibration and sound are not fully verified on a device. Bluetooth and Strava are not supported.
 - Climb thresholds are provisional.
 - A power cut during a self-update has not been tested.
