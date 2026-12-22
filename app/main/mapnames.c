@@ -243,7 +243,8 @@ static bool near_place(float l, float t, float r, float b, int gap)
     return false;
 }
 
-/* Place names, best rank first; on the point, else just above or below it. The boxes they take go into s_box. */
+/* Place names, best rank first; on the point, else just above or below it. A name that would cross a side edge is
+ * moved inside it. The boxes they take go into s_box. */
 static void draw_places(uint16_t *buf, const uint8_t *prio, uint8_t keep, uint16_t text, uint16_t halo)
 {
     static const int8_t k_dy[] = { 0, -20, 20 };
@@ -256,7 +257,9 @@ static void draw_places(uint16_t *buf, const uint8_t *prio, uint8_t keep, uint16
             if (!w) continue;
             for (int t = 0; t < 3; t++) {
                 int left = (int)lroundf(p->x - w / 2.0f), top = (int)lroundf(p->y) + k_dy[t] - TEXT_H / 2;
-                if (left < 2 || top < 2 || left + w > s_w - 2 || top + TEXT_H > s_h - 2) continue;
+                if (left + w > s_w - 2) left = s_w - 2 - w;
+                if (left < 2) left = 2;
+                if (top < 2 || left + w > s_w - 2 || top + TEXT_H > s_h - 2) continue;
                 if (left < 44 && top < 80) continue;                                      /* compass */
                 float nx = fminf(fmaxf(s_w / 2.0f, left), left + w) - s_w / 2.0f;          /* position marker */
                 float ny = fminf(fmaxf(s_h / 2.0f, top), top + TEXT_H) - s_h / 2.0f;
