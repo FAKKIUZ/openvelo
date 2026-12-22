@@ -32,6 +32,8 @@ Settings > Data pages. Each activity has its own pages. Pages use a grid of cell
 
 Rides are saved as standard **FIT** files in `openvelo/rides/` (Strava, Garmin Connect and similar import them). Auto pause (Settings > Activities, per activity) pauses below a speed you set. The History screen lists your rides; you can send them to your phone.
 
+Tap a ride for its details: the track on the map, then one card per topic (summary, speed, heart rate, cadence, power, elevation, gradient, temperature). Values that were not recorded are not shown. With more than one lap there is also a Laps page (the first 50). "Use route" rides the same track again. A long ride takes a moment to open.
+
 ![History](images/history.png)
 
 ## Maps and navigation
@@ -42,7 +44,7 @@ Maps: see [maps.md](maps.md). The map page shows your position, your track and t
 |:--:|:--:|
 | ![Map, day](images/ride-map-day.png) | ![Map, night](images/ride-map-night.png) |
 
-- **Routes**: load a `.gpx` (or a past ride) in Route. Put files in `openvelo/routes/`, or use "Get from phone". You can ride a route forwards or backwards. Waypoints in the GPX are shown. Routes saved by the original GEOID firmware are in the same list, newest first: they can be ridden but not deleted, and they have no waypoints. The list shows the 32 newest.
+- **Routes**: load a `.gpx` (or a past ride) in Route. Put files in `openvelo/routes/`, or use "Get from phone". Tap a route for its details: map, distance, climb and elevation, and a switch to ride it backwards. Waypoints in the GPX are shown. Routes saved by the original GEOID firmware are in the same list, newest first: they can be ridden but not deleted, and they have no waypoints. The list shows the 32 newest.
 - **Turn guidance** (Settings > Map > Directions ("Indicazioni" in Italian)): off, arrow only, or arrow with street name. The card shows the next turn when it is within 200 m.
 - **Rejoin** (Settings > Map > Rejoin): when you leave the route by more than 50 m for 5 s, OpenVelo computes a way back on the roads and shows a yellow card. This needs a `.ovroads` file for the area. It does not route to a destination: it only brings you back to the route. *(not yet tried on the device: beep, how long the card stays after rejoining)*
 - **Arrival**: a popup "You have arrived" appears near the end of a long route. *(not yet tried on the device)*
@@ -73,9 +75,16 @@ Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from p
 
 Profile and Zones (calories, heart rate and power zones), Activities, Bikes, Map, Climbs, Display (brightness, auto brightness, sleep), Sounds, Language and region (units, time format, time zone, summer time), Connections (Wi-Fi, networks, Bluetooth, Notifications), Buttons, System. System has USB disk, About, Update, Diagnostics, Technical log (the device keeps at most 10 log files in `openvelo/logs/`) and Reset settings, which does not delete rides or routes.
 
-## Phone notifications (Bluetooth, iPhone)
+## Phone notifications (Bluetooth)
 
-Bluetooth is off by default. Settings > Connections > Bluetooth turns it on. Then pair in the iPhone's Settings > Bluetooth (the device is called "OpenVelo") and allow it to share system notifications. A notification shows as a band at the bottom of the screen for 6 seconds; tap it to close it. The band shows the app name, the title and up to two lines of text; a call has a green frame. Settings > Connections > Notifications chooses: show, sound, title only. Messages are never saved: the text stays in memory only while it is shown. The pairing key is kept in `openvelo/ble/` on the device, so the phone reconnects after a restart. Android is not supported yet. *(tested with one iPhone; not tested during a ride, and battery use is not measured.)* After the first time Bluetooth is turned on, it keeps about 39 KB of memory until the next restart, even when switched off.
+Bluetooth is off by default. Settings > Connections > Bluetooth turns it on.
+
+- **iPhone**: no app needed. Pair in the iPhone's Settings > Bluetooth (the device is called "OpenVelo") and allow it to share system notifications.
+- **Android**: install the companion app OpenVelo Notify (`openvelo-notify-<version>.apk` on the [Releases page](https://github.com/FAKKIUZ/openvelo/releases)) and choose the apps to forward. Read [its instructions](../../android/README.md) first: Play Protect blocks the install.
+
+The phone and the device show the same 6-digit code when they pair. The device remembers one phone at a time.
+
+A notification shows as a band at the bottom of the screen for 6 seconds; tap it to close it. The band shows the app name, the title and up to two lines of text; a call has a green frame. Settings > Connections > Notifications chooses: show, sound, title only. Messages are never saved: the text stays in memory only while it is shown. The pairing key is kept in `openvelo/ble/` on the device, so the phone reconnects after a restart. *(tested with one iPhone and, for pairing and the test notification only, one Android phone; not tested during a ride, and battery use is not measured.)* After the first time Bluetooth is turned on, it keeps about 39 KB of memory until the next restart, even when switched off.
 
 ## Updates
 

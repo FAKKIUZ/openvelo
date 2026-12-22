@@ -2,7 +2,7 @@
 
 An independent, open-source firmware for the **GEOID CC700 Pro** bike computer.
 
-> **Status: early release (0.1.x).** OpenVelo runs on a real CC700 Pro, but it is young software: expect rough edges.
+> **Status: early release (0.2.x).** OpenVelo runs on a real CC700 Pro, but it is young software: expect rough edges.
 > Installing it replaces the application slot of your device. **Make a verified backup first** ([guide](docs/guide/backup.md)) and know how to [go back](docs/guide/restore.md).
 > The install procedure has been used on one unit only.
 >
@@ -20,7 +20,8 @@ An independent, open-source firmware for the **GEOID CC700 Pro** bike computer.
 - **Offline maps** in the Mapsforge format, with street and town names and points useful on a ride. Maps for Italy and other countries: [openvelo-maps](https://github.com/FAKKIUZ/openvelo-maps), also downloadable from the device over Wi-Fi.
 - **Routes from GPX**, turn guidance, and a way back to the route when you leave it.
 - **ClimbPro-style climbs**: profile, gradient and remaining ascent while you ride.
-- **Recording** to standard FIT files, ride history, bikes, activities, ANT+ sensors, heart-rate and power zones.
+- **Recording** to standard FIT files, ride history with a map, statistics and laps, bikes, activities, ANT+ sensors, heart-rate and power zones.
+- **Phone notifications** over Bluetooth: iPhone without any app, Android with the companion app [OpenVelo Notify](android/README.md) (APK in the [Releases](https://github.com/FAKKIUZ/openvelo/releases)).
 - **Phone transfer** over Wi-Fi (routes in, rides out), day and night themes, Italian, English, Spanish, French, German and Russian.
 - **Updates from the device**: signed releases from this repository, checked and installed only when you ask.
 - **Your data stays yours**: OpenVelo writes only inside the `openvelo/` folder on the device's eMMC, and the original firmware can be put back.
@@ -59,6 +60,7 @@ This project is **not affiliated with GEOID, Magene or Onelap**. Use of third-pa
 |---|---|
 | `app/` | the firmware that runs on the device (c606-oss base plus OpenVelo code) |
 | `firmware/` | clean modules: `core`, `nav`, `ui_engine`, `hal_esp32s3` |
+| `android/` | OpenVelo Notify, the Android companion app for phone notifications |
 | `sim/` | host simulators of the interface (`sim/app/`, `sim/preview/`) |
 | `schemas/` | JSON Schemas for configuration, widgets, profiles, data manifests |
 | `tools/` | Developer scripts (reference fetch, build, test) |
@@ -69,13 +71,15 @@ This project is **not affiliated with GEOID, Magene or Onelap**. Use of third-pa
 
 ## Known limits
 
-OpenVelo 0.1.x is early software. Be aware of these before you install it:
+OpenVelo 0.2.x is early software. Be aware of these before you install it:
 
 - Tested on **one unit** and one install procedure. Other hardware revisions and original-firmware versions are untested ([compat](compat/compat.json) lists them as `untested`).
 - Several features have been tried only in the simulator, or only briefly on a device. Do not rely on any of them for something important.
-- Wi-Fi can be unstable: the device has little free internal RAM. The phone transfer page is in Italian only up to 0.1.1; the next release also serves it in English.
+- Wi-Fi can be unstable: the device has little free internal RAM. The phone transfer page is in Italian or English only.
 - English, Spanish, French, German and Russian texts are drafts and need review.
-- Sensors, power calibration and sound are not fully verified on a device. Bluetooth and Strava are not supported.
+- Sensors, power calibration and sound are not fully verified on a device. Strava is not supported.
+- Bluetooth is used for phone notifications only, not for sensors. It has been tried with one iPhone and one Android phone, not during a ride. The Android app is not in a store: Play Protect blocks its install until you turn it off for a moment.
+- Rejoin, the arrival popup and changing route during a ride have not been tried on the road yet.
 - Climb thresholds are provisional.
 - A power cut during a self-update has not been tested.
 - Maps for many countries are built by the maintainer, not for every country on every release.
