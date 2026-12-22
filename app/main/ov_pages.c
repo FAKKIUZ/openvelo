@@ -1424,24 +1424,82 @@ static void apply_async(void *u)   /* reload the route (reversed or not) into th
 }
 static void route_apply_cb(lv_event_t *e) { lv_async_call(apply_async, lv_event_get_user_data(e)); }
 
-static lv_obj_t *cell(lv_obj_t *parent, const char *label, const char *value, const char *unit, bool big)
+/* One value of a ride or of a route: a cell without a value (v empty) is not shown, and a block without cells has no title either. */
+typedef struct { const char *label; char v[16]; const char *unit; lv_obj_t **out; } rcell_t;   /* out: where to keep the value's label, or NULL */
+
+static void rc_num(rcell_t *c, const char *label, const char *unit, bool ok, const char *fmt, double val)
 {
-    lv_obj_t *c = plain(parent);
-    lv_obj_set_height(c, LV_SIZE_CONTENT);
-    lv_obj_set_flex_grow(c, 1);
-    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_t *l = lbl(c, &lv_font_montserrat_12, &theme_st_muted);
-    lv_label_set_text(l, label);
-    lv_obj_t *line = plain(c);
+    c->label = label;
+    c->unit = unit;
+    c->v[0] = 0;
+    c->out = NULL;
+    if (ok) snprintf(c->v, sizeof c->v, fmt, val);
+    if (c->v[0] == '-' && strtod(c->v, NULL) == 0) memmove(c->v, c->v + 1, strlen(c->v));   /* -0.3 rounds to "-0" */
+}
+
+static void rc_time(rcell_t *c, const char *label, uint32_t ms)
+{
+    c->label = label;
+    c->unit = "";
+    c->v[0] = 0;
+    c->out = NULL;
+    uint32_t s = ms / 1000;
+    if (ms >= 1000) snprintf(c->v, sizeof c->v, "%lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60));
+}
+
+/* value with its unit, the name of the value under it */
+static void rcard_cell(lv_obj_t *row, const rcell_t *c, bool big)
+{
+    lv_obj_t *col = plain(row);
+    lv_obj_set_height(col, LV_SIZE_CONTENT);
+    lv_obj_set_flex_grow(col, 1);
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *line = plain(col);
     lv_obj_set_size(line, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(line, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(line, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-    lv_obj_set_style_pad_column(line, 3, 0);
+    lv_obj_set_style_pad_column(line, GAP_XS, 0);
     lv_obj_t *v = lbl(line, big ? &ov_font_num_22 : &lv_font_montserrat_18, &theme_st_text);
-    lv_label_set_text(v, value);
-    lv_label_set_text(lbl(line, &lv_font_montserrat_12, &theme_st_muted), unit);
-    return v;
+    lv_label_set_text(v, c->v);
+    if (c->out) *c->out = v;
+    if (c->unit[0]) lv_label_set_text(lbl(line, &lv_font_montserrat_12, &theme_st_muted), c->unit);
+    lv_label_set_text(lbl(col, &lv_font_montserrat_12, &theme_st_muted), c->label);
+}
+
+/* A card per block: the title centred on top, the values in rows under it. */
+static void ride_block(lv_obj_t *list, const char *title, const rcell_t *c, int n, bool big)
+{
+    int shown = 0;
+    for (int i = 0; i < n; i++) shown += c[i].v[0] != 0;
+    if (!shown) return;
+    int per = big || shown == 4 ? 2 : 3, k = 0;
+    lv_obj_t *card = plain(list);
+    lv_obj_set_size(card, LV_PCT(100), LV_SIZE_CONTENT);
+    lv_obj_add_style(card, &theme_st_panel, 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(card, R_BOX, 0);
+    lv_obj_set_style_pad_hor(card, PAD_H, 0);
+    lv_obj_set_style_pad_ver(card, GAP, 0);
+    lv_obj_set_style_pad_row(card, GAP, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    if (title) {
+        lv_obj_t *t = lbl(card, &lv_font_montserrat_14, &theme_st_muted);
+        lv_obj_set_width(t, LV_PCT(100));
+        lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_text(t, title);
+    }
+    lv_obj_t *row = NULL;
+    for (int i = 0; i < n; i++) {
+        if (!c[i].v[0]) continue;
+        if (k % per == 0) {
+            row = plain(card);
+            lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
+            lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        }
+        rcard_cell(row, &c[i], big);
+        k++;
+    }
 }
 
 static lv_obj_t *marker(lv_obj_t *parent, int x, int y, lv_color_t col)
@@ -1561,6 +1619,13 @@ static void route_detail_build(lv_obj_t *root, int idx)
     if (s_in_ride) pinned_button(root, B_MAIN, &ov_icon_route_17, "Applica", route_apply_cb, (void *)(intptr_t)idx);
     else pinned_button(root, B_MAIN, &ov_icon_play_22, "Inizia", route_start_cb, (void *)(intptr_t)idx);
     s_rev = route_loaded() && config_get()->route_reverse && !strcmp(config_get()->route, s_routes[idx]);
+    lv_obj_set_style_pad_row(list, GAP_XS, 0);
+
+    lv_obj_t *box = plain(list);
+    lv_obj_set_size(box, LV_PCT(100), 110);
+    lv_obj_add_style(box, &theme_st_panel, 0);
+    lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(box, R_BOX, 0);
     lv_obj_t *rr = plain(list);   /* "al contrario" switch */
     lv_obj_set_size(rr, LV_PCT(100), ROW_COMPACT_H);
     lv_obj_add_style(rr, &theme_st_panel, 0);
@@ -1576,15 +1641,6 @@ static void route_detail_build(lv_obj_t *root, int idx)
     lv_obj_set_style_bg_color(sw, theme_colors()->accent, LV_PART_INDICATOR | LV_STATE_CHECKED);
     if (s_rev) lv_obj_add_state(sw, LV_STATE_CHECKED);
     lv_obj_add_event_cb(sw, rev_cb, LV_EVENT_VALUE_CHANGED, NULL);
-
-    lv_obj_t *box = plain(list);
-    lv_obj_set_size(box, LV_PCT(100), 110);
-    lv_obj_add_style(box, &theme_st_panel, 0);
-    lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(box, R_BOX, 0);
-    lv_obj_t *row = plain(list);
-    lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
 
     route_info_t info;
     memset(&info, 0, sizeof info);
@@ -1610,28 +1666,21 @@ static void route_detail_build(lv_obj_t *root, int idx)
         lv_obj_set_style_line_width(ln, 3, 0);
         lv_obj_set_style_line_rounded(ln, true, 0);
         lv_obj_set_style_line_color(ln, theme_colors()->accent, 0);
-        char d[16], a[16];
-        snprintf(d, sizeof d, "%.1f", units_conv("km", info.len_m / 1000.0));
-        snprintf(a, sizeof a, "%d", info.has_ele ? (int)(units_conv("m", info.climb_m) + 0.5) : 0);
-        cell(row, "Distanza", d, units_label("km"), true);
-        s_up_lbl = cell(row, "Salita", info.has_ele ? a : "--", units_label("m"), true);
-        snprintf(s_up_txt, sizeof s_up_txt, "%s", info.has_ele ? a : "--");
         s_mk_first = marker(box, s_pts[0].x, s_pts[0].y, MK_START);
         s_mk_last = marker(box, s_pts[n - 1].x, s_pts[n - 1].y, MK_END);
         snap_start(box, ln, s_mk_first, s_mk_last, info.x20, info.y20, n);
-        if (info.has_ele) {   /* second row: descent and the altitude range */
-            lv_obj_t *row2 = plain(list);
-            lv_obj_set_size(row2, LV_PCT(100), LV_SIZE_CONTENT);
-            lv_obj_set_flex_flow(row2, LV_FLEX_FLOW_ROW);
-            char b1[16], b2[16], b3[16];
-            snprintf(b1, sizeof b1, "%d", (int)(units_conv("m", info.descent_m) + 0.5));
-            snprintf(b2, sizeof b2, "%d", (int)(units_conv("m", info.max_ele_m) + 0.5));
-            snprintf(b3, sizeof b3, "%d", (int)(units_conv("m", info.min_ele_m) + 0.5));
-            s_down_lbl = cell(row2, "Discesa", b1, units_label("m"), false);
-            snprintf(s_down_txt, sizeof s_down_txt, "%s", b1);
-            cell(row2, "Quota max", b2, units_label("m"), false);
-            cell(row2, "Quota min", b3, units_label("m"), false);
-        }
+        rcell_t sum[2], ele[3];
+        rc_num(&sum[0], "Distanza", units_label("km"), true, "%.1f", units_conv("km", info.len_m / 1000.0));
+        rc_num(&sum[1], "Salita", units_label("m"), info.has_ele, "%.0f", units_conv("m", info.climb_m));
+        rc_num(&ele[0], "Massima", units_label("m"), info.has_ele, "%.0f", units_conv("m", info.max_ele_m));
+        rc_num(&ele[1], "Minima", units_label("m"), info.has_ele, "%.0f", units_conv("m", info.min_ele_m));
+        rc_num(&ele[2], "Discesa", units_label("m"), info.has_ele, "%.0f", units_conv("m", info.descent_m));
+        sum[1].out = &s_up_lbl;      /* rev_paint swaps these two */
+        ele[2].out = &s_down_lbl;
+        snprintf(s_up_txt, sizeof s_up_txt, "%s", sum[1].v);
+        snprintf(s_down_txt, sizeof s_down_txt, "%s", ele[2].v);
+        ride_block(list, NULL, sum, 2, true);
+        ride_block(list, "Elevazione", ele, 3, false);
     } else {
         lv_obj_t *e = lbl(box, &lv_font_montserrat_12, &theme_st_muted);
         lv_label_set_text(e, "Percorso non leggibile");
@@ -2046,79 +2095,6 @@ static void ride_del_ok(int i)
     hist_del_ok(i);
 }
 static void ride_del_cb(lv_event_t *e) { hist_ask_delete((int)(intptr_t)lv_event_get_user_data(e), ride_del_ok); }
-
-/* One value of a ride: a cell without a value (v empty) is not shown, and a block without cells has no title either. */
-typedef struct { const char *label; char v[16]; const char *unit; } rcell_t;
-
-static void rc_num(rcell_t *c, const char *label, const char *unit, bool ok, const char *fmt, double val)
-{
-    c->label = label;
-    c->unit = unit;
-    c->v[0] = 0;
-    if (ok) snprintf(c->v, sizeof c->v, fmt, val);
-}
-
-static void rc_time(rcell_t *c, const char *label, uint32_t ms)
-{
-    c->label = label;
-    c->unit = "";
-    c->v[0] = 0;
-    uint32_t s = ms / 1000;
-    if (ms >= 1000) snprintf(c->v, sizeof c->v, "%lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60));
-}
-
-/* value with its unit, the name of the value under it */
-static void rcard_cell(lv_obj_t *row, const rcell_t *c, bool big)
-{
-    lv_obj_t *col = plain(row);
-    lv_obj_set_height(col, LV_SIZE_CONTENT);
-    lv_obj_set_flex_grow(col, 1);
-    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_t *line = plain(col);
-    lv_obj_set_size(line, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(line, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(line, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-    lv_obj_set_style_pad_column(line, GAP_XS, 0);
-    lv_label_set_text(lbl(line, big ? &ov_font_num_22 : &lv_font_montserrat_18, &theme_st_text), c->v);
-    if (c->unit[0]) lv_label_set_text(lbl(line, &lv_font_montserrat_12, &theme_st_muted), c->unit);
-    lv_label_set_text(lbl(col, &lv_font_montserrat_12, &theme_st_muted), c->label);
-}
-
-/* A card per block: the title centred on top, the values in rows under it. */
-static void ride_block(lv_obj_t *list, const char *title, const rcell_t *c, int n, bool big)
-{
-    int shown = 0;
-    for (int i = 0; i < n; i++) shown += c[i].v[0] != 0;
-    if (!shown) return;
-    int per = big || shown == 4 ? 2 : 3, k = 0;
-    lv_obj_t *card = plain(list);
-    lv_obj_set_size(card, LV_PCT(100), LV_SIZE_CONTENT);
-    lv_obj_add_style(card, &theme_st_panel, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, R_BOX, 0);
-    lv_obj_set_style_pad_hor(card, PAD_H, 0);
-    lv_obj_set_style_pad_ver(card, GAP, 0);
-    lv_obj_set_style_pad_row(card, GAP, 0);
-    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
-    if (title) {
-        lv_obj_t *t = lbl(card, &lv_font_montserrat_14, &theme_st_muted);
-        lv_obj_set_width(t, LV_PCT(100));
-        lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
-        lv_label_set_text(t, title);
-    }
-    lv_obj_t *row = NULL;
-    for (int i = 0; i < n; i++) {
-        if (!c[i].v[0]) continue;
-        if (k % per == 0) {
-            row = plain(card);
-            lv_obj_set_size(row, LV_PCT(100), LV_SIZE_CONTENT);
-            lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-        }
-        rcard_cell(row, &c[i], big);
-        k++;
-    }
-}
 
 static void ride_build(lv_obj_t *root, int idx)
 {

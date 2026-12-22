@@ -83,8 +83,6 @@ T("Percorri al contrario", "Ride in reverse", "В обратную сторон�
 T("Distanza", "Distance", "Дистанция", "Distancia", "Distance", "Distanz")
 T("Salita", "Climb", "Подъём", "Subida", "Montée", "Anstieg")
 T("Discesa", "Descent", "Спуск", "Bajada", "Descente", "Abfahrt")
-T("Quota max", "Max altitude", "Макс. высота", "Altitud máx.", "Altitude max", "Max. Höhe")
-T("Quota min", "Min altitude", "Мин. высота", "Altitud mín.", "Altitude min", "Min. Höhe")
 T("Percorso non leggibile", "Route unreadable", "Маршрут не читается", "Ruta ilegible", "Parcours illisible", "Route unlesbar")
 T("Quale attivit\xC3\xA0?", "Which activity?", "Какая активность?", "¿Qué actividad?", "Quelle activité ?", "Welche Aktivität?")
 T("Dom", "Sun", "Вс", "Dom", "Di", "So")
