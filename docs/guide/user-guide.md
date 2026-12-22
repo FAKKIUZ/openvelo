@@ -42,7 +42,7 @@ Maps: see [maps.md](maps.md). The map page shows your position, your track and t
 |:--:|:--:|
 | ![Map, day](images/ride-map-day.png) | ![Map, night](images/ride-map-night.png) |
 
-- **Routes**: load a `.gpx` (or a past ride) in Route. Put files in `openvelo/routes/`, or use "Get from phone". You can ride a route forwards or backwards. Waypoints in the GPX are shown.
+- **Routes**: load a `.gpx` (or a past ride) in Route. Put files in `openvelo/routes/`, or use "Get from phone". You can ride a route forwards or backwards. Waypoints in the GPX are shown. Routes saved by the original GEOID firmware are in the same list, newest first: they can be ridden but not deleted, and they have no waypoints. The list shows the 32 newest.
 - **Turn guidance** (Settings > Map > Directions ("Indicazioni" in Italian)): off, arrow only, or arrow with street name. The card shows the next turn when it is within 200 m.
 - **Rejoin** (Settings > Map > Rejoin): when you leave the route by more than 50 m for 5 s, OpenVelo computes a way back on the roads and shows a yellow card. This needs a `.ovroads` file for the area. It does not route to a destination: it only brings you back to the route. *(not yet tried on the device: beep, how long the card stays after rejoining)*
 - **Arrival**: a popup "You have arrived" appears near the end of a long route. *(not yet tried on the device)*
