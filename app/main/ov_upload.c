@@ -15,6 +15,7 @@
 #include "esp_netif.h"
 #include "esp_random.h"
 #include "esp_wifi.h"
+#include "ov_clock.h"
 #include "ov_form.h"
 #include "ov_recover.h"
 #include "ov_store.h"
@@ -57,7 +58,7 @@ static const char k_page[] =
     "async function send(url,body,out){out.textContent='Invio...';try{const r=await fetch(url,{method:'POST',body});"
     "out.textContent=await r.text()}catch(x){out.textContent='Invio non riuscito'}}"
     "b.onclick=()=>{const x=f.files[0];if(!x){m.textContent='Scegli un file GPX';return}"
-    "send('/upload?name='+encodeURIComponent(x.name),x,m)};"
+    "send('/upload?t='+Math.floor(Date.now()/1000)+'&name='+encodeURIComponent(x.name),x,m)};"
     "h.onclick=()=>{const x=g.files[0];if(!x){q.textContent='Scegli un file';return}"
     "send('/map?name='+encodeURIComponent(x.name),x,q)};"
     "c.onclick=()=>{const p=new URLSearchParams();if(n.value)p.set('name',n.value);"
@@ -215,10 +216,11 @@ static esp_err_t upload_post(httpd_req_t *req)
 {
     if (!req->content_len || req->content_len > MAX_FILE) return refuse(req, "413 Too Large", "File troppo grande (max 4 MB)");
     if (!ov_store_dir(OV_ROUTES_DIR)) return refuse(req, "500 Internal Server Error", "Memoria del dispositivo non scrivibile");
-    char query[256] = "", sent[200] = "", base[ROUTE_NAME_MAX - 8];
+    char query[288] = "", sent[200] = "", stamp[16] = "", base[ROUTE_NAME_MAX - 8];
     httpd_req_get_url_query_str(req, query, sizeof query);
     httpd_query_key_value(query, "name", sent, sizeof sent);
     ov_upload_name(sent, base, sizeof base);
+    if (httpd_query_key_value(query, "t", stamp, sizeof stamp) == ESP_OK) ov_clock_from_phone(strtoul(stamp, NULL, 10));
 
     message("Ricevo il percorso...");
     char *buf = malloc(CHUNK + 1);

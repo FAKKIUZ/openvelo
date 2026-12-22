@@ -32,7 +32,7 @@ up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
 .PHONY: android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test notify-test notify-wire-test blebond-test size-test scan-test fit-test fitread-test
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test clock-test notify-test notify-wire-test blebond-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -138,6 +138,12 @@ $(BUILD)/test_ov_beep: test/app/test_ov_beep.c app/main/ov_beep.c app/main/ov_be
 
 beep-test: $(BUILD)/test_ov_beep
 	$(BUILD)/test_ov_beep
+
+$(BUILD)/test_ov_clock: test/app/test_ov_clock.c app/main/ov_clock.c app/main/ov_clock.h | $(BUILD)
+	$(CC) $(CFLAGS) -D_GNU_SOURCE -Itest/app/stub -Iapp/main -Isim/shim -Isim/app/shim -Wl,--wrap=time,--wrap=settimeofday -o $@ test/app/test_ov_clock.c app/main/ov_clock.c
+
+clock-test: $(BUILD)/test_ov_clock
+	$(BUILD)/test_ov_clock
 
 $(BUILD)/test_ov_notify: test/app/test_ov_notify.c app/main/ov_notify.c app/main/ov_notify.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_notify.c app/main/ov_notify.c

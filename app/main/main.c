@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ov_beep.h"
+#include "ov_clock.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
@@ -495,6 +496,7 @@ void app_main(void)
         }
 
         ui_tick(now / 1000);
+        ov_clock_sync();                 /* the date of new files */
         shifting_tick();                 /* asks a Di2 for its gear counts */
         if (ride_recording()) health_tick();   /* calories, time in zones */
         tracklog_tick();                 /* one FIT record per second while riding */
