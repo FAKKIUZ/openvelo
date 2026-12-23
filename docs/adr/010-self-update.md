@@ -17,7 +17,7 @@ R-FLASH-1 gets one exception: after the rider confirms «Installa», the running
 2. **Show** the new version and what it contains. Ask before downloading.
 3. **Download** to `openvelo/update/` on the eMMC, resumable.
 4. **Verify**, before the flash is touched: signature, sha256, board, size within the partition, ESP image header.
-5. **Confirm** with the rider. Refused when the battery is low and no charger is connected (threshold set with the screens).
+5. **Confirm** with the rider. Refused when the battery is low and no charger is connected (threshold set with the screens). From here to the restart the Wi-Fi radio is off and reserved, so that no other function can turn it on during the write; if it cannot be reserved, nothing is written (since 2026-12-23, checked on the PC only).
 6. **Write** from code and data that do not need the flash cache (IRAM, DRAM), the image being fully in PSRAM or otherwise readable by that code. The first sector is erased first and programmed **last**, so that an interrupted write leaves no valid image in `ota_0`.
 7. **Read back and compare**, then restart. `otadata` already selects `ota_0` and is not touched.
 
@@ -43,7 +43,7 @@ Semantic, starting at `0.1.0`: patch for fixes only, minor when there is at leas
 - Flash write protection (status registers) and the behaviour of the vendor bootloader after a self-written image are **not verified** on hardware.
 
 ## Verification
-- `make test`: manifest, download and image checks (`test_ov_update.c`); the write order with power cut at every erase and program, a locked chip and bad sectors (`test_ov_update_write.c`); release files (`test_release_fw.py`).
+- `make test`: manifest, download and image checks (`test_ov_update.c`); the write order with power cut at every erase and program, a locked chip and bad sectors (`test_ov_update_write.c`); release files (`test_release_fw.py`); the radio off and reserved from the confirmation to the write (`test_ov_radio.c`).
 - `tools/update_qemu/run.sh` (not in `make check`, about 10 minutes): the unmodified writer on an emulated ESP32-S3. Self-install and restart; a different image over itself, with every byte outside `ota_0` unchanged; missing header and damaged body both start `ota_1`.
 - Limits of the emulator: it does not implement the full system reset the writer uses first (the run goes through the fallback, a reset of the CPUs), and after a warm reset it serves stale cached flash, so a different version is started from power off. No PSRAM, no display, no card, IDF's bootloader and not the vendor's.
 - On the CC700 Pro, 2026-12-17: test build 0.1.0 written to `ota_0` from the computer (read back equal). Test Release v0.1.1 on the public repository (since deleted): the device found it, showed the notes, downloaded, installed, restarted by itself and showed 0.1.1; `ota_0` read back byte-equal to the Release image (measured, 2209376 bytes). Not read back after the install: `ota_1` and `otadata` (the install code does not touch them; shown only in QEMU). Not tried: power cut during the write.
