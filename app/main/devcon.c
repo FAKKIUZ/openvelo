@@ -283,7 +283,7 @@ static void handle(char *cmd)
         } else {
             unsigned accepted;
             uint32_t expires;
-            esp_err_t err = agnss_apply_cached(utc, &accepted, &expires);
+            esp_err_t err = agnss_apply_cached(utc, &accepted, &expires, NULL, NULL);
             printf("GPS_EPO %s %u/32 expires=%lu\n", esp_err_to_name(err), accepted, (unsigned long)expires);
         }
     } else if (!strcmp(w, "nmea")) {  /* simulated GPS: one sentence, or "nmea off" */

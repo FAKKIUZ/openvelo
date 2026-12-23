@@ -80,4 +80,6 @@ Source: **mapsforge/mapsforge** `tag-mapping.xml`, LGPL-3.0-or-later (compatible
 |---|---|---|
 | `tools/maps/tag-openvelo.xml`, `tag-openvelo-light.xml`, `tag-openvelo-viaggio.xml` | `tag-mapping.xml` (mapsforge-map-writer) | tags kept/dropped for our map styles; each file has an `Origin:` comment |
 
+- `agnss.c/.h` (modified): cache in `openvelo/cache`. 2026-12-23: a valid download is saved before the receiver is asked, so it is kept even if the receiver does not answer; `agnss_download` (no receiver) and `agnss_apply_cached` can be stopped between two steps.
+- `gps.c/.h` (modified, 2026-12-23): a request for time or GPS data waits its turn while another task's is under way, instead of failing.
 - `wifi_aid.c/.h` (modified, 2026-12-16): `wifi_aid_claim` / `wifi_aid_release`, so the map download can hold the radio under the same busy flag. 2026-12-22: the link up/down events are also reported to `ov_conn`, for the status bar icon. 2026-12-23: `wifi_aid_claim` / `wifi_aid_release` removed, the radio is claimed, turned on, joined and turned off through `ov_net`. 2026-12-23: name and password are no longer passed in, the job picks the network among the saved ones (the linked one, else the strongest nearby).

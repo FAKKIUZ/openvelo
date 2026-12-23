@@ -32,7 +32,7 @@ up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
 .PHONY: phone-page-test download-key-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test autosync-test radio-test size-test scan-test fit-test fitread-test
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test autosync-test agnss-test gps-aid-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -236,6 +236,24 @@ $(BUILD)/test_ov_autosync: test/app/test_ov_autosync.c app/main/ov_autosync.c ap
 
 autosync-test: $(BUILD)/test_ov_autosync
 	$(BUILD)/test_ov_autosync
+
+# agnss.c (included by the test) with a fake server and receiver; the saved copy is in a folder of the PC
+AGNSS_FAKE := $(BUILD)/agnssfake
+$(BUILD)/test_agnss: test/app/test_agnss.c app/main/agnss.c app/main/agnss.h app/main/epo.c app/main/epo.h sim/shim/shim.c | $(BUILD)
+	@mkdir -p $(AGNSS_FAKE) $(BUILD)/agnss_test; for h in esp_http_client.h esp_crt_bundle.h; do echo '/* in test_agnss.c */' > $(AGNSS_FAKE)/$$h; done
+	$(CC) -I$(AGNSS_FAKE) -Iapp/main $(CFLAGS) -Isim/app/shim -DTEST_CACHE='"$(BUILD)/agnss_test"' -o $@ test/app/test_agnss.c app/main/epo.c sim/shim/shim.c
+
+agnss-test: $(BUILD)/test_agnss
+	$(BUILD)/test_agnss
+
+# the requests to the receiver in gps.c (included by the test), on a clock moved by hand
+GPSAID_FAKE := $(BUILD)/gpsaidfake
+$(BUILD)/test_gps_aid: test/app/test_gps_aid.c app/main/gps.c app/main/gps.h app/main/gps_aid_protocol.c app/main/epo.c sim/shim/shim.c | $(BUILD)
+	@mkdir -p $(GPSAID_FAKE)/freertos $(GPSAID_FAKE)/driver; for h in freertos/FreeRTOS.h freertos/task.h freertos/semphr.h freertos/queue.h freertos/event_groups.h driver/uart.h esp_check.h; do echo '/* in test_gps_aid.c */' > $(GPSAID_FAKE)/$$h; done
+	$(CC) -I$(GPSAID_FAKE) -Iapp/main $(CFLAGS) -Isim/app/shim -o $@ test/app/test_gps_aid.c app/main/gps_aid_protocol.c app/main/epo.c sim/shim/shim.c
+
+gps-aid-test: $(BUILD)/test_gps_aid
+	$(BUILD)/test_gps_aid
 
 # ov_net_esp.c, ov_scan.c, wifi_aid.c, ov_mapnet.c, ov_upload.c and ov_netkeep_esp.c against a fake Wi-Fi: stand-ins for every ESP-IDF header they use
 WIFI_FAKE := $(BUILD)/wififake

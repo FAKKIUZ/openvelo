@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/gps.h
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported unmodified by openvelo; see UPSTREAM.md. */
+ * Modified by openvelo (comment only); see UPSTREAM.md. */
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
@@ -39,7 +39,8 @@ void gps_get(gps_fix_t *out);
 bool gps_inject(const char *sentence);
 void gps_simulate(bool on);
 
-/* Network task only (blocks up to 6 s). UTC must have just been synchronized.
+/* Network task only (blocks up to 6 s, 13 s if another task is asking too). UTC must have just been synchronized.
+ * Who sends many records by itself must run below the priority of wifi_aid.c, or the rider's request may never get its turn.
  * Success means PAIR001,590,0 was received, not that a position is fixed. */
 esp_err_t gps_assist_utc(uint32_t unix_s);
 /* One GPS satellite's 72-byte Host EPO record; waits for PAIR471 ACK. */

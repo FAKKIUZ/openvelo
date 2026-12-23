@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/gps.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported by openvelo, comments edited (vendor references removed); see UPSTREAM.md. */
+ * Modified by openvelo (requests wait their turn; vendor references removed); see UPSTREAM.md. */
 /*
  * GNSS receiver (Airoha AG3352 on the C606 and C706) on UART0, TX GPIO1 / RX GPIO0.
  *
@@ -45,13 +45,16 @@ static int64_t s_aid_deadline; /* owned by gps_task */
 static unsigned s_aid_command;
 #define AID_OK BIT0
 #define AID_ERROR BIT1
+#define AID_TURN_MS 7000   /* a request of another task ends within 6 s */
 
 static esp_err_t assist(time_aid_t *request)
 {
     if (!s_aid_queue || s_simulated) return ESP_ERR_INVALID_STATE;
-    if (xSemaphoreTake(s_aid_lock, 0) != pdTRUE) return ESP_ERR_INVALID_STATE;
+    int64_t asked_us = esp_timer_get_time();
+    if (xSemaphoreTake(s_aid_lock, pdMS_TO_TICKS(AID_TURN_MS)) != pdTRUE) return ESP_ERR_INVALID_STATE;
     xEventGroupClearBits(s_aid_events, AID_OK | AID_ERROR);
     request->sent_us = esp_timer_get_time();
+    request->utc += (request->sent_us - asked_us) / 1000000;   /* the time went on while it waited its turn */
     esp_err_t err = ESP_ERR_TIMEOUT;
     if (xQueueSend(s_aid_queue, request, 0) == pdTRUE) {
         EventBits_t bits = xEventGroupWaitBits(s_aid_events, AID_OK | AID_ERROR,
