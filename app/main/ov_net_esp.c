@@ -95,6 +95,13 @@ esp_err_t ov_net_sta_on(bool (*keep)(void *arg), void *arg)
     return err != ESP_OK ? err : ov_net_keep_on();
 }
 
+bool ov_net_quiet(void)
+{
+    if (wait_keeper(NULL, NULL) != ESP_OK) return false;
+    turn_off();
+    return true;
+}
+
 esp_err_t ov_net_keep_on(void)
 {
     if (s.started) return ESP_OK;   /* left on by the idle link */

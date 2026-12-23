@@ -7,7 +7,7 @@ static const uint32_t k_pause_ms[] = { 30000, 60000, 120000, 300000, 600000 };
 
 bool ov_netkeep_wanted(const ov_netkeep_in_t *in)
 {
-    return in->ready && in->switch_on && !in->riding && !in->updating && in->saved > 0;
+    return in->ready && in->switch_on && !in->riding && in->saved > 0;
 }
 
 int ov_netkeep_pick(const ov_wifi_set_t *set, const ov_wifi_seen_t *seen, int n, unsigned *tried)

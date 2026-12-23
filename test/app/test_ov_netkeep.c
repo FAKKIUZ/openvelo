@@ -12,7 +12,6 @@ static void wanted(void)
     in = ok; in.ready = false;     assert(!ov_netkeep_wanted(&in));
     in = ok; in.switch_on = false; assert(!ov_netkeep_wanted(&in));
     in = ok; in.riding = true;     assert(!ov_netkeep_wanted(&in));
-    in = ok; in.updating = true;   assert(!ov_netkeep_wanted(&in));
     in = ok; in.saved = 0;         assert(!ov_netkeep_wanted(&in));
 }
 

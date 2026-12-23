@@ -2,10 +2,12 @@
  * Wi-Fi (fake_wifi.h): whatever call fails on the way up, everything that was turned on is turned off again, in the right
  * order, and the radio is free for the next one. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
+#include <setjmp.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ucontext.h>
 #include "fake_wifi.h"
 #include "agnss.h"
 #include "dbglog.h"
@@ -271,14 +273,33 @@ ov_update_check_t ov_update_check(const ov_mapdl_net_t *net, ov_update_verify_t 
 }
 bool ov_update_sig_ok(const void *msg, size_t len, const void *sig, size_t sig_len) { return true; }
 const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { "0.0.0" }; return &d; }
-/* installing and restarting are not part of this test */
-bool ov_update_flash_ready(uint32_t len) { abort(); }
-bool ov_update_flash_start(const void *image, uint32_t len) { abort(); }
-void esp_restart(void) { abort(); }
-void mapview_close(void) { abort(); }
-void ov_townsign_stop(void) { abort(); }
-void dbglog_shutdown(void) { abort(); }
-esp_err_t sdcard_unmount(void) { abort(); }
+/* installing: from the first check to the write, the radio is off and nobody else can have it */
+static bool s_no_slot, s_card_closed, s_restarted;
+static jmp_buf s_written;
+static enum { NO_LINK, GIVES_WAY, HOLDS_ON } s_link;   /* the idle link, that comes up as soon as the page has let go */
+static void quiet(void)
+{
+    assert(!f.started && !f.init && !f.icon && ov_net_user() == OV_NET_MAPS && !ov_net_keeping());
+    assert(!ov_net_claim(OV_NET_KEEP));
+}
+static void closing(void)          /* a restart goes on also with the radio on, an installation does not come this far */
+{
+    if (s_link == HOLDS_ON) assert(f.started && ov_net_keeping());
+    else quiet();
+}
+bool ov_update_flash_ready(uint32_t len) { quiet(); return !s_no_slot; }
+bool ov_update_flash_start(const void *image, uint32_t len)
+{
+    quiet();
+    assert(s_card_closed);
+    free((void *)image);
+    longjmp(s_written, 1);
+}
+void esp_restart(void) { closing(); assert(s_card_closed); s_restarted = true; longjmp(s_written, 1); }
+void mapview_close(void) { closing(); }
+void ov_townsign_stop(void) {}
+void dbglog_shutdown(void) {}
+esp_err_t sdcard_unmount(void) { closing(); s_card_closed = true; return ESP_OK; }
 const sdcard_info_t *sdcard_info(void) { abort(); }
 esp_err_t esp_vfs_fat_info(const char *path, uint64_t *total, uint64_t *free_) { abort(); }
 
@@ -801,6 +822,96 @@ static void keep(void)
         }
 }
 
+/* Installing. The task of the page and the rider's side both wait for each other here, so the task has its own stack and
+ * every wait of one runs the other. */
+static ucontext_t s_rider, s_page;
+static bool s_in_page, s_page_alive;
+static void page_task(void)
+{
+    f.task(f.arg);
+    f.task = NULL;
+    s_page_alive = s_in_page = false;                  /* and back to the rider (uc_link) */
+}
+static void turns(void)
+{
+    assert(++s_steps < 10000);
+    if (s_in_page) {
+        s_in_page = false;
+        swapcontext(&s_page, &s_rider);
+    } else if (s_page_alive) {
+        s_in_page = true;
+        swapcontext(&s_rider, &s_page);
+        if (!s_page_alive && s_link != NO_LINK) assert(ov_net_claim(OV_NET_KEEP) && ov_net_keep_on() == ESP_OK);
+    } else if (s_link == GIVES_WAY && ov_net_keeping() && ov_net_user() == OV_NET_MAPS) {
+        ov_net_keep_end();
+    }
+}
+/* the update page up to "ready to install" */
+static void downloaded(void)
+{
+    static char stack[256 * 1024];
+    save(1, "home", NULL, NULL);
+    visit(0, turns);
+    s_card_closed = s_restarted = false;
+    ov_mapnet_update_start();
+    assert(f.task && getcontext(&s_page) == 0);
+    s_page.uc_stack.ss_sp = stack;
+    s_page.uc_stack.ss_size = sizeof stack;
+    s_page.uc_link = &s_rider;
+    makecontext(&s_page, page_task, 0);
+    s_page_alive = true;
+    while (ov_mapnet_state() != OV_MAPNET_READY) turns();
+    ov_mapnet_update_get();
+    while (ov_mapnet_state() == OV_MAPNET_DOWNLOADING) turns();
+    assert(ov_mapnet_state() == OV_MAPNET_DONE && f.linked && ov_net_user() == OV_NET_MAPS);
+}
+
+static void install(void)
+{
+    static const int link[] = { NO_LINK, GIVES_WAY };
+    for (volatile int i = 0; i < 2; i++) {
+        s_link = link[i];
+        downloaded();
+        if (!setjmp(s_written)) {
+            ov_mapnet_update_install();
+            abort();                                   /* it wrote nothing */
+        }
+        assert(!s_restarted);
+        quiet();                                       /* no end to it: the device restarts */
+        ov_net_release(OV_NET_MAPS);
+        all_off();
+
+        downloaded();                                  /* the restart after a map: the same */
+        if (!setjmp(s_written)) ov_mapnet_restart();
+        assert(s_restarted);
+        ov_net_release(OV_NET_MAPS);
+        all_off();
+
+        s_no_slot = true;                              /* refused: the radio is free again */
+        downloaded();
+        assert(!ov_mapnet_update_install());
+        s_no_slot = false;
+        assert(ov_mapnet_state() == OV_MAPNET_ERROR && ov_mapnet_error() == OV_MAPDL_BAD && !s_card_closed);
+        all_off();
+    }
+    s_link = HOLDS_ON;                                 /* nothing is written with the radio on */
+    downloaded();
+    assert(!ov_mapnet_update_install());
+    assert(ov_mapnet_state() == OV_MAPNET_ERROR && ov_mapnet_error() == OV_MAPDL_BUSY && !s_card_closed);
+    assert(f.started && ov_net_keeping());
+    ov_net_keep_end();
+    all_off();
+
+    downloaded();                                      /* the restart waits its 8 s, then goes on */
+    s_steps = 0;
+    if (!setjmp(s_written)) ov_mapnet_restart();
+    assert(s_restarted && s_steps >= 160 && s_steps < 200);
+    ov_net_release(OV_NET_MAPS);
+    ov_net_keep_end();
+    all_off();
+    s_link = NO_LINK;
+}
+
 int main(void)
 {
     scan();
@@ -809,6 +920,7 @@ int main(void)
     maps();
     upload();
     keep();
+    install();
     puts("ov_radio: ok");
     return 0;
 }

@@ -366,7 +366,10 @@ bool ov_mapnet_update_install(void)
     uint32_t len = s_update->file.size;
     void *image = NULL;
     ov_mapdl_err_t e = OV_MAPDL_BAD;
+    /* the radio stays off and ours until the restart: the idle link must not come up while the flash is written */
+    bool claimed = !s_alive && ov_net_claim(OV_NET_MAPS);
     if (s_alive) e = OV_MAPDL_NET;
+    else if (!claimed || !ov_net_quiet()) e = OV_MAPDL_BUSY;
     else if (ov_update_flash_ready(len)) {
         image = heap_caps_malloc(len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         e = image ? ov_update_load(OV_ROOT, s_update, image, len) : OV_MAPDL_DISK;
@@ -374,6 +377,7 @@ bool ov_mapnet_update_install(void)
     if (e != OV_MAPDL_OK) {
         ESP_LOGW(TAG, "update not installed: %d", (int)e);
         free(image);
+        if (claimed) ov_net_end(OV_NET_MAPS);
         s_err = e;
         s_state = OV_MAPNET_ERROR;
         return false;
@@ -392,6 +396,7 @@ void ov_mapnet_restart(void)
 {
     ov_mapnet_stop();
     for (int i = 0; s_alive && i < 20; i++) vTaskDelay(pdMS_TO_TICKS(100));   /* it is idle after a finished download */
+    if (!s_alive && ov_net_claim(OV_NET_MAPS)) ov_net_quiet();   /* the idle link must not come up now; restarts in any case */
     mapview_close();
     ov_townsign_stop();
     dbglog_shutdown();

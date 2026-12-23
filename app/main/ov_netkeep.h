@@ -13,7 +13,6 @@ typedef struct {
     bool ready;       /* start-up over, card read */
     bool switch_on;
     bool riding;      /* a pause is still a ride */
-    bool updating;    /* a firmware update has the radio to itself */
     int saved;        /* networks saved */
 } ov_netkeep_in_t;
 bool ov_netkeep_wanted(const ov_netkeep_in_t *in);
@@ -33,7 +32,7 @@ typedef struct {
 void ov_netkeep_restart(ov_netkeep_t *k);
 /* The screen was woken: search at once, unless the last search is recent. The pauses go on from where they were. */
 void ov_netkeep_wake(ov_netkeep_t *k, uint32_t now_ms);
-/* Not linked: is it time to search? A radio in use by others is not a failure: do nothing, it stays due. */
+/* Not linked: is it time to search? A radio in use by others, or kept off for an update, is not a failure: do nothing, it stays due. */
 bool ov_netkeep_due(const ov_netkeep_t *k, uint32_t now_ms);
 /* The search is over without a link: wait 30 s, then 1, 2, 5 and from there on 10 minutes. */
 void ov_netkeep_failed(ov_netkeep_t *k, uint32_t now_ms);

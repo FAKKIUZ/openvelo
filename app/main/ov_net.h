@@ -42,6 +42,7 @@ esp_err_t ov_net_sta_on(bool (*keep)(void *arg), void *arg);
 esp_err_t ov_net_sta_join(const char *ssid, const char *pass, unsigned timeout_ms, bool (*keep)(void *arg), void *arg);
 bool ov_net_sta_linked(void);              /* joined, and the link has not dropped since */
 const char *ov_net_sta_ssid(void);         /* the network joined last, "" = none */
+bool ov_net_quiet(void);                   /* off, and still claimed, so that nobody turns it on; false: the idle link has not let go */
 void ov_net_sta_fast(void);                /* no power saving, for downloads; until ov_net_end */
 esp_err_t ov_net_scan(ov_wifi_seen_t *list, int *count, int max);   /* networks nearby, strongest first; takes seconds */
 /* our own network, WPA2, for one phone at a time; `phone` is told when it joins and leaves, from the event task.
