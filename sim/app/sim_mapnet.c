@@ -4,10 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include "lvgl.h"
+#include "ov_conn.h"
 #include "ov_mapnet.h"
 
 static ov_mapnet_state_t s_state;
 static uint32_t s_since;
+static bool s_for_update;
 static ov_mapdl_index_t s_index;
 static ov_mapdl_catalog_t s_cat;
 
@@ -32,10 +34,11 @@ void ov_mapnet_start(void)
         memset(a->file[0].sha256, 'a', 64);
         a->file[0].size = k[i].mb << 20;
     }
-    enter(OV_MAPNET_CONNECTING);
+    s_for_update = false;
+    enter(ov_conn_wifi(true, false) >= OV_CONN_LOW ? OV_MAPNET_LISTING : OV_MAPNET_CONNECTING);   /* command l */
 }
 
-void ov_mapnet_update_start(void) { enter(OV_MAPNET_CONNECTING); }
+void ov_mapnet_update_start(void) { s_for_update = true; enter(OV_MAPNET_CONNECTING); }
 void ov_mapnet_update_get(void) { enter(OV_MAPNET_DOWNLOADING); }
 bool ov_mapnet_update_newer(void)
 {
@@ -63,7 +66,8 @@ ov_mapnet_state_t ov_mapnet_state(void)
     uint32_t ms = lv_tick_elaps(s_since);
     const char *mode = getenv("OV_SIM_MAPNET");
     if (!mode) mode = "";
-    if (s_state == OV_MAPNET_CONNECTING && ms > 2500) enter(!strcmp(mode, "none") ? OV_MAPNET_NO_WIFI : !strcmp(mode, "radio") || !strcmp(mode, "card") ? OV_MAPNET_ERROR : OV_MAPNET_READY);
+    if (s_state == OV_MAPNET_CONNECTING && ms > 1300 && !s_for_update && !mode[0]) { s_state = OV_MAPNET_LISTING; s_since += 1300; }   /* ready 2.5 s after the start, however late this is asked */
+    else if (s_state == OV_MAPNET_CONNECTING && ms > 2500) enter(!strcmp(mode, "none") ? OV_MAPNET_NO_WIFI : !strcmp(mode, "radio") || !strcmp(mode, "card") ? OV_MAPNET_ERROR : OV_MAPNET_READY);
     else if (s_state == OV_MAPNET_LISTING && ms > 1200) enter(OV_MAPNET_READY);
     else if (s_state == OV_MAPNET_DOWNLOADING && ms > 6000 && !strcmp(mode, "drop")) enter(OV_MAPNET_ERROR);
     else if (s_state == OV_MAPNET_DOWNLOADING && ms > 12000) enter(OV_MAPNET_DONE);

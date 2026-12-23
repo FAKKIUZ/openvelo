@@ -221,12 +221,14 @@ static void worker(void *arg)
     if (err == ESP_ERR_TIMEOUT) s_err = OV_MAPDL_BUSY;   /* the idle link has not let go */
     if (err != ESP_OK) goto fail;
     ov_net_sta_fast();
+    if (!ov_net_sta_linked()) set_state(gen, OV_MAPNET_CONNECTING);
     if (!join_any(gen)) { set_state(gen, OV_MAPNET_NO_WIFI); goto done; }
     if (s_for_update) {
         uint32_t job = s_job;
         ov_mapdl_err_t e = check_release();
         finish(gen, job, e == OV_MAPDL_OK ? OV_MAPNET_READY : OV_MAPNET_ERROR, e);
     } else {
+        set_state(gen, OV_MAPNET_LISTING);
         if (!read_index(&b)) goto fail;
         set_state(gen, OV_MAPNET_READY);
     }
@@ -276,6 +278,7 @@ static void start(bool for_update)
 {
     s_for_update = for_update;
     s_newer = false;
+    bool linked = ov_net_user() == OV_NET_KEEP && ov_conn_wifi(true, false) >= OV_CONN_LOW;   /* the idle link hands it over */
     if (!s_update) s_update = heap_caps_calloc(1, sizeof *s_update, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_index) s_index = heap_caps_calloc(1, sizeof *s_index, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_cat) s_cat = heap_caps_calloc(1, sizeof *s_cat, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -283,7 +286,7 @@ static void start(bool for_update)
     uint32_t gen = ++s_gen;
     s_cmd = CMD_NONE;
     s_job++;
-    s_state = OV_MAPNET_CONNECTING;
+    s_state = linked && !for_update ? OV_MAPNET_LISTING : OV_MAPNET_CONNECTING;
     taskEXIT_CRITICAL(&s_mux);
     s_ssid[0] = 0;
     if (xTaskCreate(worker, "mapnet", 8192, (void *)(uintptr_t)gen, 4, NULL) != pdPASS) {

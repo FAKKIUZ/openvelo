@@ -7,9 +7,9 @@
 
 typedef enum {
     OV_MAPNET_OFF,
-    OV_MAPNET_CONNECTING,   /* Wi-Fi on, joining a saved network and reading the index */
+    OV_MAPNET_CONNECTING,   /* Wi-Fi on, joining a saved network; for the update also looking up the release */
     OV_MAPNET_NO_WIFI,      /* no saved network answered */
-    OV_MAPNET_LISTING,      /* reading the catalog of a country */
+    OV_MAPNET_LISTING,      /* reading the index or the catalog of a country */
     OV_MAPNET_READY,        /* index (and, after ov_mapnet_open, catalog) available */
     OV_MAPNET_DOWNLOADING,
     OV_MAPNET_DONE,         /* the area waits for the restart */

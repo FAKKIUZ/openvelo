@@ -203,7 +203,7 @@ phone-page-test:
 	sh sim/app/build.sh
 	python3 -B sim/app/phone_page_test.py
 
-# the keys while a map or an update downloads, in the firmware simulator (under a minute; needs the same as phone-page-test)
+# the keys while a map or an update downloads, and what the page says before, in the firmware simulator (under a minute; needs the same as phone-page-test)
 download-key-test:
 	sh sim/app/build.sh
 	python3 -B sim/app/download_key_test.py

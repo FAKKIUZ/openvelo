@@ -242,6 +242,7 @@ void ov_conn_sta_up(void) { f.icon = true; }
 void ov_conn_sta_poll(void) {}
 void ov_conn_wifi_up(int dbm) { assert(dbm == 0); f.icon = true; }
 void ov_conn_wifi_down(void) { f.icon = false; }
+ov_conn_t ov_conn_wifi(bool switch_on, bool ride_off) { return f.icon ? OV_CONN_FULL : OV_CONN_IDLE; }
 void utc_set_network(uint32_t t) { f.utc++; }
 esp_err_t gps_assist_utc(uint32_t t) { return ESP_OK; }
 esp_err_t agnss_update(unsigned *accepted, uint32_t *expires) { assert(f.linked); f.epo++; return ESP_OK; }
@@ -274,7 +275,12 @@ bool ov_mapdl_esp_get(void *ctx, const char *url, uint32_t from, bool (*begin)(v
 {
     return f.linked && begin(arg, false) && data(arg, "{}", 2);
 }
-bool ov_mapdl_parse_index(const char *json, size_t len, ov_mapdl_index_t *out) { out->n = 1; return true; }
+bool ov_mapdl_parse_index(const char *json, size_t len, ov_mapdl_index_t *out)
+{
+    assert(ov_mapnet_state() == OV_MAPNET_LISTING || ov_mapnet_state() == OV_MAPNET_OFF);   /* no longer "Collego il Wi-Fi" */
+    out->n = 1;
+    return true;
+}
 bool ov_mapdl_parse(const char *json, size_t len, ov_mapdl_catalog_t *out) { out->n_areas = 1; return true; }
 bool ov_mapdl_have(const char *root, const char *path, const ov_mapdl_file_t *file) { return false; }
 static ov_mapdl_err_t fetch(void)
@@ -837,7 +843,12 @@ static void keep(void)
                 s_steps = user == 3 ? 1 : 0;
                 if (user == 0) wifi_aid_start("home", "password");
                 else if (user == 1) ov_scan_start();
-                else if (user == 2) { f.step = visit_maps; s_end = OV_MAPNET_OFF; ov_mapnet_start(); }
+                else if (user == 2) {
+                    f.step = visit_maps;
+                    s_end = OV_MAPNET_OFF;
+                    ov_mapnet_start();
+                    assert(!f.task || ov_mapnet_state() == (name ? OV_MAPNET_LISTING : OV_MAPNET_CONNECTING));   /* at once */
+                }
                 else { f.step = phone_visit; ov_upload_start(); }
                 ov_net_keep_end();
                 if (f.task) run();

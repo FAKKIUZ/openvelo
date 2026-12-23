@@ -406,9 +406,12 @@ static void mflow_build(lv_obj_t *root, int arg)
         pinned_button(root, B_MAIN, &ov_icon_refresh_22, "Riprova", mflow_retry_cb, NULL);
     } else if (s_mf.step == MF_NET) {
         const char *ssid = ov_mapnet_ssid();
-        if (ssid[0]) snprintf(t, sizeof t, ov_tr("%s\npoi scarico l'elenco delle mappe"), ssid);
-        else t[0] = 0;
-        mflow_message(root, &ov_icon_wifi_22, c->accent, "Collego il Wi-Fi", t);
+        if (st == OV_MAPNET_LISTING) mflow_message(root, NULL, c->muted, "Carico l'elenco...", NULL);
+        else {
+            if (ssid[0]) snprintf(t, sizeof t, ov_tr("%s\npoi scarico l'elenco delle mappe"), ssid);
+            else t[0] = 0;
+            mflow_message(root, &ov_icon_wifi_22, c->accent, "Collego il Wi-Fi", t);
+        }
         pinned_button(root, B_SOFT, NULL, "Annulla", mflow_back_cb, NULL);
     } else if (s_mf.step == MF_REG && st == OV_MAPNET_LISTING) {
         mflow_message(root, NULL, c->muted, "Carico l'elenco...", NULL);
