@@ -32,8 +32,16 @@ typedef struct {
 } ov_wifi_seen_t;
 void ov_wifi_seen_add(ov_wifi_seen_t *list, int *n, int max, const char *ssid, int rssi, bool open);
 
-/* the saved set (loaded on first use) */
+/* the saved set, loaded on first use; empty while the card cannot be read. Only the screen task changes it. */
 int ov_wifi_count(void);
 const ov_wifi_net_t *ov_wifi_get(int i);
-bool ov_wifi_add(const char *ssid, const char *pass);   /* saves to the card */
-void ov_wifi_remove(int i);
+/* the whole set for another task, never half changed. false: the card cannot be read, ask again later */
+bool ov_wifi_copy(ov_wifi_set_t *out);
+typedef enum {
+    OV_WIFI_ADDED,
+    OV_WIFI_INVALID,   /* name or password, see ov_wifi_set_add() */
+    OV_WIFI_FULL,
+    OV_WIFI_FAILED,    /* card not ready, not read or not written: nothing has changed */
+} ov_wifi_add_t;
+ov_wifi_add_t ov_wifi_add(const char *ssid, const char *pass);   /* saves to the card */
+bool ov_wifi_remove(int i);   /* false: not saved, the network is still there */

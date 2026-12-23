@@ -24,6 +24,13 @@ bool ov_store_dir(const char *dir);
 
 /* Two-slot state config/<name>-a.bin / -b.bin, see ov_slot.h. */
 size_t ov_store_load(const char *name, void *data, size_t size);
+/* The same. *failed: the store is not ready or a slot could not be read: there may be a newer state, do not save over it. */
+size_t ov_store_load_checked(const char *name, void *data, size_t size, bool *failed);
 bool ov_store_save(const char *name, const void *data, size_t len);
+/* The same for what can be made again (a cache): its failure is not told to the rider. */
+bool ov_store_save_cache(const char *name, const void *data, size_t len);
+/* Has an ov_store_save() failed since the last call? The screen asks and tells the rider, whoever was saving. Not with
+ * the store not ready: that is told at the start. */
+bool ov_store_take_failed(void);
 /* Deletes both slots of a state of ours (the owner deleted what it belongs to). Nothing else is touched. */
 void ov_store_remove(const char *name);

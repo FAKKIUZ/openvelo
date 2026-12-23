@@ -71,7 +71,7 @@ void sun_compute(uint32_t day_unix, double lat, double lon, sun_times_t *out)
 static void save_position(void)
 {
     int32_t blob[2] = { (int32_t)lrint(s_pos.lat * 1e6), (int32_t)lrint(s_pos.lon * 1e6) };
-    if (ov_store_save(STORE_NAME, blob, sizeof blob)) {
+    if (ov_store_save_cache(STORE_NAME, blob, sizeof blob)) {
         s_saved.valid = true;
         s_saved.lat_e6 = blob[0];
         s_saved.lon_e6 = blob[1];

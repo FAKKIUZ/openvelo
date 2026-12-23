@@ -237,8 +237,15 @@ int l10n_format(char *out, size_t size, const char *format, ...)
 /* maps and updates: the network is there only while the fake is linked; nothing is written */
 static ov_wifi_net_t s_saved[3];
 static int s_n_saved;
-int ov_wifi_count(void) { return s_n_saved; }
-const ov_wifi_net_t *ov_wifi_get(int i) { return i >= 0 && i < s_n_saved ? &s_saved[i] : NULL; }
+static bool s_card_error;
+bool ov_wifi_copy(ov_wifi_set_t *out)
+{
+    if (s_card_error) return false;
+    ov_wifi_set_init(out);
+    out->n = (uint8_t)s_n_saved;
+    memcpy(out->net, s_saved, sizeof s_saved);
+    return true;
+}
 bool ov_mapdl_esp_get(void *ctx, const char *url, uint32_t from, bool (*begin)(void *, bool),
                       bool (*data)(void *, const void *, size_t), void *arg)
 {
@@ -562,6 +569,14 @@ static void maps(void)
     run();
     all_off();
     assert(ov_mapnet_state() == OV_MAPNET_NO_WIFI && f.calls == 1);
+
+    s_card_error = true;           /* not the same as no network */
+    visit(0, NULL);
+    ov_mapnet_start();
+    run();
+    all_off();
+    assert(ov_mapnet_state() == OV_MAPNET_ERROR && ov_mapnet_error() == OV_MAPDL_CARD && f.calls == 1);
+    s_card_error = false;
 
     save(1, "home", NULL, NULL);
     int k = 1;

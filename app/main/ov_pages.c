@@ -1829,7 +1829,7 @@ static void hcache_save(void)
             e->time_s = s_hstat[k].time_s;
             memcpy(e->act, s_hstat[k].act, 16);
         }
-        ov_store_save(part ? "hist1" : "hist0", &p, sizeof p);
+        ov_store_save_cache(part ? "hist1" : "hist0", &p, sizeof p);
     }
 }
 static struct { lv_obj_t *title, *km, *dur, *disc, *icon; } s_hrow[MAX_HIST];
@@ -2303,7 +2303,7 @@ static void bike_edit_close(void)
 static void bike_save_async(void *u)
 {
     (void)u;
-    if (!ov_bikes_commit()) { ui_toast_icon(UI_TOAST_WARN, "Non riesco a salvare la bici"); return; }
+    if (!ov_bikes_commit()) { ov_store_take_failed(); ui_toast_icon(UI_TOAST_WARN, "Non riesco a salvare la bici"); return; }
     pop();
 }
 static void bike_save_cb(lv_event_t *e) { (void)e; lv_async_call(bike_save_async, NULL); }
@@ -2406,6 +2406,20 @@ static void kb_key_cb(lv_event_t *e)
 static void kb_back_cb(lv_event_t *e) { (void)e; ov_t9_back(&s_kb); kb_show(); }
 static void kb_mode_cb(lv_event_t *e) { (void)e; ov_t9_next_mode(&s_kb); kb_show(); }
 
+/* why the saved networks cannot be read */
+static const char *storage_text(void) { return ov_store_ready() ? "Memoria non leggibile" : "Memoria non preparata. Impostazioni > Sistema"; }
+
+/* saves a network and says how it went; `invalid`: what to say of a name or password that cannot be */
+static bool wifi_add_told(const char *ssid, const char *pass, const char *invalid)
+{
+    ov_wifi_add_t r = ov_wifi_add(ssid, pass);
+    if (r == OV_WIFI_FAILED) ov_store_take_failed();   /* told here */
+    ui_toast_icon(r == OV_WIFI_ADDED ? UI_TOAST_OK : UI_TOAST_WARN,
+                  r == OV_WIFI_ADDED ? "Rete salvata" : r == OV_WIFI_INVALID ? invalid
+                  : r == OV_WIFI_FULL ? "Non c'\xC3\xA8 posto per altre reti" : "Non riuscito, riprova");
+    return r == OV_WIFI_ADDED;
+}
+
 static void kb_save_async(void *u)
 {
     (void)u;
@@ -2440,8 +2454,7 @@ static void kb_save_async(void *u)
         rebuild_top();
         return;
     case KB_PASS:
-        if (!ov_wifi_add(s_kb_ssid, s_kb.text)) { ui_toast_icon(UI_TOAST_WARN, "Password"); return; }
-        ui_toast_icon(UI_TOAST_OK, "Rete salvata");
+        if (!wifi_add_told(s_kb_ssid, s_kb.text, "Password")) return;
         break;
     }
     memset(&s_kb, 0, sizeof s_kb);
@@ -5184,7 +5197,11 @@ static void wifi_run_cb(lv_event_t *e) { lv_async_call(wifi_run_async, lv_event_
 
 static void wifi_forget_ok(int i)
 {
-    ov_wifi_remove(i);
+    if (!ov_wifi_remove(i)) {
+        ov_store_take_failed();   /* told here */
+        ui_toast_icon(UI_TOAST_WARN, "Non riuscito, riprova");
+        return;
+    }
     pop();   /* this network's page; its close hook refreshes the list */
 }
 
@@ -5224,8 +5241,7 @@ static void wscan_pick_async(void *u)
         }
     snprintf(s_kb_ssid, sizeof s_kb_ssid, "%s", s->ssid);
     if (s->open) {
-        bool ok = ov_wifi_add(s_kb_ssid, "");
-        ui_toast_icon(ok ? UI_TOAST_OK : UI_TOAST_WARN, ok ? "Rete salvata" : "Non c'\xC3\xA8 posto per altre reti");
+        wifi_add_told(s_kb_ssid, "", "Rete non valida");
         rebuild_top();
         return;
     }
@@ -5287,7 +5303,9 @@ static void wifi_nets_build(lv_obj_t *root, int arg)
         val_row(list, ov_wifi_get(i)->ssid, ov_wifi_get(i)->pass[0] ? "Salvata" : "Aperta", "", wifi_net_cb, (void *)(intptr_t)i);
     if (ov_wifi_count() < OV_WIFI_MAX) val_row(list, "Scrivi una rete", NULL, "", kb_open_cb, KB_ARG(KB_SSID, 0, 0));
     val_row(list, "Aggiungi dal telefono", NULL, "", receive_cb, NULL);
-    if (!ov_wifi_count()) note(list, "Nessuna rete salvata.");
+    ov_wifi_set_t set;
+    if (!ov_wifi_copy(&set)) note(list, storage_text());
+    else if (!set.n) note(list, "Nessuna rete salvata.");
 }
 
 static void wifi_nets_async(void *u) { (void)u; push(wifi_nets_build, 0, NULL, page_closed); }
@@ -5492,14 +5510,14 @@ static void settings_build(lv_obj_t *root, int arg)
 
 void ov_pages_open_settings(void) { push(settings_build, 0, NULL, NULL); }
 
-/* names sent by the phone page (ov_upload): applied here, on the screen task */
+/* names sent by the phone page (ov_upload): applied here, on the screen task; and settings that could not be saved */
 static void phone_names_cb(lv_timer_t *t)
 {
     (void)t;
+    if (ov_store_take_failed()) ui_toast_icon(UI_TOAST_WARN, "Non riesco a salvare");   /* a setting, from any page or task */
     ov_upload_wifi_t w;
     if (ov_upload_take_wifi(&w)) {
-        bool ok = ov_wifi_add(w.ssid, w.pass);
-        ui_toast_icon(ok ? UI_TOAST_OK : UI_TOAST_WARN, ok ? "Rete salvata" : "Rete non valida");
+        wifi_add_told(w.ssid, w.pass, "Rete non valida");
         memset(&w, 0, sizeof w);
         if (s_depth && s_st[s_depth - 1].build != receive_build) rebuild_top();
     }

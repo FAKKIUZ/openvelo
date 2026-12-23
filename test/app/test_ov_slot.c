@@ -39,11 +39,26 @@ int main(int argc, char **argv)
     damage(A, 0, 10);                       expect("two");     /* half-written slot */
     damage(B, 4, -1);                       expect(NULL);      /* both bad (sequence is under the CRC) */
     assert(ov_slot_save(A, B, "five", 5));  expect("five");
-    char big[OV_SLOT_MAX + 1] = {0}, small[2];
+    char big[OV_SLOT_MAX + 1] = {0}, small[2], got_any[32];
     assert(!ov_slot_save(A, B, big, sizeof big) && !ov_slot_save(A, B, big, 0));
     assert(ov_slot_load(A, B, small, sizeof small) == 0);      /* does not fit */
     assert(!ov_slot_save("no/such/a", "no/such/b", "x", 2));
     remove(A); remove(B);
+
+    /* a file that cannot be read is not the same as one that is not there */
+    bool failed = true;
+    assert(ov_slot_load_checked(A, B, got_any, sizeof got_any, &failed) == 0 && !failed);     /* missing */
+    assert(ov_slot_load_checked(".", B, got_any, sizeof got_any, &failed) == 0 && failed);    /* opens, does not read */
+    assert(ov_slot_save(A, B, "six", 4));
+    char under[64];
+    snprintf(under, sizeof under, "%s/x", A);
+    assert(ov_slot_load_checked(under, B, got_any, sizeof got_any, &failed) == 0 && failed);  /* does not open */
+    assert(ov_slot_load_checked(A, ".", got_any, sizeof got_any, &failed) == 4 && failed);    /* read, but the other may be newer */
+    assert(!ov_slot_save(A, ".", "seven", 6) && !ov_slot_save(".", A, "seven", 6));
+    expect("six");                                             /* not touched */
+    damage(A, 17, -1);
+    assert(ov_slot_load_checked(A, B, got_any, sizeof got_any, &failed) == 0 && !failed);     /* damaged: nothing to save */
+    remove(A);
 
     const char *F = "ov_file_test.json";
     char got[16] = "";

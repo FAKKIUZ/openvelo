@@ -63,15 +63,23 @@ static void finish(uint32_t gen, uint32_t job, ov_mapnet_state_t st, ov_mapdl_er
 
 static bool visiting(void *arg) { return *(const uint32_t *)arg == s_gen; }   /* false: the rider has left the page */
 
+/* networks saved, -1 = the card cannot be read. Not inlined: the copy would stay on the stack for the whole visit. */
+static __attribute__((noinline)) int saved(void)
+{
+    ov_wifi_set_t set;
+    return ov_wifi_copy(&set) ? set.n : -1;
+}
+
 static bool join_any(uint32_t gen)
 {
     if (ov_net_sta_linked()) {   /* the idle link was up */
         snprintf(s_ssid, sizeof s_ssid, "%s", ov_net_sta_ssid());
         return true;
     }
-    for (int i = 0; i < ov_wifi_count() && gen == s_gen; i++) {
-        const ov_wifi_net_t *n = ov_wifi_get(i);
-        if (!n) continue;
+    ov_wifi_set_t set;   /* a copy: the screen may change the list meanwhile */
+    if (!ov_wifi_copy(&set)) set.n = 0;
+    for (int i = 0; i < set.n && gen == s_gen; i++) {
+        const ov_wifi_net_t *n = &set.net[i];
         snprintf(s_ssid, sizeof s_ssid, "%s", n->ssid);
         if (ov_net_sta_join(n->ssid, n->pass, JOIN_MS, visiting, &gen) == ESP_OK) return true;
     }
@@ -204,7 +212,9 @@ static void worker(void *arg)
     body_t b = { heap_caps_malloc(JSON_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT), 0 };
     s_err = OV_MAPDL_NET;
     if (!b.p || !s_index || !s_cat || !s_update) goto fail;
-    if (!ov_wifi_count()) { set_state(gen, OV_MAPNET_NO_WIFI); goto done; }
+    int n = saved();
+    if (n < 0) { s_err = OV_MAPDL_CARD; goto fail; }
+    if (!n) { set_state(gen, OV_MAPNET_NO_WIFI); goto done; }
     claimed = ov_net_claim_wait(OV_NET_MAPS, RADIO_WAIT, radio_pause, &gen);
     if (!claimed) { s_err = OV_MAPDL_BUSY; goto fail; }
     esp_err_t err = ov_net_sta_on(visiting, &gen);

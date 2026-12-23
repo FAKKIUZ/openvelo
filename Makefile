@@ -32,7 +32,7 @@ up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
 .PHONY: phone-page-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test radio-test size-test scan-test fit-test fitread-test
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -43,6 +43,13 @@ $(BUILD)/test_ov_slot: test/app/test_ov_slot.c app/main/ov_slot.c app/main/ov_sl
 
 slot-test: $(BUILD)/test_ov_slot
 	$(BUILD)/test_ov_slot $(BUILD)
+
+# ov_store.c on a folder of the PC in place of the card
+$(BUILD)/test_ov_store: test/app/test_ov_store.c app/main/ov_store.c app/main/ov_store.h app/main/ov_slot.c app/main/ov_slot.h | $(BUILD)
+	$(CC) -Isim/app/shim $(CFLAGS) -Iapp/main -Wl,--wrap=fopen,--wrap=mkdir,--wrap=stat,--wrap=remove -o $@ test/app/test_ov_store.c app/main/ov_store.c app/main/ov_slot.c
+
+store-test: $(BUILD)/test_ov_store
+	$(BUILD)/test_ov_store $(BUILD)/store_test
 
 $(BUILD)/climbdump: test/nav/climbdump.c firmware/components/nav/src/ovclimb.c firmware/components/nav/include/ovclimb.h | $(BUILD)
 	$(CC) $(CFLAGS) -o $@ test/nav/climbdump.c firmware/components/nav/src/ovclimb.c
@@ -207,6 +214,16 @@ $(BUILD)/test_ov_net: test/app/test_ov_net.c app/main/ov_net.c app/main/ov_net.h
 
 net-test: $(BUILD)/test_ov_net
 	$(BUILD)/test_ov_net
+
+$(BUILD)/test_ov_netkeep: test/app/test_ov_netkeep.c app/main/ov_netkeep.c app/main/ov_netkeep.h app/main/ov_wifi.c app/main/ov_wifi.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_netkeep.c app/main/ov_netkeep.c app/main/ov_wifi.c
+
+$(BUILD)/test_ov_wifi_store: test/app/test_ov_wifi_store.c app/main/ov_wifi_store.c app/main/ov_wifi.c app/main/ov_wifi.h app/main/ov_store.h | $(BUILD)
+	$(CC) -Isim/app/shim $(CFLAGS) -pthread -Iapp/main -o $@ test/app/test_ov_wifi_store.c app/main/ov_wifi_store.c app/main/ov_wifi.c
+
+netkeep-test: $(BUILD)/test_ov_netkeep $(BUILD)/test_ov_wifi_store
+	$(BUILD)/test_ov_netkeep
+	$(BUILD)/test_ov_wifi_store
 
 # ov_net_esp.c, ov_scan.c, wifi_aid.c, ov_mapnet.c and ov_upload.c against a fake Wi-Fi: stand-ins for every ESP-IDF header they use
 WIFI_FAKE := $(BUILD)/wififake

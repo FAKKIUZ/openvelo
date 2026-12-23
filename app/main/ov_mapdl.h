@@ -59,7 +59,8 @@ void ov_mapdl_discard(const char *map_path);
 bool ov_mapdl_is_part(const char *name);
 
 typedef enum { OV_MAPDL_OK, OV_MAPDL_NET, OV_MAPDL_DISK, OV_MAPDL_BAD, OV_MAPDL_STOPPED,
-               OV_MAPDL_BUSY /* the radio is taken by another function */ } ov_mapdl_err_t;
+               OV_MAPDL_BUSY /* the radio is taken by another function */,
+               OV_MAPDL_CARD /* the saved networks cannot be read */ } ov_mapdl_err_t;
 
 typedef struct {
     /* GET url starting at byte `from`. Calls begin(arg, partial) once before the body (partial: the server honoured

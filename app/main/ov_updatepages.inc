@@ -134,6 +134,7 @@ static void uflow_build(lv_obj_t *root, int arg)
         ov_mapdl_err_t e = ov_mapnet_error();
         if (e == OV_MAPDL_DISK) mflow_message(root, &ov_icon_warn_32, c->muted, "Non riesco a salvare", "Controlla che ci sia spazio disponibile.");
         else if (e == OV_MAPDL_BAD) mflow_message(root, &ov_icon_warn_32, c->muted, "File non valido", "L'aggiornamento non ha passato i controlli. Non \xC3\xA8 stato installato niente.");
+        else if (e == OV_MAPDL_CARD) mflow_message(root, &ov_icon_warn_32, c->muted, storage_text(), ov_store_ready() ? "Riprova. Se succede ancora, riavvia il dispositivo." : NULL);
         else if (e == OV_MAPDL_BUSY) mflow_message(root, &ov_icon_wifi_22, c->muted, "Wi-Fi occupato, riprova tra poco", NULL);
         else mflow_message(root, &ov_icon_warn_32, c->muted, "Connessione persa",
                            s_uf.getting ? "Controlla il Wi-Fi e riprova. Il download riprende da dove era arrivato." : "Controlla il Wi-Fi e riprova.");

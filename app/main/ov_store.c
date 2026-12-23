@@ -1,4 +1,5 @@
 /* openvelo: our area on the eMMC. SPDX-License-Identifier: GPL-3.0-or-later */
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
@@ -60,15 +61,22 @@ static void slot_paths(const char *name, char a[64], char b[64])
     snprintf(b, 64, OV_CONFIG_DIR "/%s-b.bin", name);
 }
 
-size_t ov_store_load(const char *name, void *data, size_t size)
+size_t ov_store_load_checked(const char *name, void *data, size_t size, bool *failed)
 {
+    *failed = true;
     if (!ov_store_ready()) return 0;
     char a[64], b[64];
     slot_paths(name, a, b);
     xSemaphoreTake(lock(), portMAX_DELAY);
-    size_t n = ov_slot_load(a, b, data, size);
+    size_t n = ov_slot_load_checked(a, b, data, size, failed);
     xSemaphoreGive(lock());
     return n;
+}
+
+size_t ov_store_load(const char *name, void *data, size_t size)
+{
+    bool failed;
+    return ov_store_load_checked(name, data, size, &failed);
 }
 
 void ov_store_remove(const char *name)
@@ -84,7 +92,9 @@ void ov_store_remove(const char *name)
     xSemaphoreGive(lock());
 }
 
-bool ov_store_save(const char *name, const void *data, size_t len)
+static atomic_bool s_failed;
+
+bool ov_store_save_cache(const char *name, const void *data, size_t len)
 {
     if (!ov_store_dir(OV_CONFIG_DIR)) return false;
     char a[64], b[64];
@@ -94,3 +104,13 @@ bool ov_store_save(const char *name, const void *data, size_t len)
     xSemaphoreGive(lock());
     return ok;
 }
+
+bool ov_store_save(const char *name, const void *data, size_t len)
+{
+    if (ov_store_save_cache(name, data, len)) return true;
+    ESP_LOGW("store", "%s not saved", name);
+    if (ov_store_ready()) atomic_store(&s_failed, true);
+    return false;
+}
+
+bool ov_store_take_failed(void) { return atomic_exchange(&s_failed, false); }
