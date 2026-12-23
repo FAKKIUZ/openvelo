@@ -1,4 +1,4 @@
-/* Stand-in for the parts of the ESP-IDF Wi-Fi, network, event and FreeRTOS calls that ov_scan.c and wifi_aid.c use, for
+/* Stand-in for the parts of the ESP-IDF Wi-Fi, network, event and FreeRTOS calls that ov_net_esp.c, ov_scan.c and wifi_aid.c use, for
  * test_ov_radio.c. Only what the test needs behaves; names and field names are those of the real API (written from its
  * use, no code copied). SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
@@ -30,9 +30,11 @@ static inline size_t heap_caps_get_free_size(unsigned c) { (void)c; return 0; }
 static inline size_t heap_caps_get_largest_free_block(unsigned c) { (void)c; return 0; }
 int xTaskCreate(void (*fn)(void *), const char *name, unsigned stack, void *arg, unsigned prio, void *out);
 void vTaskDelete(void *task);
+void vTaskDelay(unsigned ticks);
 EventGroupHandle_t xEventGroupCreate(void);
 void vEventGroupDelete(EventGroupHandle_t e);
 EventBits_t xEventGroupSetBits(EventGroupHandle_t e, EventBits_t b);
+EventBits_t xEventGroupClearBits(EventGroupHandle_t e, EventBits_t b);
 EventBits_t xEventGroupWaitBits(EventGroupHandle_t e, EventBits_t b, int clear, int all, unsigned ticks);
 
 /* events and network */
@@ -75,5 +77,6 @@ esp_err_t esp_wifi_set_config(int ifx, wifi_config_t *c);
 esp_err_t esp_wifi_start(void);
 esp_err_t esp_wifi_stop(void);
 esp_err_t esp_wifi_connect(void);
+esp_err_t esp_wifi_disconnect(void);
 esp_err_t esp_wifi_scan_start(const void *c, bool block);
 esp_err_t esp_wifi_scan_get_ap_records(uint16_t *n, wifi_ap_record_t *rec);

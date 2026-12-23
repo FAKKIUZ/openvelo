@@ -80,4 +80,4 @@ Source: **mapsforge/mapsforge** `tag-mapping.xml`, LGPL-3.0-or-later (compatible
 |---|---|---|
 | `tools/maps/tag-openvelo.xml`, `tag-openvelo-light.xml`, `tag-openvelo-viaggio.xml` | `tag-mapping.xml` (mapsforge-map-writer) | tags kept/dropped for our map styles; each file has an `Origin:` comment |
 
-- `wifi_aid.c/.h` (modified, 2026-12-16): `wifi_aid_claim` / `wifi_aid_release`, so the map download can hold the radio under the same busy flag. 2026-12-22: the link up/down events are also reported to `ov_conn`, for the status bar icon. 2026-12-23: `wifi_aid_claim` / `wifi_aid_release` removed, the radio is claimed through `ov_net`.
+- `wifi_aid.c/.h` (modified, 2026-12-16): `wifi_aid_claim` / `wifi_aid_release`, so the map download can hold the radio under the same busy flag. 2026-12-22: the link up/down events are also reported to `ov_conn`, for the status bar icon. 2026-12-23: `wifi_aid_claim` / `wifi_aid_release` removed, the radio is claimed, turned on, joined and turned off through `ov_net`.

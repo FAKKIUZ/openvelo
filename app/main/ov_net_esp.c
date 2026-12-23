@@ -1,0 +1,118 @@
+/* openvelo: turning the Wi-Fi radio on and off, see ov_net.h. NVS is never used. SPDX-License-Identifier: GPL-3.0-or-later */
+#include <stdlib.h>
+#include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/event_groups.h"
+#include "esp_event.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_netif.h"
+#include "esp_wifi.h"
+#include "ov_conn.h"
+#include "ov_net.h"
+
+#define GOT_IP    BIT0
+#define LOST_LINK BIT1
+
+/* what is on now; only the task that has claimed the radio touches it */
+static struct {
+    EventGroupHandle_t events;
+    esp_netif_t *netif;
+    esp_event_handler_instance_t ip_h, lost_h;
+    bool own_loop, initialized, started;
+} s;
+
+static void net_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    (void)data;
+    EventGroupHandle_t ev = arg;
+    if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        xEventGroupSetBits(ev, GOT_IP);
+        ov_conn_sta_up();
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        xEventGroupSetBits(ev, LOST_LINK);
+        ov_conn_wifi_down();
+    }
+}
+
+#define TRY(expr) do { err = (expr); if (err != ESP_OK) goto fail; } while (0)
+esp_err_t ov_net_sta_on(void)
+{
+    esp_err_t err = ESP_ERR_NO_MEM;
+    s.events = xEventGroupCreate();
+    if (!s.events) goto fail;
+    err = esp_netif_init();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) goto fail;
+    err = esp_event_loop_create_default();
+    if (err == ESP_OK) s.own_loop = true;
+    else if (err != ESP_ERR_INVALID_STATE) goto fail;
+    s.netif = esp_netif_create_default_wifi_sta();
+    if (!s.netif) { err = ESP_ERR_NO_MEM; goto fail; }
+    ESP_LOGI("ov_net", "internal RAM free %u, largest block %u", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+    TRY(esp_wifi_init(&init));
+    s.initialized = true;
+    /* Wi-Fi driver must not modify the vendor's saved Wi-Fi settings. */
+    TRY(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    TRY(esp_wifi_set_mode(WIFI_MODE_STA));
+    TRY(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, net_event, s.events, &s.ip_h));
+    TRY(esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, net_event, s.events, &s.lost_h));
+    TRY(esp_wifi_start());
+    s.started = true;
+    return ESP_OK;
+fail:
+    ov_net_off();
+    return err;
+}
+#undef TRY
+
+esp_err_t ov_net_sta_join(const char *ssid, const char *pass, unsigned timeout_ms)
+{
+    wifi_config_t cfg = {0};
+    memcpy(cfg.sta.ssid, ssid, strnlen(ssid, sizeof cfg.sta.ssid));
+    memcpy(cfg.sta.password, pass, strnlen(pass, sizeof cfg.sta.password));
+    cfg.sta.pmf_cfg.capable = true;
+    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &cfg);
+    if (err != ESP_OK) return err;
+    xEventGroupClearBits(s.events, GOT_IP | LOST_LINK);
+    err = esp_wifi_connect();
+    if (err != ESP_OK) return err;
+    EventBits_t bits = xEventGroupWaitBits(s.events, GOT_IP | LOST_LINK, pdFALSE, pdFALSE, pdMS_TO_TICKS(timeout_ms));
+    if ((bits & GOT_IP) && !(bits & LOST_LINK)) return ESP_OK;
+    esp_wifi_disconnect();            /* it may still be trying: the next network would be refused */
+    vTaskDelay(pdMS_TO_TICKS(300));   /* its event comes now, not during the next attempt */
+    return ESP_ERR_TIMEOUT;
+}
+
+esp_err_t ov_net_scan(ov_wifi_seen_t *list, int *count, int max)
+{
+    uint16_t n = 20;
+    *count = 0;
+    wifi_ap_record_t *rec = calloc(n, sizeof *rec);
+    if (!rec) return ESP_ERR_NO_MEM;
+    esp_err_t err = esp_wifi_scan_start(NULL, true);
+    if (err == ESP_OK) err = esp_wifi_scan_get_ap_records(&n, rec);
+    for (int i = 0; err == ESP_OK && i < n; i++) {
+        char ssid[33];
+        memcpy(ssid, rec[i].ssid, 32);
+        ssid[32] = 0;
+        ov_wifi_seen_add(list, count, max, ssid, rec[i].rssi, rec[i].authmode == WIFI_AUTH_OPEN);
+    }
+    free(rec);
+    return err;
+}
+
+void ov_net_off(void)
+{
+    if (s.started) esp_wifi_stop();
+    ov_conn_wifi_down();
+    if (s.ip_h) esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, s.ip_h);
+    if (s.lost_h) esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, s.lost_h);
+    if (s.initialized) esp_wifi_deinit();
+    if (s.netif) esp_netif_destroy_default_wifi(s.netif);
+    if (s.own_loop) esp_event_loop_delete_default();
+    if (s.events) vEventGroupDelete(s.events);
+    memset(&s, 0, sizeof s);
+}

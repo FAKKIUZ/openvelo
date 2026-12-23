@@ -208,11 +208,11 @@ $(BUILD)/test_ov_net: test/app/test_ov_net.c app/main/ov_net.c app/main/ov_net.h
 net-test: $(BUILD)/test_ov_net
 	$(BUILD)/test_ov_net
 
-# ov_scan.c and wifi_aid.c against a fake Wi-Fi: stand-ins for every header they ask the ESP-IDF for
+# ov_net_esp.c, ov_scan.c and wifi_aid.c against a fake Wi-Fi: stand-ins for every header they ask the ESP-IDF for
 WIFI_FAKE := $(BUILD)/wififake
 WIFI_FAKE_H := freertos/FreeRTOS.h freertos/task.h freertos/event_groups.h esp_event.h esp_netif.h esp_netif_sntp.h esp_wifi.h esp_log.h esp_heap_caps.h
-RADIO_SRCS := app/main/ov_scan.c app/main/wifi_aid.c app/main/ov_net.c app/main/ov_wifi.c
-$(BUILD)/test_ov_radio: test/app/test_ov_radio.c test/app/fake_wifi.h $(RADIO_SRCS) $(RADIO_SRCS:.c=.h) app/main/ov_conn.h | $(BUILD)
+RADIO_SRCS := app/main/ov_scan.c app/main/wifi_aid.c app/main/ov_net.c app/main/ov_net_esp.c app/main/ov_wifi.c
+$(BUILD)/test_ov_radio: test/app/test_ov_radio.c test/app/fake_wifi.h $(RADIO_SRCS) app/main/ov_scan.h app/main/wifi_aid.h app/main/ov_net.h app/main/ov_wifi.h app/main/ov_conn.h | $(BUILD)
 	@for h in $(WIFI_FAKE_H); do mkdir -p $(WIFI_FAKE)/$$(dirname $$h); echo '#include "fake_wifi.h"' > $(WIFI_FAKE)/$$h; done
 	$(CC) -I$(WIFI_FAKE) $(CFLAGS) -Itest/app -Iapp/main -o $@ test/app/test_ov_radio.c $(RADIO_SRCS)
 

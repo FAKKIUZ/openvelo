@@ -16,19 +16,13 @@
 #include <time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "freertos/event_groups.h"
-#include "esp_event.h"
-#include "esp_netif.h"
 #include "esp_netif_sntp.h"
-#include "esp_wifi.h"
 #include "esp_log.h"
 
 static const char *TAG = "wifi_aid";
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static char s_status[160] = "2.4 GHz Wi-Fi. Sync UTC or update A-GPS (GPS EPO).";
-typedef struct { char ssid[33], password[65]; EventGroupHandle_t events; bool epo; } job_t;
-#define GOT_IP BIT0
-#define LOST_LINK BIT1
+typedef struct { char ssid[33], password[65]; bool epo; } job_t;
 
 static void status(const char *text)
 {
@@ -52,55 +46,20 @@ void wifi_aid_status(char *out, size_t size)
     else l10n_format(out, size, "%s", tr(snapshot));
 }
 
-static void network_event(void *arg, esp_event_base_t base, int32_t id, void *data)
-{
-    job_t *j = arg;
-    if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-        xEventGroupSetBits(j->events, GOT_IP);
-        ov_conn_sta_up();
-    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        xEventGroupSetBits(j->events, LOST_LINK);
-        ov_conn_wifi_down();
-    }
-}
-
 static void worker(void *arg)
 {
     job_t *j = arg;
-    bool own_loop = false, initialized = false, started = false, sntp = false;
-    esp_netif_t *netif = NULL;
-    esp_event_handler_instance_t ip_handler = NULL, disconnect_handler = NULL;
+    bool sntp = false;
     esp_err_t err;
     status("Connecting to Wi-Fi...");
 #define TRY(expr) do { err = (expr); if (err != ESP_OK) goto fail; } while (0)
-    err = esp_netif_init();
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) goto fail;
-    err = esp_event_loop_create_default();
-    if (err == ESP_OK) own_loop = true;
-    else if (err != ESP_ERR_INVALID_STATE) goto fail;
-    netif = esp_netif_create_default_wifi_sta();
-    if (!netif) { err = ESP_ERR_NO_MEM; goto fail; }
-    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    TRY(esp_wifi_init(&init));
-    initialized = true;
-    /* Wi-Fi driver must not modify the vendor's saved Wi-Fi settings. */
-    TRY(esp_wifi_set_storage(WIFI_STORAGE_RAM));
-    TRY(esp_wifi_set_mode(WIFI_MODE_STA));
-    wifi_config_t cfg = {0};
-    memcpy(cfg.sta.ssid, j->ssid, strlen(j->ssid));
-    memcpy(cfg.sta.password, j->password, strlen(j->password));
-    cfg.sta.pmf_cfg.capable = true;
-    TRY(esp_wifi_set_config(WIFI_IF_STA, &cfg));
-    TRY(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, network_event, j, &ip_handler));
-    TRY(esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, network_event, j, &disconnect_handler));
-    TRY(esp_wifi_start());
-    started = true;
-    TRY(esp_wifi_connect());
-    EventBits_t bits = xEventGroupWaitBits(j->events, GOT_IP | LOST_LINK, pdFALSE, pdFALSE, pdMS_TO_TICKS(25000));
-    if (!(bits & GOT_IP) || (bits & LOST_LINK)) {
+    TRY(ov_net_sta_on());
+    err = ov_net_sta_join(j->ssid, j->password, 25000);
+    if (err == ESP_ERR_TIMEOUT) {
         status("Wi-Fi failed. Check 2.4 GHz SSID/password and signal.");
         goto done;
     }
+    if (err != ESP_OK) goto fail;
     status("Wi-Fi connected. Getting UTC from NTP...");
     esp_sntp_config_t ntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
     TRY(esp_netif_sntp_init(&ntp));
@@ -139,14 +98,7 @@ fail: {
 }
 done:
     if (sntp) esp_netif_sntp_deinit();
-    if (started) esp_wifi_stop();
-    ov_conn_wifi_down();
-    if (ip_handler) esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, ip_handler);
-    if (disconnect_handler) esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, disconnect_handler);
-    if (initialized) esp_wifi_deinit();
-    if (netif) esp_netif_destroy_default_wifi(netif);
-    if (own_loop) esp_event_loop_delete_default();
-    vEventGroupDelete(j->events);
+    ov_net_off();
     memset(j, 0, sizeof *j);
     free(j);
     ov_net_release(OV_NET_TIME);
@@ -165,9 +117,7 @@ static esp_err_t start(const char *ssid, const char *password, bool epo)
         strcpy(j->ssid, ssid);
         strcpy(j->password, password);
         j->epo = epo;
-        j->events = xEventGroupCreate();
-        if (j->events && xTaskCreate(worker, "wifi_aid", 6144, j, 5, NULL) == pdPASS) return ESP_OK;
-        if (j->events) vEventGroupDelete(j->events);
+        if (xTaskCreate(worker, "wifi_aid", 6144, j, 5, NULL) == pdPASS) return ESP_OK;
         memset(j, 0, sizeof *j);
         free(j);
     }

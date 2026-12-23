@@ -1,4 +1,4 @@
-/* Host test of app/main/ov_scan.c and app/main/wifi_aid.c against a fake Wi-Fi (fake_wifi.h): whatever call fails on the
+/* Host test of app/main/ov_net_esp.c, ov_scan.c and wifi_aid.c against a fake Wi-Fi (fake_wifi.h): whatever call fails on the
  * way up, everything that was turned on is turned off again, in the right order, and the radio is free for the next one.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
@@ -24,6 +24,7 @@ enum link { LINK_OK, LINK_REFUSED, LINK_SILENT };
 static struct {
     int calls, fail_at;                  /* the fail_at-th call that can fail does; 0 = none */
     bool loop, foreign_loop, netif, init, started, sntp, linked, icon;
+    bool trying, lost_later;             /* an attempt with no answer yet; the event of a disconnection still to come */
     int groups, handlers;
     enum link link;
     bool no_time;
@@ -51,13 +52,19 @@ EventGroupHandle_t xEventGroupCreate(void)
 }
 void vEventGroupDelete(EventGroupHandle_t e) { f.groups--; free(e); }
 EventBits_t xEventGroupSetBits(EventGroupHandle_t e, EventBits_t b) { return e->bits |= b; }
-EventBits_t xEventGroupWaitBits(EventGroupHandle_t e, EventBits_t b, int clear, int all, unsigned ticks) { return e->bits & b; }
+EventBits_t xEventGroupClearBits(EventGroupHandle_t e, EventBits_t b) { return e->bits &= ~b; }
 
 static void send(int base, int32_t id)
 {
     for (int i = 0; i < 4; i++)
         if (s_h[i].used && s_h[i].base == base && s_h[i].id == id) s_h[i].fn(s_h[i].arg, base, id, NULL);
 }
+static void late_event(void)
+{
+    if (f.lost_later) { f.lost_later = false; send(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED); }
+}
+void vTaskDelay(unsigned ticks) { late_event(); }
+EventBits_t xEventGroupWaitBits(EventGroupHandle_t e, EventBits_t b, int clear, int all, unsigned ticks) { late_event(); return e->bits & b; }
 esp_err_t esp_event_loop_create_default(void)
 {
     if (f.loop) return ESP_ERR_INVALID_STATE;
@@ -123,7 +130,7 @@ esp_err_t esp_wifi_init(const wifi_init_config_t *c)
 esp_err_t esp_wifi_deinit(void) { assert(f.init && !f.started); f.init = false; return ESP_OK; }
 esp_err_t esp_wifi_set_storage(int s) { assert(s == WIFI_STORAGE_RAM); return up(); }
 esp_err_t esp_wifi_set_mode(int m) { return up(); }
-esp_err_t esp_wifi_set_config(int ifx, wifi_config_t *c) { return up(); }
+esp_err_t esp_wifi_set_config(int ifx, wifi_config_t *c) { return f.trying ? ESP_FAIL : up(); }
 esp_err_t esp_wifi_start(void)
 {
     esp_err_t e = up();
@@ -134,15 +141,24 @@ esp_err_t esp_wifi_stop(void)
 {
     assert(f.started && !f.sntp);
     f.started = false;
-    if (f.linked) { f.linked = false; send(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED); }
+    f.trying = f.lost_later = false;
+    f.linked = false;   /* its event may come after the handler is gone: the code must not count on it */
     return ESP_OK;
 }
 esp_err_t esp_wifi_connect(void)
 {
-    assert(f.started);
+    assert(f.started && !f.trying);
     if (fails()) return ESP_FAIL;
     if (f.link == LINK_OK) { f.linked = true; send(IP_EVENT, IP_EVENT_STA_GOT_IP); }
     else if (f.link == LINK_REFUSED) send(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED);
+    else f.trying = true;
+    return ESP_OK;
+}
+esp_err_t esp_wifi_disconnect(void)
+{
+    assert(f.started);
+    f.lost_later = f.trying || f.linked;
+    f.trying = f.linked = false;
     return ESP_OK;
 }
 esp_err_t esp_wifi_scan_start(const void *c, bool block) { assert(f.started && block); return up(); }
@@ -269,10 +285,40 @@ static void aid(void)
     all_off();
 }
 
+/* one visit, several networks: one that refuses or never answers does not spoil the next */
+static void join(void)
+{
+    reset(0);
+    assert(ov_net_claim(OV_NET_MAPS) && ov_net_sta_on() == ESP_OK);
+    f.link = LINK_REFUSED;
+    assert(ov_net_sta_join("one", "password", 1000) == ESP_ERR_TIMEOUT && !f.icon && f.started);
+    f.link = LINK_SILENT;
+    assert(ov_net_sta_join("lost", "password", 1000) == ESP_ERR_TIMEOUT && !f.icon && f.started);
+    f.link = LINK_OK;
+    assert(ov_net_sta_join("two", "password", 1000) == ESP_OK && f.icon);
+    ov_net_off();
+    ov_net_off();
+    ov_net_release(OV_NET_MAPS);
+    all_off();
+
+    int k = 1;
+    for (;; k++) {                                  /* an error on the way up leaves nothing on, without ov_net_off */
+        reset(k);
+        esp_err_t e = ov_net_sta_on();
+        if (f.calls < k) { assert(e == ESP_OK); break; }
+        assert(e != ESP_OK);
+        all_off();
+    }
+    assert(k > 8);
+    ov_net_off();
+    all_off();
+}
+
 int main(void)
 {
     scan();
     aid();
+    join();
     puts("ov_radio: ok");
     return 0;
 }
