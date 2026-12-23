@@ -221,20 +221,34 @@ $(BUILD)/test_ov_netkeep: test/app/test_ov_netkeep.c app/main/ov_netkeep.c app/m
 $(BUILD)/test_ov_wifi_store: test/app/test_ov_wifi_store.c app/main/ov_wifi_store.c app/main/ov_wifi.c app/main/ov_wifi.h app/main/ov_store.h | $(BUILD)
 	$(CC) -Isim/app/shim $(CFLAGS) -pthread -Iapp/main -o $@ test/app/test_ov_wifi_store.c app/main/ov_wifi_store.c app/main/ov_wifi.c
 
-netkeep-test: $(BUILD)/test_ov_netkeep $(BUILD)/test_ov_wifi_store
+netkeep-test: $(BUILD)/test_ov_netkeep $(BUILD)/test_ov_wifi_store $(BUILD)/test_ov_netkeep_mt
 	$(BUILD)/test_ov_netkeep
+	$(BUILD)/test_ov_netkeep_mt
 	$(BUILD)/test_ov_wifi_store
 
-# ov_net_esp.c, ov_scan.c, wifi_aid.c, ov_mapnet.c and ov_upload.c against a fake Wi-Fi: stand-ins for every ESP-IDF header they use
+# ov_net_esp.c, ov_scan.c, wifi_aid.c, ov_mapnet.c, ov_upload.c and ov_netkeep_esp.c against a fake Wi-Fi: stand-ins for every ESP-IDF header they use
 WIFI_FAKE := $(BUILD)/wififake
 WIFI_FAKE_H := freertos/FreeRTOS.h freertos/task.h freertos/event_groups.h esp_event.h esp_netif.h esp_netif_sntp.h esp_wifi.h esp_log.h esp_heap_caps.h \
                esp_app_desc.h esp_system.h esp_vfs_fat.h driver/sdmmc_host.h lvgl.h \
                esp_http_server.h esp_random.h
 RADIO_SRCS := app/main/ov_scan.c app/main/wifi_aid.c app/main/ov_mapnet.c app/main/ov_upload.c app/main/ov_net.c app/main/ov_net_esp.c \
-              app/main/ov_wifi.c app/main/ov_form.c app/main/ov_upload_name.c
-$(BUILD)/test_ov_radio: test/app/test_ov_radio.c test/app/fake_wifi.h $(RADIO_SRCS) app/main/ov_scan.h app/main/wifi_aid.h app/main/ov_mapnet.h app/main/ov_upload.h app/main/ov_upload_page.inc app/main/ov_mapdl.h app/main/ov_update.h app/main/ov_net.h app/main/ov_wifi.h app/main/ov_conn.h | $(BUILD)
+              app/main/ov_wifi.c app/main/ov_form.c app/main/ov_upload_name.c app/main/ov_netkeep.c app/main/ov_netkeep_esp.c
+$(BUILD)/test_ov_radio: test/app/test_ov_radio.c test/app/fake_wifi.h $(RADIO_SRCS) app/main/ov_scan.h app/main/wifi_aid.h app/main/ov_mapnet.h app/main/ov_upload.h app/main/ov_upload_page.inc app/main/ov_mapdl.h app/main/ov_update.h app/main/ov_net.h app/main/ov_netkeep.h app/main/ov_netkeep_esp.h app/main/ov_wifi.h app/main/ov_conn.h | $(BUILD)
 	@for h in $(WIFI_FAKE_H); do mkdir -p $(WIFI_FAKE)/$$(dirname $$h); echo '#include "fake_wifi.h"' > $(WIFI_FAKE)/$$h; done
 	$(CC) -I$(WIFI_FAKE) -Iapp/main $(CFLAGS) -Wno-format-truncation -Itest/app -o $@ test/app/test_ov_radio.c $(RADIO_SRCS)
+
+# the task of the idle link with real threads (also in tsan); it includes ov_netkeep_esp.c. The stand-in headers are those of test_ov_radio.
+NETKEEP_MT := test/app/test_ov_netkeep_mt.c app/main/ov_net.c app/main/ov_netkeep.c app/main/ov_wifi.c
+NETKEEP_MT_DEP := $(NETKEEP_MT) app/main/ov_netkeep_esp.c app/main/ov_netkeep_esp.h app/main/ov_netkeep.h app/main/ov_net.h app/main/ov_wifi.h test/app/fake_wifi.h $(BUILD)/test_ov_radio
+NETKEEP_MT_CC = $(CC) -I$(WIFI_FAKE) -Iapp/main $(CFLAGS) -Itest/app
+$(BUILD)/test_ov_netkeep_mt: $(NETKEEP_MT_DEP) | $(BUILD)
+	$(NETKEEP_MT_CC) -o $@ $(NETKEEP_MT)
+
+$(BUILD)/tsan_netkeep: $(NETKEEP_MT_DEP) | $(BUILD)
+	$(NETKEEP_MT_CC) -fsanitize=thread -o $@ $(NETKEEP_MT)
+
+$(BUILD)/tsan_netkeep_noalive: $(NETKEEP_MT_DEP) | $(BUILD)
+	$(NETKEEP_MT_CC) -fsanitize=thread -DOV_TEST_NO_ALIVE -o $@ $(NETKEEP_MT)
 
 radio-test: $(BUILD)/test_ov_radio
 	$(BUILD)/test_ov_radio
@@ -397,11 +411,13 @@ done; \
 echo "$$out"; echo "FAIL $(2): no race reported without the lock in 5 runs"; exit 1
 endef
 
-tsan: $(BUILD)/tsan_ds $(BUILD)/tsan_ds_nolock $(BUILD)/tsan_climb $(BUILD)/tsan_climb_nolock
+tsan: $(BUILD)/tsan_ds $(BUILD)/tsan_ds_nolock $(BUILD)/tsan_climb $(BUILD)/tsan_climb_nolock $(BUILD)/tsan_netkeep $(BUILD)/tsan_netkeep_noalive
 	TSAN_OPTIONS=halt_on_error=1 $(BUILD)/tsan_ds
 	@$(call must_race,$(BUILD)/tsan_ds_nolock,negative control)
 	TSAN_OPTIONS=halt_on_error=1 $(BUILD)/tsan_climb
 	@$(call must_race,$(BUILD)/tsan_climb_nolock,waypoint negative control)
+	TSAN_OPTIONS=halt_on_error=1 $(BUILD)/tsan_netkeep
+	@$(call must_race,$(BUILD)/tsan_netkeep_noalive,idle link negative control)
 
 # host tests with ASan+UBSan inside the ESP-IDF container (the host may lack libasan); no device is passed through
 IDF_IMAGE ?= docker.io/espressif/idf:v5.4.2

@@ -1,5 +1,5 @@
 /* Stand-in for the parts of the ESP-IDF Wi-Fi, network, event and FreeRTOS calls that ov_net_esp.c, ov_scan.c, wifi_aid.c,
- * ov_mapnet.c and ov_upload.c use, for test_ov_radio.c. Only what the test needs behaves; names and field names are
+ * ov_mapnet.c, ov_upload.c and ov_netkeep_esp.c use, for test_ov_radio.c. Only what the test needs behaves; names and field names are
  * those of the real API (written from its use, no code copied). SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include <stdbool.h>
@@ -16,6 +16,7 @@
 /* FreeRTOS, heap, log */
 #define pdMS_TO_TICKS(ms) (ms)
 #define pdPASS 1
+#define portTICK_PERIOD_MS 1
 #define pdFALSE 0
 #define BIT0 1u
 #define BIT1 2u
@@ -39,6 +40,8 @@ static inline void *heap_caps_calloc(size_t n, size_t size, unsigned c) { (void)
 int xTaskCreate(void (*fn)(void *), const char *name, unsigned stack, void *arg, unsigned prio, void *out);
 void vTaskDelete(void *task);
 void vTaskDelay(unsigned ticks);
+uint32_t xTaskGetTickCount(void);
+static inline unsigned uxTaskGetStackHighWaterMark(void *task) { (void)task; return 0; }
 EventGroupHandle_t xEventGroupCreate(void);
 void vEventGroupDelete(EventGroupHandle_t e);
 EventBits_t xEventGroupSetBits(EventGroupHandle_t e, EventBits_t b);

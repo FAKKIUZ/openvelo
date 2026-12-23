@@ -37,6 +37,8 @@ int ov_wifi_count(void);
 const ov_wifi_net_t *ov_wifi_get(int i);
 /* the whole set for another task, never half changed. false: the card cannot be read, ask again later */
 bool ov_wifi_copy(ov_wifi_set_t *out);
+/* goes up each time a network is saved or removed, after the set has changed: read it before ov_wifi_copy() */
+unsigned ov_wifi_changes(void);
 typedef enum {
     OV_WIFI_ADDED,
     OV_WIFI_INVALID,   /* name or password, see ov_wifi_set_add() */

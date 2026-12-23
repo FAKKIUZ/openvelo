@@ -54,9 +54,10 @@ int main(void)
     ov_wifi_set_t c;
     assert(ov_wifi_count() == 0 && !ov_wifi_get(0) && !ov_wifi_copy(&c));   /* the card is not there yet */
     assert(ov_wifi_add("Bar", pass) == OV_WIFI_FAILED);
-    assert(!ov_wifi_remove(0));
+    assert(!ov_wifi_remove(0) && ov_wifi_changes() == 0);
     s_ready = s_broken = true;                   /* there, but it cannot be read this time */
     assert(ov_wifi_count() == 0 && !ov_wifi_copy(&c) && ov_wifi_add("Bar", pass) == OV_WIFI_FAILED && s_card.n == 1);
+    assert(ov_wifi_changes() == 0);              /* reading or failing is no change */
     s_broken = false;
     assert(ov_wifi_add("Bar", pass) == OV_WIFI_ADDED && s_card.n == 2 && !strcmp(s_card.net[0].ssid, "Casa"));
     assert(ov_wifi_copy(&c) && c.n == 2 && !strcmp(c.net[1].ssid, "Bar") && ov_wifi_count() == 2 && s_reads == 1);
@@ -66,12 +67,12 @@ int main(void)
 
     s_full = true;                               /* not saved: not in memory either */
     assert(ov_wifi_add("Ufficio", pass) == OV_WIFI_FAILED);
-    assert(!ov_wifi_remove(0) && ov_wifi_count() == 2);
+    assert(!ov_wifi_remove(0) && ov_wifi_count() == 2 && ov_wifi_changes() == 1);
     s_full = false;
     assert(ov_wifi_add("Ufficio", "corta") == OV_WIFI_INVALID && ov_wifi_add("", pass) == OV_WIFI_INVALID);
     assert(ov_wifi_add("Tre", pass) == OV_WIFI_ADDED && ov_wifi_add("Quattro", pass) == OV_WIFI_ADDED);
     assert(ov_wifi_add("Cinque", pass) == OV_WIFI_FULL && ov_wifi_add("Cinque", "corta") == OV_WIFI_INVALID);
-    assert(ov_wifi_remove(3) && ov_wifi_remove(2));
+    assert(ov_wifi_changes() == 3 && ov_wifi_remove(3) && ov_wifi_remove(2) && ov_wifi_changes() == 5);
     assert(ov_wifi_count() == 2);
 
     pthread_t t;
