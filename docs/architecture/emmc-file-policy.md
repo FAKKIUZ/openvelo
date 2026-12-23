@@ -41,7 +41,7 @@ FAT has no journal; a rename is *not* guaranteed atomic across power loss. The p
 2. Flush the file and verify its size and SHA-256 by reading it back.
 3. Replace the target by rename (`.tmp/...` to final path). If the target exists, it is first renamed to `<name>.old` inside the same directory (our directory only), then the new file renamed in, then `<name>.old` removed on the next successful start.
 4. Update `manifest.json` last, using the same procedure.
-5. **Critical small state** (settings, active profile, counters) additionally uses **two slots** (A/B) with a sequence number and CRC; readers take the valid slot with the highest sequence, so a half-written slot is simply ignored.
+5. **Critical small state** (settings, active profile, counters) additionally uses **two slots** (A/B) with a sequence number and CRC; readers take the valid slot with the highest sequence, so a half-written slot is simply ignored. A slot that cannot be read (I/O error, no memory) is different from a missing or damaged one: it may be the newest, so nothing is saved until it can be read, and the rider is told that the setting was not saved.
 6. On start, each tool and the firmware: removes stale files in `openvelo/.tmp/`, finishes or discards open transactions (section 5), and **never touches anything else**.
 
 What is guaranteed: a reader never uses a file whose hash does not match the manifest. What is not guaranteed: that FAT metadata survives power loss intact; that is why verification by hash exists and why the manifest, not the directory listing, is the source of truth.
