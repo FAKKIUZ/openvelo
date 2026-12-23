@@ -65,7 +65,8 @@ Mini menu and CC700 Pro key roles (2026-12-08): `main.c`, `ui.c`, `ride.c`, `boa
 `ui.c` shows up to ten of our pages, editable box by box (2026-12-08).
 
 openvelo changes to `usb_msc.c`: USB descriptor strings; `ov_townsign_stop()` before the card is unmounted, so that the
-background read of the town borders has no file open.
+background read of the town borders has no file open; `agnss_card_close()` for the
+same reason, for the saved copy of the GPS data (2026-12-23).
 
 ## Changes of 2026-12-11 (openvelo)
 - `ant.c`, `ant.h`: `ant_power_zero()` sends the ANT+ manual zero request (data page 0x01) with the device type as the frame's
@@ -82,4 +83,5 @@ Source: **mapsforge/mapsforge** `tag-mapping.xml`, LGPL-3.0-or-later (compatible
 
 - `agnss.c/.h` (modified): cache in `openvelo/cache`. 2026-12-23: a valid download is saved before the receiver is asked, so it is kept even if the receiver does not answer; `agnss_download` (no receiver) and `agnss_apply_cached` can be stopped between two steps.
 - `gps.c/.h` (modified, 2026-12-23): a request for time or GPS data waits its turn while another task's is under way, instead of failing.
-- `wifi_aid.c/.h` (modified, 2026-12-16): `wifi_aid_claim` / `wifi_aid_release`, so the map download can hold the radio under the same busy flag. 2026-12-22: the link up/down events are also reported to `ov_conn`, for the status bar icon. 2026-12-23: `wifi_aid_claim` / `wifi_aid_release` removed, the radio is claimed, turned on, joined and turned off through `ov_net`. 2026-12-23: name and password are no longer passed in, the job picks the network among the saved ones (the linked one, else the strongest nearby).
+- `utc.c/.h` (modified, 2026-12-23): `utc_from_network`, the time that may be sent to the receiver by itself (not the nRF RTC).
+- `wifi_aid.c/.h` (modified, 2026-12-16): `wifi_aid_claim` / `wifi_aid_release`, so the map download can hold the radio under the same busy flag. 2026-12-22: the link up/down events are also reported to `ov_conn`, for the status bar icon. 2026-12-23: `wifi_aid_claim` / `wifi_aid_release` removed, the radio is claimed, turned on, joined and turned off through `ov_net`. 2026-12-23: name and password are no longer passed in, the job picks the network among the saved ones (the linked one, else the strongest nearby). 2026-12-23: the network time on its own (`wifi_aid_ntp`), also for the automatic updates (`ov_autosync_esp.c`).

@@ -15,6 +15,11 @@ esp_err_t agnss_update(unsigned *accepted, uint32_t *expires);
 /* Only downloads, validates and saves; the receiver is left alone. ESP_OK: the saved copy is the new one.
  * ESP_ERR_NOT_FOUND: what the server gave has no block for now. */
 esp_err_t agnss_download(unsigned timeout_ms, bool (*keep)(void *arg), void *arg);
+/* Seconds since the saved copy was written. false: no copy, or the clock is not set. */
+bool agnss_copy_age(uint32_t *age_s);
+/* Before the card is unmounted: waits for a copy being read or written (a moment) and lets nobody start; open = again. */
+void agnss_card_close(void);
+void agnss_card_open(void);
 /* Saved copy to the receiver, no network; `utc` must be trustworthy. ESP_ERR_NOT_FOUND: no copy, or it has
  * no block for `utc`; ESP_ERR_INVALID_STATE: the receiver cannot be asked. */
 esp_err_t agnss_apply_cached(uint32_t utc, unsigned *accepted, uint32_t *expires, bool (*keep)(void *arg), void *arg);

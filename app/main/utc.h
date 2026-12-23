@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/utc.h
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported unmodified by openvelo; see UPSTREAM.md. */
+ * Modified by openvelo (`utc_from_network`); see UPSTREAM.md. */
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
@@ -19,6 +19,10 @@ void utc_set_rtc(uint8_t ss, uint8_t mm, uint8_t hh, uint8_t dd, uint8_t mon0, u
 
 /* Unix seconds now; false while no source has delivered a date and time. */
 bool utc_now(uint32_t *unix_s);
+
+/* The time last had from the network, or from the phone, at most 48 hours ago; false otherwise. For the GPS receiver: the nRF
+ * RTC can be over an hour off and a wrong time is worse than none. */
+bool utc_from_network(uint32_t *unix_s);
 
 /* Civil date/time (year 2-digit like gps_fix_t) -> unix seconds. */
 uint32_t utc_from_civil(uint16_t year, uint8_t mon, uint8_t day, uint8_t hh, uint8_t mm, uint8_t ss);

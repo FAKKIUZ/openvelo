@@ -1,5 +1,5 @@
 /* Host test of app/main/ov_netkeep_esp.c with real threads: the tick, its task, a rider who changes the networks and another
- * function that takes the radio over, all at once. The radio here is one plain variable, so that ThreadSanitizer (make tsan)
+ * function that takes the radio over, a job that borrows the link, all at once. The radio here is one plain variable, so that ThreadSanitizer (make tsan)
  * reports two users of it at the same time, or the pauses touched by the tick while the task has them.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
@@ -21,7 +21,7 @@
 #define TICKS 20000         /* at least; then until every case was seen, or MOST */
 #define MOST  (TICKS * 100)
 static bool s_radio;                                /* on; of whoever has the radio */
-static atomic_uint s_clock, s_dice, s_tasks, s_links, s_drops, s_taken, s_handed, s_saves;
+static atomic_uint s_clock, s_dice, s_tasks, s_links, s_drops, s_taken, s_handed, s_saves, s_borrowed, s_recalled;
 static atomic_bool s_quit;
 
 static unsigned dice(unsigned n) { return (atomic_fetch_add(&s_dice, 1) * 2654435761u >> 16) % n; }
@@ -130,13 +130,31 @@ static void *other(void *arg)
     return arg;
 }
 
-static bool enough(void) { return s_links > 20 && s_drops > 2 && s_handed > 2 && s_saves > 20; }
+static void *borrower(void *arg)                    /* as ov_autosync_esp.c */
+{
+    while (!atomic_load(&s_quit)) {
+        sched_yield();
+        if (!ov_net_borrow()) continue;
+        atomic_fetch_add(&s_borrowed, 1);
+        for (int k = dice(200); k > 0; k--) {
+            assert(s_radio);                        /* on until it is given back, whoever asks for it */
+            if (!ov_net_borrow_ok()) { atomic_fetch_add(&s_recalled, 1); break; }
+            sched_yield();
+        }
+        assert(s_radio);
+        ov_net_give_back();
+    }
+    return arg;
+}
+
+static bool enough(void) { return s_borrowed > 20 && s_recalled > 2 && s_links > 20 && s_drops > 2 && s_handed > 2 && s_saves > 20; }
 
 int main(void)
 {
-    pthread_t a, b;
+    pthread_t a, b, c;
     ov_wifi_set_init(&s_saved);
     assert(pthread_create(&a, NULL, rider, NULL) == 0 && pthread_create(&b, NULL, other, NULL) == 0);
+    assert(pthread_create(&c, NULL, borrower, NULL) == 0);
     for (int i = 0; i < TICKS || (i < MOST && !enough()); i++) {
         ov_netkeep_tick(true, true, i % 400 >= 380);   /* a ride now and then */
         vTaskDelay(1000);
@@ -144,11 +162,12 @@ int main(void)
     atomic_store(&s_quit, true);
     pthread_join(a, NULL);
     pthread_join(b, NULL);
+    pthread_join(c, NULL);
     ov_netkeep_tick(true, true, true);
     while (atomic_fetch_add(&s_tasks, 0)) sched_yield();
     assert(ov_net_user() == OV_NET_FREE && !ov_net_keeping() && !s_radio);
-    printf("ov_netkeep_mt: %u links, %u dropped, %u takeovers (%u with the radio on), %u changes\n",
-           s_links, s_drops, s_taken, s_handed, s_saves);
+    printf("ov_netkeep_mt: %u links, %u dropped, %u takeovers (%u with the radio on), %u changes, borrowed %u (%u asked back)\n",
+           s_links, s_drops, s_taken, s_handed, s_saves, s_borrowed, s_recalled);
     assert(enough());
     return 0;
 }

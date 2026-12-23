@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/usb_msc.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (USB strings, town sign stopped before the unmount); see UPSTREAM.md. */
+ * Modified by openvelo (USB strings, town sign and GPS data stopped before the unmount); see UPSTREAM.md. */
 #include "ov_townsign.h"
 #include "esp_log.h"
 #include "esp_check.h"
@@ -12,6 +12,7 @@
 
 #include "sdcard.h"
 #include "tracklog.h"
+#include "agnss.h"
 #include "mapview.h"
 #include "board.h"
 #include "usb_msc.h"
@@ -36,6 +37,7 @@ esp_err_t usb_msc_enter(void)
     mapview_close();
     ov_townsign_stop();
     dbglog_shutdown();
+    agnss_card_close();
     ESP_RETURN_ON_ERROR(sdcard_unmount(), TAG, "unmount");
 
     /* re-open the card for TinyUSB's block-level access */

@@ -13,6 +13,13 @@
 #define ESP_ERR_TIMEOUT 0x107
 #endif
 
+#ifndef ESP_ERR_INVALID_RESPONSE
+#define ESP_ERR_INVALID_RESPONSE 0x108
+#endif
+#ifndef ESP_ERR_NOT_FINISHED
+#define ESP_ERR_NOT_FINISHED 0x10C
+#endif
+
 /* FreeRTOS, heap, log */
 #define pdMS_TO_TICKS(ms) (ms)
 #define pdPASS 1

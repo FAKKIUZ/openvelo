@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "dbglog.h"
+#include "agnss.h"
 #include "mapview.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
@@ -389,6 +390,7 @@ bool ov_mapnet_update_install(void)
     mapview_close();
     ov_townsign_stop();
     dbglog_shutdown();
+    agnss_card_close();
     sdcard_unmount();
     vTaskDelay(pdMS_TO_TICKS(500));
     if (!ov_update_flash_start(image, len)) esp_restart();   /* the card is closed: only a restart goes on from here */
@@ -403,6 +405,7 @@ void ov_mapnet_restart(void)
     mapview_close();
     ov_townsign_stop();
     dbglog_shutdown();
+    agnss_card_close();
     if (!s_alive) sdcard_unmount();
     esp_restart();
 }

@@ -99,7 +99,11 @@ static void worker(void *arg)
     bool linked = w && search(w, &net);
     if (w) wipe(w, sizeof *w);
     free(w);
-    if (linked) stay(&net);
+    if (linked) {
+        ov_net_lend();
+        stay(&net);
+        while (!ov_net_reclaim()) vTaskDelay(pdMS_TO_TICKS(LOOK_MS / 5));   /* ov_autosync_esp.c ends its step first */
+    }
     else ov_netkeep_failed(&s_keep, now_ms());   /* also when interrupted: the next line, or the tick, starts it over */
     wipe(&net, sizeof net);
     if (ov_net_user() != OV_NET_KEEP) ov_netkeep_taken(&s_keep);

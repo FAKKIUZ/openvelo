@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/utc.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported unmodified by openvelo; see UPSTREAM.md. */
+ * Modified by openvelo (`utc_from_network`); see UPSTREAM.md. */
 #include "freertos/FreeRTOS.h"
 #include "esp_timer.h"
 #include "utc.h"
@@ -64,6 +64,18 @@ static bool gps_date_ok(const gps_fix_t *g)
 {
     return g->year >= 20 && g->mon >= 1 && g->mon <= 12 && g->day >= 1 && g->day <= 31 &&
            g->hh <= 23 && g->mm <= 59 && g->ss <= 60;
+}
+
+bool utc_from_network(uint32_t *unix_s)
+{
+    int64_t us = esp_timer_get_time();
+    taskENTER_CRITICAL(&s_mux);
+    uint32_t net = s_network_utc;
+    int64_t elapsed = us - s_network_us;
+    taskEXIT_CRITICAL(&s_mux);
+    if (!net || elapsed < 0 || elapsed >= 48LL * 3600 * 1000000) return false;
+    *unix_s = net + (uint32_t)(elapsed / 1000000);
+    return true;
 }
 
 bool utc_now(uint32_t *unix_s)

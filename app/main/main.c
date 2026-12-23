@@ -38,6 +38,8 @@
 #include "ov_autobl.h"
 #include "ov_power.h"
 #include "ov_store.h"
+#include "agnss.h"
+#include "ov_autosync_esp.h"
 #include "ov_netkeep.h"
 #include "ov_netkeep_esp.h"
 #include "ov_mapnet.h"
@@ -142,6 +144,7 @@ static void enter_usb_mode(void)
         ui_show_usb_mode();
     } else {
         ESP_LOGW(TAG, "USB mode failed");
+        agnss_card_open();
         ov_townsign_resume();
     }
 }
@@ -438,13 +441,17 @@ static void on_gps(const gps_fix_t *fix, void *ctx)
     }
 }
 
-/* The idle Wi-Fi link, once a second, by app_main() when everything is loaded. */
+#define AUTO_UPDATES false   /* until its switch is in the settings: no server is asked by itself before the owner can say no */
+
+/* The idle Wi-Fi link and what is updated through it, once a second, by app_main() when everything is loaded. */
 static void net_tick(void)
 {
     static bool before;
     const ov_netkeep_unit_t u = { .lit = s_screen_released, .charging = ui_charge_screen_active(), .logo = ui_boot_active(),
                                   .card = sdcard_info()->mounted };
-    ov_netkeep_tick(ov_netkeep_ready(&u, &before), config_get()->wifi_on, ride_mode() != RIDE_IDLE);
+    bool ready = ov_netkeep_ready(&u, &before), riding = ride_mode() != RIDE_IDLE;
+    ov_autosync_tick(ready, AUTO_UPDATES, riding);   /* first: a ride tells it to stop before the link asks for itself back */
+    ov_netkeep_tick(ready, config_get()->wifi_on, riding);
 }
 
 /* cJSON makes hundreds of pieces under CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL: a map catalog took over 30 KB of internal RAM */

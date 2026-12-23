@@ -93,13 +93,37 @@ static esp_err_t join_saved(job_t *j)
     return tried ? ESP_ERR_TIMEOUT : ESP_ERR_NOT_FOUND;
 }
 
+esp_err_t wifi_aid_ntp(bool (*keep)(void *arg), void *arg)
+{
+    esp_sntp_config_t ntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+    esp_err_t err = esp_netif_sntp_init(&ntp);
+    if (err != ESP_OK) return err;
+    err = ESP_ERR_TIMEOUT;
+    for (int i = 0; i < 120 && err != ESP_OK; i++) {
+        if (!keep(arg)) { err = ESP_ERR_NOT_FINISHED; break; }
+        err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(250)) == ESP_OK ? ESP_OK : ESP_ERR_TIMEOUT;
+    }
+    time_t now = time(NULL);
+    esp_netif_sntp_deinit();
+    if (err != ESP_OK) return err;
+    if (now < 1704067200 || now > UINT32_MAX) return ESP_ERR_INVALID_RESPONSE;
+    utc_set_network((uint32_t)now);
+    return ESP_OK;
+}
+
+/* the signal icon follows meanwhile; once joined the job is not stopped */
+static bool poll_signal(void *arg)
+{
+    (void)arg;
+    ov_conn_sta_poll();
+    return true;
+}
+
 static void worker(void *arg)
 {
     job_t *j = arg;
-    bool sntp = false;
     esp_err_t err;
     status("Connecting to Wi-Fi...");
-#define TRY(expr) do { err = (expr); if (err != ESP_OK) goto fail; } while (0)
     err = ov_net_sta_on(go_on, j);
     if (err == ESP_ERR_TIMEOUT) {   /* the idle link has not let go, or stopped */
         status("Wi-Fi busy, retry shortly");
@@ -121,24 +145,16 @@ static void worker(void *arg)
     }
     if (err != ESP_OK) goto fail;
     status("Wi-Fi connected. Getting UTC from NTP...");
-    esp_sntp_config_t ntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
-    TRY(esp_netif_sntp_init(&ntp));
-    sntp = true;
-    err = ESP_ERR_TIMEOUT;
-    for (int i = 0; i < 30 && err != ESP_OK; i++) {   /* 30 s, the signal icon follows meanwhile */
-        err = esp_netif_sntp_sync_wait(pdMS_TO_TICKS(1000));
-        ov_conn_sta_poll();
-    }
-    if (err != ESP_OK) {
+    err = wifi_aid_ntp(poll_signal, NULL);
+    if (err == ESP_ERR_TIMEOUT) {
         status("NTP timeout. Check Internet / UDP 123. GPS time not sent.");
         goto done;
     }
-    time_t now = time(NULL);
-    if (now < 1704067200 || now > UINT32_MAX) {
+    if (err == ESP_ERR_INVALID_RESPONSE) {
         status("Invalid network time. GPS time not sent.");
         goto done;
     }
-    utc_set_network((uint32_t)now);
+    if (err != ESP_OK) goto fail;
     status("UTC synchronized. Waiting for GPS acknowledgement...");
     err = gps_assist_utc((uint32_t)time(NULL));
     if (err == ESP_OK && j->epo) {
@@ -157,11 +173,9 @@ fail: {
     status(message);
 }
 done:
-    if (sntp) esp_netif_sntp_deinit();
     discard(j);
     ov_net_end(OV_NET_TIME);
     vTaskDelete(NULL);
-#undef TRY
 }
 
 static esp_err_t start(bool epo)

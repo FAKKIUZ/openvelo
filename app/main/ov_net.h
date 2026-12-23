@@ -33,6 +33,15 @@ bool ov_net_decline(ov_net_user_t who);    /* `who` gives up, the task turns the
 esp_err_t ov_net_keep_on(void);            /* like ov_net_sta_on(), only for that task */
 void ov_net_keep_end(void);                /* its last call, instead of ov_net_end(): on for the new user, else off */
 
+/* The idle link lent to one job of ours that works by itself: the radio stays of OV_NET_KEEP, so a function that claims it
+ * still gets it at once. The task of the link lends it once joined and has it back before it lets go of the radio. */
+void ov_net_lend(void);
+bool ov_net_reclaim(void);                 /* false: still in use; the job is told, ask again */
+bool ov_net_lent(void);                    /* there to be borrowed */
+bool ov_net_borrow(void);                  /* true: until ov_net_give_back() the network does not go away by our doing */
+bool ov_net_borrow_ok(void);               /* asked by the borrower between two steps; false: give it back */
+void ov_net_give_back(void);
+
 /* The radio itself, in ov_net_esp.c. Only between claim and release, all from the same task. */
 /* Ready to search or join, perhaps already joined (see ov_net_sta_linked). On an error everything is off again, or, with
  * ESP_ERR_TIMEOUT, the task of the idle link has not let go, or `keep` (may be NULL), asked meanwhile, said false. */

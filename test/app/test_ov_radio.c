@@ -326,7 +326,16 @@ void esp_restart(void) { closing(); assert(s_card_closed); s_restarted = true; l
 void mapview_close(void) { closing(); }
 void ov_townsign_stop(void) {}
 void dbglog_shutdown(void) {}
-esp_err_t sdcard_unmount(void) { closing(); s_card_closed = true; return ESP_OK; }
+static bool s_gps_data_closed;
+void agnss_card_close(void) { closing(); s_gps_data_closed = true; }
+esp_err_t sdcard_unmount(void)
+{
+    closing();
+    assert(s_gps_data_closed);
+    s_gps_data_closed = false;
+    s_card_closed = true;
+    return ESP_OK;
+}
 const sdcard_info_t *sdcard_info(void) { abort(); }
 esp_err_t esp_vfs_fat_info(const char *path, uint64_t *total, uint64_t *free_) { abort(); }
 
@@ -488,6 +497,7 @@ static void pick(void)
     picks("near", 0);
 }
 
+static void kept(const char *name);
 static void stop_time(void) { wifi_aid_stop(); }
 static void stop_and_back(void)    /* the rider leaves the page and opens it again before the job has looked */
 {
@@ -520,6 +530,22 @@ static void leave_time(void)
     run();
     all_off();
     assert(f.waited == 15000 && f.joins == 1 && f.utc == 1 && !strcmp(f.ssid, "hidden"));
+}
+
+static bool three_times(void *arg) { return ++*(int *)arg <= 3; }
+
+/* the time alone, on the idle link: told to stop, it leaves nothing on */
+static void ntp(void)
+{
+    kept("home");
+    int asked = 0;
+    f.no_time = true;
+    assert(wifi_aid_ntp(three_times, &asked) == ESP_ERR_NOT_FINISHED && asked == 4 && !f.sntp && !f.utc);
+    f.no_time = false;
+    asked = 0;
+    assert(wifi_aid_ntp(three_times, &asked) == ESP_OK && !f.sntp && f.utc == 1);
+    ov_net_keep_end();
+    all_off();
 }
 
 static void aid(void)
@@ -559,6 +585,7 @@ static void aid(void)
         all_off();
         assert(f.utc == 0 && said("Wi-Fi failed") && f.waited == (i ? 15000 : 0));
     }
+    ntp();
     pick();
     leave_time();
     save(1, "home", NULL, NULL);

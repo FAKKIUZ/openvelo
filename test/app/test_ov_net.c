@@ -125,6 +125,21 @@ static void waiting(void)
     ov_net_release(OV_NET_MAPS);
 }
 
+/* the idle link lent: borrowed by one, and back only when that one has finished */
+static void lending(void)
+{
+    assert(!ov_net_lent() && !ov_net_borrow() && !ov_net_borrow_ok() && ov_net_reclaim());   /* nothing lent */
+    ov_net_lend();
+    assert(ov_net_lent() && ov_net_borrow() && !ov_net_lent() && !ov_net_borrow() && ov_net_borrow_ok());
+    ov_net_give_back();
+    assert(ov_net_lent() && !ov_net_borrow_ok() && ov_net_borrow());
+    assert(!ov_net_reclaim() && !ov_net_borrow_ok() && !ov_net_reclaim());
+    ov_net_give_back();
+    assert(!ov_net_lent() && !ov_net_borrow() && ov_net_reclaim());
+    ov_net_lend();
+    assert(ov_net_reclaim() && !ov_net_borrow());
+}
+
 int main(void)
 {
     static const ov_net_user_t all[] = { OV_NET_TIME, OV_NET_SCAN, OV_NET_MAPS, OV_NET_PHONE };
@@ -147,6 +162,7 @@ int main(void)
 
     waiting();
     giving_way();
+    lending();
 
     pthread_t t[N];
     for (int i = 0; i < N; i++) assert(pthread_create(&t[i], NULL, task, (void *)&all[i]) == 0);

@@ -58,3 +58,23 @@ bool ov_net_in_use(void)
 }
 
 bool ov_net_keeping(void) { return atomic_load(&s_state) & KEEPER; }
+
+/* the idle link lent; WANTED: in use, and its task wants it back */
+enum { NOT_LENT, LENT, USED, WANTED };
+static atomic_int s_lent = NOT_LENT;
+
+static bool lent_from(int from, int to) { return atomic_compare_exchange_strong(&s_lent, &from, to); }
+
+void ov_net_lend(void) { atomic_store(&s_lent, LENT); }
+bool ov_net_reclaim(void)
+{
+    if (lent_from(USED, WANTED)) return false;
+    return lent_from(LENT, NOT_LENT) || atomic_load(&s_lent) == NOT_LENT;
+}
+bool ov_net_lent(void) { return atomic_load(&s_lent) == LENT; }
+bool ov_net_borrow(void) { return lent_from(LENT, USED); }
+bool ov_net_borrow_ok(void) { return atomic_load(&s_lent) == USED; }
+void ov_net_give_back(void)
+{
+    if (!lent_from(USED, LENT)) atomic_store(&s_lent, NOT_LENT);
+}

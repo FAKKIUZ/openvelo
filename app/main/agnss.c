@@ -8,6 +8,10 @@
 #include <stdlib.h>
 #include <time.h>
 #include <errno.h>
+#include <stdatomic.h>
+#include <sys/stat.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
@@ -23,6 +27,12 @@ static const char *TAG = "agnss";
 #define CACHE_TMP OV_CACHE_DIR "/agnss.download"
 #define CACHE_OLD OV_CACHE_DIR "/agnss.previous"
 #define MAX_ARCHIVE (256 * 1024)
+#define CLOCK_SET 1704067200   /* 2024: any date before it is a clock never set */
+
+/* the card is of one at a time: who reads or writes the copy, or who unmounts it */
+static atomic_bool s_card;
+void agnss_card_close(void) { while (atomic_exchange(&s_card, true)) vTaskDelay(pdMS_TO_TICKS(10)); }
+void agnss_card_open(void) { atomic_store(&s_card, false); }
 
 typedef bool (*keep_t)(void *arg);
 static bool stopped(keep_t keep, void *arg) { return keep && !keep(arg); }
@@ -45,7 +55,7 @@ static esp_err_t send_set(const uint8_t *data, unsigned *accepted, keep_t keep, 
 static esp_err_t select_set(const uint8_t *archive, size_t size, uint32_t utc, uint8_t **set, uint32_t *expires)
 {
     *expires = 0;
-    if (utc < 1704067200) return ESP_ERR_INVALID_ARG;
+    if (utc < CLOCK_SET) return ESP_ERR_INVALID_ARG;
     *set = malloc(EPO_GPS_SET_SIZE);
     if (!*set) return ESP_ERR_NO_MEM;
     int valid = epo_select_gps(archive, size, utc, *set, expires);
@@ -65,7 +75,7 @@ static esp_err_t send_to_gps(const uint8_t *set, uint32_t utc, unsigned *accepte
     return err == ESP_OK ? send_set(set, accepted, keep, arg) : err;
 }
 
-static size_t read_cache(uint8_t *data)
+static size_t read_copy(uint8_t *data)
 {
     FILE *f = fopen(CACHE, "rb");
     if (!f) f = fopen(CACHE_OLD, "rb"); /* interrupted FAT rename */
@@ -76,7 +86,7 @@ static size_t read_cache(uint8_t *data)
     return ok ? n : 0;
 }
 
-static bool save_cache(const uint8_t *data, size_t n)
+static bool save_copy(const uint8_t *data, size_t n)
 {
     if (!ov_store_dir(OV_CACHE_DIR)) { ESP_LOGW(TAG, "no openvelo/ folder: EPO not cached"); return false; }
     FILE *f = fopen(CACHE_TMP, "wb");
@@ -95,6 +105,35 @@ static bool save_cache(const uint8_t *data, size_t n)
     if (ok) { remove(CACHE_OLD); ESP_LOGI(TAG, "Cached %u bytes", (unsigned)n); }
     else { remove(CACHE_TMP); ESP_LOGW(TAG, "Could not save EPO cache"); }
     return ok;
+}
+
+/* unmounted: as without a copy */
+static size_t read_cache(uint8_t *data)
+{
+    if (atomic_exchange(&s_card, true)) return 0;
+    size_t n = read_copy(data);
+    agnss_card_open();
+    return n;
+}
+
+static bool save_cache(const uint8_t *data, size_t n)
+{
+    if (atomic_exchange(&s_card, true)) return false;
+    bool ok = save_copy(data, n);
+    agnss_card_open();
+    return ok;
+}
+
+bool agnss_copy_age(uint32_t *age_s)
+{
+    struct stat st;
+    time_t now = time(NULL);
+    if (now < CLOCK_SET || atomic_exchange(&s_card, true)) return false;
+    bool ok = stat(CACHE, &st) == 0;
+    agnss_card_open();
+    if (!ok || st.st_mtime > now) return false;   /* written with a clock that was ahead: its age is not known */
+    *age_s = (uint32_t)(now - st.st_mtime);
+    return true;
 }
 
 static esp_err_t download(uint8_t *data, size_t *size, unsigned timeout_ms, keep_t keep, void *arg)
@@ -148,7 +187,7 @@ esp_err_t agnss_update(unsigned *accepted, uint32_t *expires)
         size = read_cache(archive);
     }
     time_t utc = time(NULL);
-    if (size && utc >= 1704067200 && utc <= UINT32_MAX) {
+    if (size && utc >= CLOCK_SET && utc <= UINT32_MAX) {
         uint8_t *set;
         err = select_set(archive, size, (uint32_t)utc, &set, expires);
         if (err == ESP_OK) {
@@ -165,13 +204,14 @@ esp_err_t agnss_update(unsigned *accepted, uint32_t *expires)
 esp_err_t agnss_download(unsigned timeout_ms, keep_t keep, void *arg)
 {
     if (stopped(keep, arg)) return ESP_ERR_NOT_FINISHED;
+    if (time(NULL) < CLOCK_SET) return ESP_ERR_INVALID_ARG;   /* nothing could be checked against it */
     uint8_t *archive = heap_caps_malloc(MAX_ARCHIVE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT), *set;
     if (!archive) return ESP_ERR_NO_MEM;
     size_t size = 0;
     uint32_t expires;
     esp_err_t err = download(archive, &size, timeout_ms, keep, arg);
     time_t utc = time(NULL);
-    if (err == ESP_OK) err = utc > 0 && utc <= UINT32_MAX ? select_set(archive, size, (uint32_t)utc, &set, &expires) : ESP_ERR_INVALID_ARG;
+    if (err == ESP_OK) err = utc >= CLOCK_SET && utc <= UINT32_MAX ? select_set(archive, size, (uint32_t)utc, &set, &expires) : ESP_ERR_INVALID_ARG;
     if (err == ESP_OK) {
         free(set);
         if (!save_cache(archive, size)) err = ESP_FAIL;

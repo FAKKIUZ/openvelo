@@ -7,8 +7,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <utime.h>
 #include "esp_err.h"
 #include "esp_heap_caps.h"
+#include "agnss.h"
 #include "epo.h"
 #include "gps.h"
 #include "ov_store.h"
@@ -75,8 +77,11 @@ static esp_err_t answer(void) { return f.refuse_at && f.utcs + f.records >= f.re
 esp_err_t gps_assist_utc(uint32_t t) { assert(t == s_time); f.utcs++; return answer(); }
 esp_err_t gps_assist_epo(const uint8_t r[72]) { assert(epo_record_valid(r)); f.records++; return answer(); }
 bool ov_store_dir(const char *dir) { return !f.no_store; }
-static time_t now(void) { return s_time; }
-#define time(p) now()
+#define pdMS_TO_TICKS(ms) (ms)
+static int s_delays;
+void vTaskDelay(unsigned ms) { if (++s_delays == 3) agnss_card_open(); }   /* the reader ends */
+static time_t fake_now(void) { return s_time; }
+#define time(p) fake_now()
 
 #include "../../app/main/agnss.c"
 
@@ -197,12 +202,47 @@ static void stop(void)
     forget();
 }
 
+static bool age_is(uint32_t s)
+{
+    uint32_t age;
+    struct utimbuf t = { UTC, UTC };
+    if (utime(CACHE, &t) != 0) assert(errno == ENOENT);
+    return agnss_copy_age(&age) && age == s;
+}
+
+static void age(void)
+{
+    forget(); reset();
+    assert(!age_is(0));                                /* no copy */
+    assert(agnss_download(5000, NULL, NULL) == ESP_OK && age_is(0));
+    s_time += 90000; assert(age_is(90000));
+    s_time = UTC - 1; assert(!age_is(0));              /* the clock was ahead when it was saved, or is not set */
+    s_time = 1000;    assert(!age_is(0));
+}
+
+/* the card goes to the PC: nothing is read or written until it is back */
+static void card(void)
+{
+    forget(); reset(); f.left = 1000;
+    assert(agnss_download(5000, NULL, NULL) == ESP_OK);
+    agnss_card_close();
+    assert(!s_delays && !age_is(0) && copy() == ESP_ERR_NOT_FOUND && agnss_download(5000, NULL, NULL) == ESP_FAIL);
+    assert(by_hand() == ESP_OK && s_ok == 32);         /* what comes from the network still goes to the receiver */
+    agnss_card_close();                                /* in use: it waits */
+    assert(s_delays == 3);
+    agnss_card_open();
+    assert(age_is(0) && copy() == ESP_OK);
+    forget();
+}
+
 int main(void)
 {
     make_archive(HOUR0);
     button();
     halves();
     stop();
+    age();
+    card();
     puts("test_agnss: ok");
     return 0;
 }

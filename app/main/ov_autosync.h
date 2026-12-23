@@ -31,7 +31,7 @@ typedef struct {
     bool in_use;       /* ov_net_in_use(): a function has the radio, perhaps the same job asked by hand */
     bool linked;       /* the idle link is up */
     bool fix;          /* the receiver has its position: the saved copy is of no use to it */
-    uint32_t utc;      /* Unix time, 0 = not known */
+    uint32_t utc;      /* Unix time, 0 = not known for sure: the nRF RTC alone does not count */
 } ov_autosync_in_t;
 
 /* Also while a job runs, with in_use false: once it says false the job has to stop. */
