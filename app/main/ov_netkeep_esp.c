@@ -103,8 +103,9 @@ static void worker(void *arg)
     else ov_netkeep_failed(&s_keep, now_ms());   /* also when interrupted: the next line, or the tick, starts it over */
     wipe(&net, sizeof net);
     if (ov_net_user() != OV_NET_KEEP) ov_netkeep_taken(&s_keep);
-    ESP_LOGI(TAG, "%s, stack left %u", linked ? "link over" : "no link", (unsigned)uxTaskGetStackHighWaterMark(NULL));
     ov_net_keep_end();
+    /* after the radio is off: its stack counts too, and the time of this line says how long it took */
+    ESP_LOGI(TAG, "%s, stack left %u", linked ? "link over" : "no link", (unsigned)uxTaskGetStackHighWaterMark(NULL));
     atomic_store(&s_alive, false);   /* last: from here on the state is of the tick */
     vTaskDelete(NULL);
 }
