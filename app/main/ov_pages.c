@@ -5484,10 +5484,7 @@ static void services_build(lv_obj_t *root, int arg)
     if (s_phone_drawn != PHONE_HIDDEN) val_row(list, "Telefono", NULL, phone_text(s_phone_drawn), phone_cb, NULL);
     val_row(list, "Notifiche", NULL, "", notif_cb, NULL);
     val_row(list, "Percorsi e nomi", NULL, "", receive_cb, NULL);
-    if (ov_bt_available()) {
-        info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi, che si accende solo quando serve. Strava non è ancora disponibile.");
-    } else
-        info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi, che si accende solo quando serve. Bluetooth e Strava non sono ancora disponibili.");
+    info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi. Fuori dalla corsa il Wi-Fi si collega da solo alle reti salvate; quando parti si spegne. Strava non è ancora disponibile.");
 }
 
 static void keys_async(void *u) { (void)u; push(keys_build, 0, NULL, page_closed); }
