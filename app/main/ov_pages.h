@@ -29,6 +29,7 @@ void ov_pages_open_pause(void);   /* during a ride: resume, route, sensors, end 
  * ("Fascia cardio scollegata"). Not riding: forgets what was live. */
 bool ov_pages_sensor_lost(bool riding, char *out, unsigned n);
 bool ov_pages_active(void);
+bool ov_pages_news_open(void);   /* the window of a new version is over Home: the left key closes it */
 void ov_pages_close_all(void);
 /* Physical keys while a page is open. Returns true when the key was used (the left key goes back). */
 bool ov_pages_key(uint8_t key, uint8_t evt);

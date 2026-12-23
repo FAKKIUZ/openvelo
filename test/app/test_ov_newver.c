@@ -9,12 +9,15 @@
 static uint8_t s_card[64];
 static size_t s_len;
 static bool s_ready = true, s_broken, s_full;
-static int s_saves;
+static int s_saves, s_loads;
+static int64_t s_us;
+int64_t esp_timer_get_time(void) { return s_us; }
 static void (*s_during)(void);   /* another task, while this one is writing */
 
 size_t ov_store_load_checked(const char *name, void *data, size_t size, bool *failed)
 {
     assert(!strcmp(name, "newver"));
+    s_loads++;
     *failed = !s_ready || s_broken;
     if (*failed || s_len > size) return 0;
     memcpy(data, s_card, s_len);
@@ -37,7 +40,7 @@ bool ov_store_save_cache(const char *name, const void *data, size_t len)
     return true;
 }
 
-static void power_on(void) { memset(&s, 0xA5, sizeof s); s_loaded = false; }
+static void power_on(void) { memset(&s, 0xA5, sizeof s); s_loaded = false; s_retry_at = 0; }
 static void new_card(void) { s_len = 0; power_on(); }
 
 static char v[OV_NEWVER_LEN];
@@ -117,12 +120,27 @@ static void card(void)
     s_ready = s_broken = true;
     assert(!ov_newver_found("0.4.0", UTC) && s_saves == saves);
     s_broken = false;
-    assert(ov_newver_available("0.2.0", v) && !strcmp(v, "0.3.0") && !ov_newver_take("0.2.0", v));
+    int loads = s_loads;
+    s_us += RETRY_US - 1;                                  /* the screen does not read the card at every look */
+    assert(!ov_newver_available("0.2.0", v) && !ov_newver_take("0.2.0", v) && s_loads == loads);
+    s_us++;
+    assert(ov_newver_available("0.2.0", v) && s_loads == loads + 1 && !strcmp(v, "0.3.0") && !ov_newver_take("0.2.0", v));
     s_full = true;                                         /* not saved: still once until the restart */
     assert(ov_newver_found("0.4.0", UTC) && ov_newver_take("0.2.0", v) && !ov_newver_take("0.2.0", v));
     s_full = false;
     power_on();
     assert(ov_newver_available("0.2.0", v) && !strcmp(v, "0.3.0"));
+}
+
+/* the wait is for the screen only: the check still reaches the card, and what it finds is seen at once */
+static void found_meanwhile(void)
+{
+    new_card();
+    s_ready = false;
+    assert(!ov_newver_available("0.2.0", v));
+    s_ready = true;
+    assert(!ov_newver_available("0.2.0", v));
+    assert(ov_newver_found("0.3.0", UTC) && ov_newver_take("0.2.0", v) && !strcmp(v, "0.3.0"));
 }
 
 /* the screen announces the version while the other task is still writing: the card ends with both */
@@ -162,6 +180,7 @@ int main(void)
     writes();
     bad();
     card();
+    found_meanwhile();
     together();
     threads();
     puts("ov_newver: all passed");

@@ -53,6 +53,7 @@
 #include "esp_timer.h"
 #include "stats.h"
 #include "dbglog.h"
+#include "ov_newver.h"
 #include "ov_townsign.h"
 #include "ov_nav.h"
 #include "mapview.h"
@@ -97,6 +98,7 @@ static lv_timer_t *s_tick, *s_hint;
 static int s_hint_phase;       /* 0: next tick opens the row, 1: closes it; back to 0 at every start */
 static lv_obj_t *s_hint_row;   /* the row the hint is moving: put back at 0 when the hint is cut short */
 static lv_obj_t *s_dlg;
+static bool s_dlg_news;        /* s_dlg is the one of a new version, over Home */
 static void (*s_start)(void), (*s_end)(void);
 
 /* ---- small widgets ----------------------------------------------------------- */
@@ -309,6 +311,7 @@ static void uflow_build(lv_obj_t *root, int arg);
 static void uflow_back_async(void *u);
 
 bool ov_pages_active(void) { return s_depth > 0; }
+bool ov_pages_news_open(void) { return !s_depth && s_dlg && s_dlg_news; }
 
 void ov_pages_close_all(void)
 {
@@ -318,6 +321,11 @@ void ov_pages_close_all(void)
 
 bool ov_pages_key(uint8_t key, uint8_t evt)
 {
+    if (ov_pages_news_open() && key == KEY_NEXT_PAGE && evt == KEY_EVT_CLICK) {   /* left key: "Dopo" */
+        lv_obj_delete(s_dlg);
+        s_dlg = NULL;
+        return true;
+    }
     if (!s_depth) return false;
     if (s_depth == 1 && s_st[0].build == pause_build) {   /* paused: right key resumes, the others do nothing */
         if (evt == KEY_EVT_CLICK && key == KEY_RIDE && !s_dlg) {
@@ -374,10 +382,11 @@ static void dlg_ok_async(void *u)
 static void dlg_ok_cb(lv_event_t *e) { (void)e; lv_async_call(dlg_ok_async, NULL); }
 
 /* destructive: red button; otherwise blue. text is the explanation. */
-static void confirm(const char *title, const char *text, const char *ok_text, bool destructive,
-                    void (*ok)(int), int arg)
+static void ask(const char *title, const char *text, const char *ok_text, const char *no_text, bool destructive,
+                void (*ok)(int), int arg)
 {
     if (s_dlg) return;
+    s_dlg_news = false;
     ov_beep_alert(OV_TONE_CLICK);   /* a question: the short beep of "Spegnere?" */
     s_dlg_ok = ok;
     s_dlg_arg = arg;
@@ -408,13 +417,18 @@ static void confirm(const char *title, const char *text, const char *ok_text, bo
     }
     if (!ok) { ov_button(c, B_MAIN, NULL, ok_text, BTN_H_SMALL, dlg_cancel_cb, NULL); return; }   /* a notice */
     ov_button(c, destructive ? B_RED : B_MAIN, NULL, ok_text, BTN_H_SMALL, dlg_ok_cb, NULL);
-    ov_button(c, B_SOFT, NULL, "Annulla", BTN_H_SMALL, dlg_cancel_cb, NULL);
+    ov_button(c, B_SOFT, NULL, no_text, BTN_H_SMALL, dlg_cancel_cb, NULL);
+}
+static void confirm(const char *title, const char *text, const char *ok_text, bool destructive, void (*ok)(int), int arg)
+{
+    ask(title, text, ok_text, "Annulla", destructive, ok, arg);
 }
 
 /* ---- the "i" in a title: what used to be a line of help at the bottom of the page ---- */
 static void info_cb(lv_event_t *e)
 {
     if (s_dlg) return;
+    s_dlg_news = false;
     lv_obj_t *bar = lv_obj_get_parent(lv_event_get_current_target(e));
     s_dlg = plain(lv_layer_top());
     lv_obj_set_size(s_dlg, LCD_H_RES, LCD_V_RES);
@@ -4921,6 +4935,19 @@ static void about_build(lv_obj_t *root, int arg)
 static void update_async(void *u) { (void)u; push(update_build, 0, NULL, NULL); }
 static void update_cb(lv_event_t *e) { (void)e; lv_async_call(update_async, NULL); }
 
+/* a new version is told once, on Home; if this is not the moment it waits (the row in Sistema is there at once) */
+static void news_ok(int unused) { (void)unused; update_async(NULL); }
+static void news_cb(lv_timer_t *t)
+{
+    (void)t;
+    char v[OV_NEWVER_LEN], text[160];
+    if (!config_get()->auto_update || s_dlg || !ui_home_free()) return;
+    if (!ov_newver_take(esp_app_get_description()->version, v)) return;
+    snprintf(text, sizeof text, ov_tr("Versione %s. La trovi anche in Impostazioni > Sistema > Aggiornamento."), v);
+    ask("Aggiornamento disponibile", text, "Vedi", "Dopo", false, news_ok, 0);
+    s_dlg_news = true;
+}
+
 static void about_async(void *u) { (void)u; push(about_build, 0, NULL, NULL); }
 static void about_cb(lv_event_t *e) { (void)e; lv_async_call(about_async, NULL); }
 
@@ -4931,9 +4958,11 @@ static void diag_async(void *u)
 }
 static void diag_cb(lv_event_t *e) { (void)e; lv_async_call(diag_async, NULL); }
 
+static char s_sys_ver[OV_NEWVER_LEN];   /* the new version in the row, "" = none */
 static void system_set_build(lv_obj_t *root, int arg)
 {
     (void)arg;
+    ov_newver_available(esp_app_get_description()->version, s_sys_ver);
     title_bar(root, "Sistema");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
     if (!ov_store_ready()) val_row(list, "Prepara la memoria", NULL, "", store_cb, NULL);
@@ -4941,13 +4970,19 @@ static void system_set_build(lv_obj_t *root, int arg)
     val_row(list, "Azzera statistiche", NULL, "", stats_cb, NULL);
     tog_row(list, "Registro tecnico", config_get()->debug_log, debug_cb, NULL);
     val_row(list, "Informazioni", NULL, "", about_cb, NULL);
-    val_row(list, "Aggiornamento", NULL, "", update_cb, NULL);
+    val_row(list, "Aggiornamento", s_sys_ver[0] ? "Aggiornamento disponibile" : NULL, s_sys_ver, update_cb, NULL);
     val_row(list, "Aiuto GPS", NULL, "", wifi_run_cb, (void *)(intptr_t)1);
     val_row(list, "Diagnostica", NULL, "", diag_cb, NULL);
     val_row(list, "Ripristina impostazioni", NULL, "", reset_cb, NULL);
     info(root, "Aiuto GPS fa agganciare i satelliti pi\xC3\xB9 in fretta. Azzerare le statistiche o ripristinare le impostazioni non cancella corse e percorsi.");
 }
-static void system_set_async(void *u) { (void)u; push(system_set_build, 0, NULL, NULL); }
+static void system_set_tick(void)
+{
+    char v[OV_NEWVER_LEN];
+    ov_newver_available(esp_app_get_description()->version, v);
+    if (!s_dlg && strcmp(v, s_sys_ver)) rebuild_top();
+}
+static void system_set_async(void *u) { (void)u; push(system_set_build, 0, system_set_tick, NULL); }
 static void system_set_cb(lv_event_t *e) { (void)e; lv_async_call(system_set_async, NULL); }
 
 static void climb_on_cb(lv_event_t *e)
@@ -5498,7 +5533,7 @@ static void services_build(lv_obj_t *root, int arg)
     if (s_phone_drawn != PHONE_HIDDEN) val_row(list, "Telefono", NULL, phone_text(s_phone_drawn), phone_cb, NULL);
     val_row(list, "Notifiche", NULL, "", notif_cb, NULL);
     val_row(list, "Percorsi e nomi", NULL, "", receive_cb, NULL);
-    info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi. Fuori dalla corsa il Wi-Fi si collega da solo alle reti salvate; quando parti si spegne. Con gli aggiornamenti automatici, ora e dati GPS si aggiornano da soli via Internet. Strava non è ancora disponibile.");
+    info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi. Fuori dalla corsa il Wi-Fi si collega da solo alle reti salvate; quando parti si spegne. Con gli aggiornamenti automatici, ora, dati GPS e avviso di nuove versioni arrivano da Internet; niente si installa da solo. Strava non è ancora disponibile.");
 }
 
 static void keys_async(void *u) { (void)u; push(keys_build, 0, NULL, page_closed); }
@@ -5557,6 +5592,7 @@ void ov_pages_init(void (*start_ride)(void), void (*end_ride)(void))
     s_start = start_ride;
     s_end = end_ride;
     lv_timer_create(phone_names_cb, 700, NULL);
+    lv_timer_create(news_cb, 3000, NULL);
 }
 
 /* ---- control centre: pulled down from the status bar -------------------------------- */

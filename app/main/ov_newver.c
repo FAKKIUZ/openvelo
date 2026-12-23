@@ -2,12 +2,14 @@
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_timer.h"
 #include "ov_newver.h"
 #include "ov_store.h"
 #include "ov_update.h"
 
 #define NAME   "newver"
 #define FORMAT 1
+#define RETRY_US (30 * 1000000LL)   /* the screen asks every few seconds: a card that is not ready is not read each time */
 #define SAME_S 3600   /* the same answer again within this time is not written to the card */
 
 typedef struct {
@@ -21,6 +23,7 @@ _Static_assert(sizeof ((ov_update_t *)0)->version == OV_NEWVER_LEN, "a version o
 
 static state_t s;
 static bool s_loaded;
+static int64_t s_retry_at;        /* after a failed read, for the screen only */
 static unsigned s_rev;            /* changes with s */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;   /* all of the above; never held on the card */
 
@@ -82,10 +85,17 @@ bool ov_newver_found(const char *latest, uint32_t utc)
 static bool newer(const char *installed, char out[OV_NEWVER_LEN], bool take)
 {
     out[0] = 0;
-    if (!load()) return false;
+    int64_t now = esp_timer_get_time();
     taskENTER_CRITICAL(&s_mux);
+    bool wait = !s_loaded && now < s_retry_at;
+    taskEXIT_CRITICAL(&s_mux);
+    if (wait) return false;
+    bool ok = load();
+    taskENTER_CRITICAL(&s_mux);
+    if (!ok) s_retry_at = now + RETRY_US;
     state_t t = s;
     taskEXIT_CRITICAL(&s_mux);
+    if (!ok) return false;
     if (!t.latest[0] || ov_update_cmp(t.latest, installed) <= 0) return false;
     if (take) {
         if (!strcmp(t.latest, t.told)) return false;   /* not "older than": after a withdrawn 0.10.0 a 0.4.0 is news */

@@ -1629,13 +1629,19 @@ void ui_prev_page(void)
 
 bool ui_menu_active(void)
 {
-    return ov_pages_active();
+    return ov_pages_active() || ov_pages_news_open();
 }
 
 bool ui_map_visible(void)
 {
     int x, y, w, h;
     return !ov_pages_active() && page_map_rect(s_page_idx, &x, &y, &w, &h);
+}
+
+bool ui_home_free(void)
+{
+    return s_page_idx == PAGE_IDLE && s_mode == RIDE_IDLE && !ov_pages_active() && !ov_lock_active() && !ov_power_asleep()
+           && !s_boot && !s_popup && !s_summary && !s_notif && !ui_charge_screen_active();
 }
 
 bool ui_menu_key(uint8_t key, uint8_t evt)

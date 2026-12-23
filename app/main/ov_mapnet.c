@@ -19,12 +19,14 @@
 #include "ov_mapfiles.h"
 #include "ov_mapnet.h"
 #include "ov_net.h"
+#include "ov_newver.h"
 #include "ov_store.h"
 #include "ov_townsign.h"
 #include "ov_update_flash.h"
 #include "ov_update_sig.h"
 #include "ov_wifi.h"
 #include "sdcard.h"
+#include "utc.h"
 
 static const char *TAG = "ov_mapnet";
 #define MAPS_ROOT OV_ROOT "/maps"
@@ -163,13 +165,19 @@ static void download(uint32_t gen, uint32_t job, int area)
     else finish(gen, job, e == OV_MAPDL_STOPPED ? OV_MAPNET_READY : OV_MAPNET_ERROR, e);
 }
 
-static ov_mapdl_err_t check_release(void)
+static ov_mapdl_err_t check_release(uint32_t gen)
 {
     ov_mapdl_net_t net = { .get = ov_mapdl_esp_get };
     ov_update_check_t r = ov_update_check(&net, ov_update_sig_ok, esp_app_get_description()->version, s_update);
     ESP_LOGI(TAG, "update check: result %d", (int)r);
     s_newer = r == OV_UPDATE_AVAILABLE;
-    if (r == OV_UPDATE_AVAILABLE || r == OV_UPDATE_NONE) return OV_MAPDL_OK;
+    if (r == OV_UPDATE_AVAILABLE || r == OV_UPDATE_NONE) {
+        uint32_t utc = 0;
+        char v[OV_NEWVER_LEN];
+        if (!utc_from_network(&utc)) utc = 0;
+        if (ov_newver_found(s_update->version, utc) && gen == s_gen) ov_newver_take(esp_app_get_description()->version, v);   /* the page shows it: not announced again on Home */
+        return OV_MAPDL_OK;
+    }
     return r == OV_UPDATE_NET ? OV_MAPDL_NET : OV_MAPDL_BAD;
 }
 
@@ -226,7 +234,7 @@ static void worker(void *arg)
     if (!join_any(gen)) { set_state(gen, OV_MAPNET_NO_WIFI); goto done; }
     if (s_for_update) {
         uint32_t job = s_job;
-        ov_mapdl_err_t e = check_release();
+        ov_mapdl_err_t e = check_release(gen);
         finish(gen, job, e == OV_MAPDL_OK ? OV_MAPNET_READY : OV_MAPNET_ERROR, e);
     } else {
         set_state(gen, OV_MAPNET_LISTING);

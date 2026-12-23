@@ -31,7 +31,7 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: phone-page-test download-key-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+.PHONY: phone-page-test newver-page-test download-key-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
 test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
@@ -210,6 +210,11 @@ phone-page-test:
 	sh sim/app/build.sh
 	python3 -B sim/app/phone_page_test.py
 
+# when the window of a new version opens over Home, and when it must not, in the firmware simulator (under a minute; needs the same as phone-page-test)
+newver-page-test:
+	sh sim/app/build.sh
+	python3 -B sim/app/newver_page_test.py
+
 # the keys while a map or an update downloads, and what the page says before, in the firmware simulator (under a minute; needs the same as phone-page-test)
 download-key-test:
 	sh sim/app/build.sh
@@ -289,7 +294,7 @@ WIFI_FAKE_H := freertos/FreeRTOS.h freertos/task.h freertos/event_groups.h esp_e
                esp_http_server.h esp_random.h
 RADIO_SRCS := app/main/ov_scan.c app/main/wifi_aid.c app/main/ov_mapnet.c app/main/ov_upload.c app/main/ov_net.c app/main/ov_net_esp.c \
               app/main/ov_wifi.c app/main/ov_form.c app/main/ov_upload_name.c app/main/ov_netkeep.c app/main/ov_netkeep_esp.c
-$(BUILD)/test_ov_radio: test/app/test_ov_radio.c test/app/fake_wifi.h $(RADIO_SRCS) app/main/ov_scan.h app/main/wifi_aid.h app/main/ov_mapnet.h app/main/ov_upload.h app/main/ov_upload_page.inc app/main/ov_mapdl.h app/main/ov_update.h app/main/ov_net.h app/main/ov_netkeep.h app/main/ov_netkeep_esp.h app/main/ov_wifi.h app/main/ov_conn.h | $(BUILD)
+$(BUILD)/test_ov_radio: test/app/test_ov_radio.c test/app/fake_wifi.h $(RADIO_SRCS) app/main/ov_scan.h app/main/wifi_aid.h app/main/ov_mapnet.h app/main/ov_upload.h app/main/ov_upload_page.inc app/main/ov_mapdl.h app/main/ov_update.h app/main/ov_newver.h app/main/utc.h app/main/ov_net.h app/main/ov_netkeep.h app/main/ov_netkeep_esp.h app/main/ov_wifi.h app/main/ov_conn.h | $(BUILD)
 	@for h in $(WIFI_FAKE_H); do mkdir -p $(WIFI_FAKE)/$$(dirname $$h); echo '#include "fake_wifi.h"' > $(WIFI_FAKE)/$$h; done
 	$(CC) -I$(WIFI_FAKE) -Iapp/main $(CFLAGS) -Wno-format-truncation -Itest/app -o $@ test/app/test_ov_radio.c $(RADIO_SRCS)
 

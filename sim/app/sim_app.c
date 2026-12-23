@@ -29,6 +29,7 @@
 #include "config.h"
 #include "dbglog.h"
 #include "esp_app_desc.h"
+#include "ov_newver.h"
 #include "fields.h"
 #include "gps.h"
 #include "health.h"
@@ -260,8 +261,8 @@ static void key(uint8_t k, bool held)
     }
     if (ui_boot_active() && ui_popup_active() != UI_POPUP_POWER && !(k == KEY_POWER && held)) return;   /* as main.c */
     if (ui_key_wake(k, held ? KEY_EVT_LONG_RELEASE : KEY_EVT_CLICK)) return;   /* screen was off: only wake it */
-    if (held && k == KEY_POWER && ui_popup_active() == UI_POPUP_NONE && !ui_summary_active() && !ui_menu_active()) {
-        ui_show_power_popup();   /* as main.c: hold the power key */
+    if (held && k == KEY_POWER && ui_popup_active() == UI_POPUP_NONE) {
+        ui_show_power_popup();   /* as main.c: hold the power key, over any page or window */
         return;
     }
     uint8_t evt = held ? KEY_EVT_LONG_RELEASE : KEY_EVT_CLICK;
@@ -422,6 +423,11 @@ static void command(char *line, lv_display_t *d)
         } else if (a == 6) {   /* a ride question: a pairing code asked now is refused */
             ui_show_end_ride_popup();
         }
+    }
+    else if (line[0] == 'a' && n == 3) {   /* a 0 3 0: the daily check has found this version */
+        char v[OV_NEWVER_LEN];
+        snprintf(v, sizeof v, "%d.%d.%d", a, b, c);
+        ov_newver_found(v, 0);
     }
     else if (line[0] == 'c' && n == 1) ui_set_charging(a != 0);   /* c1 on the charger, c0 off */
     else if (line[0] == 's' && n == 1) {

@@ -202,6 +202,8 @@ static void update_build(lv_obj_t *root, int arg)
     title_bar(root, "Aggiornamento");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H - PIN_H);
     val_row(list, "Versione installata", NULL, esp_app_get_description()->version, NULL, NULL);
+    char v[OV_NEWVER_LEN];
+    if (ov_newver_available(esp_app_get_description()->version, v)) val_row(list, "Nuova versione", NULL, v, NULL, NULL);
     note(list, "Serve una rete Wi-Fi salvata. Non si installa niente senza chiedertelo. Percorsi, corse e impostazioni restano nella memoria.");
     pinned_button(root, B_MAIN, NULL, "Cerca aggiornamenti", uflow_open_cb, NULL);
 }

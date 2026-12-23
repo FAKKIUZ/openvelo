@@ -11,7 +11,7 @@
  * time of the check, 0 = not known. false: not a version, or the card is not ready or cannot be read, and nothing is
  * remembered: without the card an update cannot be downloaded either. */
 bool ov_newver_found(const char *latest, uint32_t utc);
-/* Is a version newer than `installed` known? Its number in `out`. */
+/* Is a version newer than `installed` known? Its number in `out`. If the card cannot be read, no for the next 30 s. */
 bool ov_newver_available(const char *installed, char out[OV_NEWVER_LEN]);
 /* The same, but true once per version, also across power-ons: the caller tells the rider now. Only the last version told
  * is remembered: one that comes back after another was withdrawn is told again. */

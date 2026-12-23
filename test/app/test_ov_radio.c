@@ -22,6 +22,7 @@
 #include "ov_netkeep_esp.h"
 #include "ov_recover.h"
 #include "ov_scan.h"
+#include "ov_newver.h"
 #include "ov_townsign.h"
 #include "ov_tr.h"
 #include "ov_update_flash.h"
@@ -293,9 +294,18 @@ static ov_mapdl_err_t fetch(void)
 ov_mapdl_err_t ov_mapdl_fetch(const char *root, const char *base, const ov_mapdl_area_t *a, const ov_mapdl_net_t *net) { return fetch(); }
 ov_mapdl_err_t ov_update_fetch(const char *root, const ov_update_t *u, const ov_mapdl_net_t *net) { return fetch(); }
 ov_mapdl_err_t ov_update_load(const char *root, const ov_update_t *u, void *buf, uint32_t max) { return OV_MAPDL_OK; }
+/* what the check by hand leaves for the notice on Home */
+static int s_found, s_told;
+static bool s_leaves, s_latest;    /* the rider leaves during the check; nothing newer */
+bool utc_from_network(uint32_t *t) { *t = 77; return false; }
+bool ov_newver_found(const char *latest, uint32_t utc) { assert(!strcmp(latest, "9.9.9") && !utc); s_found++; return true; }
+bool ov_newver_take(const char *installed, char out[OV_NEWVER_LEN]) { assert(s_found && !strcmp(installed, "0.0.0")); s_told++; return true; }
 ov_update_check_t ov_update_check(const ov_mapdl_net_t *net, ov_update_verify_t verify, const char *installed, ov_update_t *out)
 {
     out->file.size = 16;
+    strcpy(out->version, "9.9.9");
+    if (s_leaves) ov_mapnet_stop();
+    if (f.linked && s_latest) return OV_UPDATE_NONE;
     return f.linked ? OV_UPDATE_AVAILABLE : OV_UPDATE_NET;
 }
 bool ov_update_sig_ok(const void *msg, size_t len, const void *sig, size_t sig_len) { return true; }
@@ -658,6 +668,7 @@ static void visit_update(void)
     if (st == OV_MAPNET_READY) { assert(ov_mapnet_update_newer()); ov_mapnet_update_get(); }
     else leave();
 }
+static void leave_ready(void) { assert(++s_steps < 1000); if (ov_mapnet_state() == OV_MAPNET_READY) leave(); }
 static void leave_soon(void) { if (++s_steps == 3) ov_mapnet_stop(); }
 static void phone_ends(void)
 {
@@ -695,11 +706,29 @@ static void maps(void)
     assert(s_end == OV_MAPNET_DONE && f.fetched == 1 && f.joins == 2);   /* joined again after the drop */
     assert(f.waited == 2 * 15000 && !strcmp(ov_mapnet_ssid(), "home") && !ov_mapnet_busy());
 
+    s_found = s_told = 0;
     visit(0, visit_update);
     ov_mapnet_update_start();
     run();
     all_off();
     assert(s_end == OV_MAPNET_DONE && f.fetched == 1 && f.joins == 1);
+    assert(s_found == 1 && s_told == 1);       /* seen on the page: not told again on Home */
+
+    s_leaves = true;                           /* gone before the answer: remembered, still to be told */
+    visit(0, NULL);
+    ov_mapnet_update_start();
+    run();
+    all_off();
+    assert(s_found == 2 && s_told == 1);
+    s_leaves = false;
+
+    s_latest = true;                           /* nothing newer is remembered too: a version may be withdrawn */
+    visit(0, leave_ready);
+    ov_mapnet_update_start();
+    run();
+    all_off();
+    assert(s_found == 3 && !ov_mapnet_update_newer());
+    s_latest = false;
 
     visit(0, gone_for_good);
     ov_mapnet_start();
