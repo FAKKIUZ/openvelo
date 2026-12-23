@@ -1,4 +1,4 @@
-/* openvelo: the task that updates time and GPS help by itself (what and when: ov_autosync.h). It lives only while it works.
+/* openvelo: the task that updates time and GPS help and looks for a new version by itself (what and when: ov_autosync.h). It lives only while it works.
  * It borrows the idle Wi-Fi link (ov_net_borrow) and never claims the radio, so whatever the rider asks for comes first.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once

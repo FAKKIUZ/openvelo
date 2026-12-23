@@ -2,13 +2,18 @@
 #include <stdatomic.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "agnss.h"
 #include "gps.h"
 #include "ov_autosync.h"
 #include "ov_autosync_esp.h"
+#include "ov_mapdl_esp.h"
 #include "ov_net.h"
+#include "ov_newver.h"
+#include "ov_update.h"
+#include "ov_update_sig.h"
 #include "utc.h"
 #include "wifi_aid.h"
 
@@ -43,6 +48,22 @@ static void result(ov_auto_job_t job, esp_err_t err, const char *name)
     /* else it was stopped, or the link dropped under it: it stays due */
 }
 
+/* only looks: nothing is downloaded or installed */
+static esp_err_t look_for_version(void)
+{
+    ov_update_t *u = heap_caps_malloc(sizeof *u, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!u) return ESP_ERR_NO_MEM;
+    ov_mapdl_esp_brief_t how = { .timeout_ms = SERVER_MS, .keep = on_net };
+    ov_mapdl_net_t net = { .get = ov_mapdl_esp_get_brief, .ctx = &how };
+    ov_update_check_t r = ov_update_check(&net, ov_update_sig_ok, esp_app_get_description()->version, u);
+    uint32_t utc;
+    if (!utc_from_network(&utc)) utc = 0;
+    bool ok = (r == OV_UPDATE_AVAILABLE || r == OV_UPDATE_NONE) && ov_newver_found(u->version, utc);
+    ESP_LOGI(TAG, "version check: result %d", (int)r);
+    free(u);
+    return ok ? ESP_OK : ESP_FAIL;
+}
+
 static void network(void)
 {
     if (!ov_net_borrow()) return;   /* the link is gone meanwhile */
@@ -52,6 +73,11 @@ static void network(void)
         /* saved before this power-on, or by hand */
         if (agnss_copy_age(&age_s) && age_s < OV_AUTOSYNC_DAY_MS / 1000) ov_autosync_was_done(&s_auto, OV_AUTO_GPS, now_ms(), age_s);
         else result(OV_AUTO_GPS, agnss_download(SERVER_MS, on_net, NULL), "GPS data");
+    }
+    if (s_jobs & OV_AUTO_BIT(OV_AUTO_VERSION) && on_net(NULL)) {
+        uint32_t utc, age_s;
+        if (utc_from_network(&utc) && ov_newver_age(utc, &age_s) && age_s < OV_AUTOSYNC_DAY_MS / 1000) ov_autosync_was_done(&s_auto, OV_AUTO_VERSION, now_ms(), age_s);
+        else result(OV_AUTO_VERSION, look_for_version(), "version");
     }
     ov_net_give_back();
 }
@@ -88,9 +114,8 @@ void ov_autosync_tick(bool ready, bool switch_on, bool riding)
     atomic_store(&s_go, go);
     if (!go || atomic_load(&s_alive)) return;
     ov_autosync_in_t in = look(true, ov_net_lent());
-    /* nobody looks for a new version yet */
-    s_jobs = ov_autosync_due(&s_auto, &in, now_ms()) & ~OV_AUTO_BIT(OV_AUTO_VERSION);
+    s_jobs = ov_autosync_due(&s_auto, &in, now_ms());
     if (!s_jobs) return;
     atomic_store(&s_alive, true);
-    if (xTaskCreate(worker, "autosync", 6144, NULL, PRIORITY, NULL) != pdPASS) atomic_store(&s_alive, false);   /* it stays due */
+    if (xTaskCreate(worker, "autosync", 8192, NULL, PRIORITY, NULL) != pdPASS) atomic_store(&s_alive, false);   /* it stays due */
 }

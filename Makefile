@@ -261,7 +261,7 @@ agnss-test: $(BUILD)/test_agnss
 	$(BUILD)/test_agnss
 
 # the task of the automatic updates (included by the test); it uses the stand-in headers of test_ov_radio
-$(BUILD)/test_ov_autosync_esp: test/app/test_ov_autosync_esp.c app/main/ov_autosync_esp.c app/main/ov_autosync_esp.h app/main/ov_autosync.c app/main/ov_autosync.h app/main/ov_net.c app/main/ov_net.h app/main/agnss.h app/main/wifi_aid.h test/app/fake_wifi.h $(BUILD)/test_ov_radio
+$(BUILD)/test_ov_autosync_esp: test/app/test_ov_autosync_esp.c app/main/ov_autosync_esp.c app/main/ov_autosync_esp.h app/main/ov_autosync.c app/main/ov_autosync.h app/main/ov_net.c app/main/ov_net.h app/main/agnss.h app/main/wifi_aid.h app/main/ov_mapdl.h app/main/ov_mapdl_esp.h app/main/ov_newver.h app/main/ov_update.h app/main/ov_update_sig.h test/app/fake_wifi.h $(BUILD)/test_ov_radio
 	$(CC) -I$(BUILD)/wififake -Iapp/main $(CFLAGS) -Itest/app -o $@ test/app/test_ov_autosync_esp.c app/main/ov_autosync.c app/main/ov_net.c
 
 autosync-esp-test: $(BUILD)/test_ov_autosync_esp
@@ -324,12 +324,13 @@ fieldfmt-test: $(BUILD)/test_ov_fieldfmt
 $(BUILD)/test_ov_towns: test/app/test_ov_towns.c app/main/ov_towns.c app/main/ov_towns.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_towns.c app/main/ov_towns.c -lm
 
-upload-test: $(BUILD)/test_ov_tr_fit $(BUILD)/test_mapnames_fold $(BUILD)/test_mapnames_place $(BUILD)/test_mapfile_poi $(BUILD)/test_ov_mapdl $(BUILD)/test_ov_update $(BUILD)/test_ov_update_write $(BUILD)/test_ov_mapfiles $(BUILD)/test_ov_upload $(BUILD)/test_ov_form $(BUILD)/test_ov_wifi $(BUILD)/test_ov_t9 $(BUILD)/test_ov_calib
+upload-test: $(BUILD)/test_ov_tr_fit $(BUILD)/test_mapnames_fold $(BUILD)/test_mapnames_place $(BUILD)/test_mapfile_poi $(BUILD)/test_ov_mapdl $(BUILD)/test_ov_mapdl_esp $(BUILD)/test_ov_update $(BUILD)/test_ov_update_write $(BUILD)/test_ov_mapfiles $(BUILD)/test_ov_upload $(BUILD)/test_ov_form $(BUILD)/test_ov_wifi $(BUILD)/test_ov_t9 $(BUILD)/test_ov_calib
 	$(BUILD)/test_ov_tr_fit
 	$(BUILD)/test_mapnames_fold
 	$(BUILD)/test_mapnames_place
 	$(BUILD)/test_mapfile_poi
 	$(BUILD)/test_ov_mapdl
+	$(BUILD)/test_ov_mapdl_esp
 	$(BUILD)/test_ov_update
 	$(BUILD)/test_ov_update_write
 	$(BUILD)/test_ov_mapfiles
@@ -343,6 +344,12 @@ upload-test: $(BUILD)/test_ov_tr_fit $(BUILD)/test_mapnames_fold $(BUILD)/test_m
 	python3 -B -I test/app/test_map_catalog.py
 	python3 -B -I test/app/test_map_tags.py
 	python3 -B -I test/app/test_release_fw.py
+
+# ov_mapdl_esp.c (included by the test) with a fake server
+MAPDLESP_FAKE := $(BUILD)/mapdlespfake
+$(BUILD)/test_ov_mapdl_esp: test/app/test_ov_mapdl_esp.c app/main/ov_mapdl_esp.c app/main/ov_mapdl_esp.h app/main/ov_mapdl.h | $(BUILD)
+	@mkdir -p $(MAPDLESP_FAKE); for h in esp_http_client.h esp_crt_bundle.h; do echo '/* in test_ov_mapdl_esp.c */' > $(MAPDLESP_FAKE)/$$h; done
+	$(CC) -I$(MAPDLESP_FAKE) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_mapdl_esp.c
 
 $(BUILD)/test_ov_wifi: test/app/test_ov_wifi.c app/main/ov_wifi.c app/main/ov_wifi.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_wifi.c app/main/ov_wifi.c
