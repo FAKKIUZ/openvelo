@@ -8,16 +8,12 @@
 #include <unistd.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "esp_event.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
-#include "esp_netif.h"
 #include "esp_random.h"
-#include "esp_wifi.h"
 #include "l10n.h"
 #include "ov_clock.h"
-#include "ov_conn.h"
 #include "ov_form.h"
 #include "ov_recover.h"
 #include "ov_store.h"
@@ -389,51 +385,19 @@ static esp_err_t ride_get(httpd_req_t *req)
 }
 
 /* a phone joins or leaves the network: said on the screen */
-static void ap_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+static void phone_event(bool joined)
 {
-    (void)arg; (void)base; (void)data;
-    if (id == WIFI_EVENT_AP_STACONNECTED) {
-        ov_conn_wifi_up(0);
-        message("Dispositivo connesso");
-    } else if (id == WIFI_EVENT_AP_STADISCONNECTED) {
-        ov_conn_wifi_down();
-        message("In attesa del telefono");
-    }
+    if (!s_leaving) message(joined ? "Dispositivo connesso" : "In attesa del telefono");
 }
 
 static void worker(void *arg)
 {
-    bool own_loop = false, initialized = false, started = false;
-    esp_netif_t *netif = NULL;
     httpd_handle_t server = NULL;
-    esp_event_handler_instance_t ev_inst = NULL;
-    esp_err_t err = esp_netif_init();
-#define TRY(expr) do { err = (expr); if (err != ESP_OK) goto done; } while (0)
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) goto done;
-    err = esp_event_loop_create_default();
-    if (err == ESP_OK) own_loop = true;
-    else if (err != ESP_ERR_INVALID_STATE) goto done;
-    netif = esp_netif_create_default_wifi_ap();
-    if (!netif) { err = ESP_ERR_NO_MEM; goto done; }
-    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    TRY(esp_wifi_init(&init));
-    initialized = true;
-    /* Wi-Fi driver must not modify the vendor's saved Wi-Fi settings. */
-    TRY(esp_wifi_set_storage(WIFI_STORAGE_RAM));
-    TRY(esp_wifi_set_mode(WIFI_MODE_AP));
-    wifi_config_t cfg = { 0 };
     ov_upload_info_t info;
     ov_upload_info(&info);
-    memcpy(cfg.ap.ssid, info.ssid, strlen(info.ssid));
-    memcpy(cfg.ap.password, info.password, strlen(info.password));
-    cfg.ap.ssid_len = (uint8_t)strlen(info.ssid);
-    cfg.ap.authmode = WIFI_AUTH_WPA2_PSK;
-    cfg.ap.max_connection = 1;
-    cfg.ap.channel = 6;
-    TRY(esp_wifi_set_config(WIFI_IF_AP, &cfg));
-    TRY(esp_wifi_start());
-    started = true;
-    esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, ap_event, NULL, &ev_inst);
+#define TRY(expr) do { err = (expr); if (err != ESP_OK) goto done; } while (0)
+    esp_err_t err = ov_net_ap_on(info.ssid, info.password, phone_event);
+    if (err != ESP_OK) goto done;
     httpd_config_t http = HTTPD_DEFAULT_CONFIG();
     http.stack_size = 6144;
     http.max_open_sockets = 3;     /* every socket costs internal RAM, which is what the radio runs out of */
@@ -464,13 +428,8 @@ done:
         ESP_LOGW(TAG, "%s", esp_err_to_name(err));
         message("Wi-Fi non disponibile");
     }
-    if (ev_inst) esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, ev_inst);
     if (server) httpd_stop(server);
-    if (started) esp_wifi_stop();
-    ov_conn_wifi_down();
-    if (initialized) esp_wifi_deinit();
-    if (netif) esp_netif_destroy_default_wifi(netif);
-    if (own_loop) esp_event_loop_delete_default();
+    ov_net_off();
     ov_net_release(OV_NET_PHONE);
     taskENTER_CRITICAL(&s_mux);
     s_info.ready = false;

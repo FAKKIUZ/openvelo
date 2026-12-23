@@ -1,6 +1,6 @@
-/* Host test of app/main/ov_net_esp.c, ov_scan.c, wifi_aid.c and ov_mapnet.c against a fake Wi-Fi (fake_wifi.h): whatever
- * call fails on the way up, everything that was turned on is turned off again, in the right order, and the radio is free
- * for the next one. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Host test of app/main/ov_net_esp.c and of what uses it (ov_scan.c, wifi_aid.c, ov_mapnet.c, ov_upload.c) against a fake
+ * Wi-Fi (fake_wifi.h): whatever call fails on the way up, everything that was turned on is turned off again, in the right
+ * order, and the radio is free for the next one. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -13,13 +13,17 @@
 #include "l10n.h"
 #include "mapview.h"
 #include "ov_conn.h"
+#include "ov_clock.h"
 #include "ov_mapdl_esp.h"
 #include "ov_mapnet.h"
 #include "ov_net.h"
+#include "ov_recover.h"
 #include "ov_scan.h"
 #include "ov_townsign.h"
+#include "ov_tr.h"
 #include "ov_update_flash.h"
 #include "ov_update_sig.h"
+#include "ov_upload.h"
 #include "ov_wifi.h"
 #include "sdcard.h"
 #include "utc.h"
@@ -42,6 +46,9 @@ static struct {
     unsigned waited;                     /* ms spent waiting for an answer from a network */
     bool fast;
     char ssid[33];
+    bool ap, server;                     /* our own network; the web server of the phone page */
+    wifi_config_t own;
+    int pages;
     void (*step)(void);                  /* what the rider does meanwhile: called at every wait of the task */
     void (*task)(void *);
     void *arg;
@@ -71,8 +78,10 @@ EventBits_t xEventGroupClearBits(EventGroupHandle_t e, EventBits_t b) { return e
 static void send(int base, int32_t id)
 {
     for (int i = 0; i < 4; i++)
-        if (s_h[i].used && s_h[i].base == base && s_h[i].id == id) s_h[i].fn(s_h[i].arg, base, id, NULL);
+        if (s_h[i].used && s_h[i].base == base && (s_h[i].id == id || s_h[i].id == ESP_EVENT_ANY_ID)) s_h[i].fn(s_h[i].arg, base, id, NULL);
 }
+static void phone(bool joined) { send(WIFI_EVENT, joined ? WIFI_EVENT_AP_STACONNECTED : WIFI_EVENT_AP_STADISCONNECTED); }
+static bool s_late_phone;          /* a phone joins while everything is closing */
 static void late_event(void)
 {
     if (f.lost_later) { f.lost_later = false; send(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED); }
@@ -114,6 +123,7 @@ esp_err_t esp_event_handler_instance_register(esp_event_base_t base, int32_t id,
 esp_err_t esp_event_handler_instance_unregister(esp_event_base_t base, int32_t id, esp_event_handler_instance_t h)
 {
     assert(f.loop && h->used && h->base == base && h->id == id);
+    if (s_late_phone) phone(true);
     h->used = false;
     f.handlers--;
     return ESP_OK;
@@ -127,6 +137,7 @@ esp_netif_t *esp_netif_create_default_wifi_sta(void)
     f.netif = true;
     return &n;
 }
+esp_netif_t *esp_netif_create_default_wifi_ap(void) { return esp_netif_create_default_wifi_sta(); }
 void esp_netif_destroy_default_wifi(void *netif) { assert(netif && f.netif && !f.init); f.netif = false; }
 
 esp_err_t esp_netif_sntp_init(const esp_sntp_config_t *c)
@@ -149,9 +160,11 @@ esp_err_t esp_wifi_init(const wifi_init_config_t *c)
 }
 esp_err_t esp_wifi_deinit(void) { assert(f.init && !f.started); f.init = false; return ESP_OK; }
 esp_err_t esp_wifi_set_storage(int s) { assert(s == WIFI_STORAGE_RAM); return up(); }
-esp_err_t esp_wifi_set_mode(int m) { return up(); }
+esp_err_t esp_wifi_set_mode(int m) { f.ap = m == WIFI_MODE_AP; return up(); }
 esp_err_t esp_wifi_set_config(int ifx, wifi_config_t *c)
 {
+    assert(f.ap == (ifx == WIFI_IF_AP));
+    if (f.ap) { f.own = *c; return up(); }
     if (f.trying) return ESP_FAIL;
     memcpy(f.ssid, c->sta.ssid, 32);
     return up();
@@ -160,13 +173,14 @@ esp_err_t esp_wifi_set_ps(int ps) { assert(f.started && ps == WIFI_PS_NONE); f.f
 esp_err_t esp_wifi_start(void)
 {
     esp_err_t e = up();
-    if (e == ESP_OK) f.started = true;
+    if (e == ESP_OK) { f.started = true; if (f.ap) send(WIFI_EVENT, WIFI_EVENT_AP_START); }
     return e;
 }
 esp_err_t esp_wifi_stop(void)
 {
-    assert(f.started && !f.sntp);
+    assert(f.started && !f.sntp && !f.server);
     f.started = f.fast = false;
+    if (f.ap && f.icon) send(WIFI_EVENT, WIFI_EVENT_AP_STADISCONNECTED);
     f.trying = f.lost_later = false;
     f.linked = false;   /* its event may come after the handler is gone: the code must not count on it */
     return ESP_OK;
@@ -203,6 +217,7 @@ esp_err_t esp_wifi_scan_get_ap_records(uint16_t *n, wifi_ap_record_t *rec)
 const char *esp_err_to_name(esp_err_t e) { return "error"; }
 void ov_conn_sta_up(void) { f.icon = true; }
 void ov_conn_sta_poll(void) {}
+void ov_conn_wifi_up(int dbm) { assert(dbm == 0); f.icon = true; }
 void ov_conn_wifi_down(void) { f.icon = false; }
 void utc_set_network(uint32_t t) { f.utc++; }
 esp_err_t gps_assist_utc(uint32_t t) { return ESP_OK; }
@@ -258,6 +273,51 @@ esp_err_t sdcard_unmount(void) { abort(); }
 const sdcard_info_t *sdcard_info(void) { abort(); }
 esp_err_t esp_vfs_fat_info(const char *path, uint64_t *total, uint64_t *free_) { abort(); }
 
+/* the phone page: the server only starts and stops, no request is made */
+struct fake_server { int unused; };
+esp_err_t httpd_start(httpd_handle_t *out, const httpd_config_t *c)
+{
+    static struct fake_server one;
+    assert(f.started && f.ap && !f.server);
+    ov_upload_info_t i;
+    ov_upload_info(&i);
+    assert(!strcmp(i.message, "Accendo il Wi-Fi..."));   /* the network starting is no news of a phone */
+    if (fails()) return ESP_FAIL;
+    f.server = true;
+    *out = &one;
+    return ESP_OK;
+}
+esp_err_t httpd_stop(httpd_handle_t h)
+{
+    assert(h && f.server && f.started);
+    f.server = false;
+    if (s_late_phone) phone(true);
+    return ESP_OK;
+}
+esp_err_t httpd_register_uri_handler(httpd_handle_t h, const httpd_uri_t *u)
+{
+    assert(h && f.server);
+    if (fails()) return ESP_FAIL;
+    f.pages++;
+    return ESP_OK;
+}
+uint32_t esp_random(void) { return 42; }
+language_t l10n_current(void) { return LANG_IT; }
+esp_err_t httpd_resp_sendstr(httpd_req_t *r, const char *s) { abort(); }
+esp_err_t httpd_resp_sendstr_chunk(httpd_req_t *r, const char *s) { abort(); }
+esp_err_t httpd_resp_send_chunk(httpd_req_t *r, const char *s, ssize_t n) { abort(); }
+esp_err_t httpd_resp_set_type(httpd_req_t *r, const char *s) { abort(); }
+esp_err_t httpd_resp_set_status(httpd_req_t *r, const char *s) { abort(); }
+esp_err_t httpd_resp_set_hdr(httpd_req_t *r, const char *k, const char *v) { abort(); }
+int httpd_req_recv(httpd_req_t *r, char *buf, size_t n) { abort(); }
+esp_err_t httpd_req_get_url_query_str(httpd_req_t *r, char *buf, size_t n) { abort(); }
+esp_err_t httpd_query_key_value(const char *q, const char *key, char *out, size_t n) { abort(); }
+void ov_clock_from_phone(uint32_t t) { abort(); }
+bool ov_recover_is_open(const char *path) { abort(); }
+bool ov_store_dir(const char *dir) { abort(); }
+bool ov_mapdl_stage(const char *part, const char *dest) { abort(); }
+const char *ov_tr(const char *s) { abort(); }
+
 static void reset(int fail_at)
 {
     memset(&f, 0, sizeof f);
@@ -266,7 +326,7 @@ static void reset(int fail_at)
 static void run(void) { assert(f.task); f.task(f.arg); f.task = NULL; }
 static void all_off(void)
 {
-    assert(!f.netif && !f.init && !f.started && !f.sntp && !f.linked && !f.icon && !f.groups && !f.handlers);
+    assert(!f.netif && !f.init && !f.started && !f.sntp && !f.server && !f.linked && !f.icon && !f.groups && !f.handlers);
     assert(f.loop == f.foreign_loop);
     assert(ov_net_user() == OV_NET_FREE);
 }
@@ -516,12 +576,93 @@ static void maps(void)
     assert(k > 14 && s_end == OV_MAPNET_DONE);
 }
 
+static bool shown(const char *text)
+{
+    ov_upload_info_t i;
+    ov_upload_info(&i);
+    return !strcmp(i.message, text);
+}
+static bool ready(void)
+{
+    ov_upload_info_t i;
+    ov_upload_info(&i);
+    return i.ready;
+}
+/* one phone comes and goes, then another; the rider leaves the page with it still connected */
+static void phone_visit(void)
+{
+    switch (++s_steps) {
+    case 1:
+        assert(ready() && f.server && f.pages == 7 && shown("In attesa del telefono") && !f.icon);
+        assert(ov_scan_start() == ESP_ERR_INVALID_STATE && wifi_aid_start("home", "password") == ESP_ERR_INVALID_STATE);
+        phone(true);
+        assert(f.icon && shown("Dispositivo connesso"));
+        phone(false);
+        assert(!f.icon && shown("In attesa del telefono"));
+        phone(true);
+        ov_upload_stop();
+        ov_upload_start();         /* back on the page before the task has seen the stop: it goes on */
+        break;
+    case 2:
+        assert(ready());
+        ov_upload_stop();
+        break;
+    default:
+        abort();
+    }
+}
+
+static void upload(void)
+{
+    reset(0);
+    s_steps = 0;
+    f.step = phone_visit;
+    ov_upload_start();
+    assert(ov_net_user() == OV_NET_PHONE && !ready());
+    run();
+    all_off();
+    assert(s_steps == 2 && !ready() && shown("Dispositivo connesso"));   /* leaving says nothing new */
+    assert(!memcmp(f.own.ap.ssid, "OpenVelo", 9) && f.own.ap.ssid_len == 8 && !strcmp((char *)f.own.ap.password, "00000042"));
+    assert(f.own.ap.authmode == WIFI_AUTH_WPA2_PSK && f.own.ap.max_connection == 1 && f.own.ap.channel == 6);
+
+    reset(0);                      /* a phone that joins while everything is closing leaves no icon */
+    s_steps = 1;
+    f.step = phone_visit;
+    s_late_phone = true;
+    ov_upload_start();
+    run();
+    s_late_phone = false;
+    all_off();
+    assert(shown("In attesa del telefono"));
+
+    reset(0);                      /* the radio is taken */
+    assert(ov_net_claim(OV_NET_SCAN));
+    ov_upload_start();
+    assert(!f.task && ov_net_user() == OV_NET_SCAN && shown("Wi-Fi occupato, riprova tra poco"));
+    ov_net_release(OV_NET_SCAN);
+
+    int k = 1;
+    for (;; k++) {
+        reset(k);
+        s_steps = 1;
+        f.step = phone_visit;
+        ov_upload_start();
+        if (f.task) run();
+        all_off();
+        assert(!ready());
+        if (f.calls < k) break;
+        assert(shown(k == 1 ? "Memoria insufficiente" : "Wi-Fi non disponibile"));
+    }
+    assert(k > 16);
+}
+
 int main(void)
 {
     scan();
     aid();
     join();
     maps();
+    upload();
     puts("ov_radio: ok");
     return 0;
 }

@@ -20,7 +20,8 @@
 static struct {
     EventGroupHandle_t events;
     esp_netif_t *netif;
-    esp_event_handler_instance_t ip_h, lost_h;
+    esp_event_handler_instance_t ip_h, lost_h, ap_h;
+    void (*phone)(bool joined);
     bool own_loop, initialized, started;
 } s;
 
@@ -39,18 +40,27 @@ static void net_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     }
 }
 
-#define TRY(expr) do { err = (expr); if (err != ESP_OK) goto fail; } while (0)
-esp_err_t ov_net_sta_on(void)
+/* a phone joins or leaves our own network */
+static void ap_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
-    esp_err_t err = ESP_ERR_NO_MEM;
-    s.events = xEventGroupCreate();
-    if (!s.events) goto fail;
-    err = esp_netif_init();
+    (void)arg; (void)base; (void)data;
+    if (id != WIFI_EVENT_AP_STACONNECTED && id != WIFI_EVENT_AP_STADISCONNECTED) return;
+    bool joined = id == WIFI_EVENT_AP_STACONNECTED;
+    if (joined) ov_conn_wifi_up(0);
+    else ov_conn_wifi_down();
+    s.phone(joined);
+}
+
+#define TRY(expr) do { err = (expr); if (err != ESP_OK) goto fail; } while (0)
+/* the driver ready in one of the two modes, not started; on an error the caller turns everything off */
+static esp_err_t driver_on(bool ap)
+{
+    esp_err_t err = esp_netif_init();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) goto fail;
     err = esp_event_loop_create_default();
     if (err == ESP_OK) s.own_loop = true;
     else if (err != ESP_ERR_INVALID_STATE) goto fail;
-    s.netif = esp_netif_create_default_wifi_sta();
+    s.netif = ap ? esp_netif_create_default_wifi_ap() : esp_netif_create_default_wifi_sta();
     if (!s.netif) { err = ESP_ERR_NO_MEM; goto fail; }
     ESP_LOGI("ov_net", "internal RAM free %u, largest block %u", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
@@ -59,9 +69,41 @@ esp_err_t ov_net_sta_on(void)
     s.initialized = true;
     /* Wi-Fi driver must not modify the vendor's saved Wi-Fi settings. */
     TRY(esp_wifi_set_storage(WIFI_STORAGE_RAM));
-    TRY(esp_wifi_set_mode(WIFI_MODE_STA));
+    TRY(esp_wifi_set_mode(ap ? WIFI_MODE_AP : WIFI_MODE_STA));
+fail:
+    return err;
+}
+
+esp_err_t ov_net_sta_on(void)
+{
+    esp_err_t err = ESP_ERR_NO_MEM;
+    s.events = xEventGroupCreate();
+    if (!s.events) goto fail;
+    TRY(driver_on(false));
     TRY(esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, net_event, s.events, &s.ip_h));
     TRY(esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, net_event, s.events, &s.lost_h));
+    TRY(esp_wifi_start());
+    s.started = true;
+    return ESP_OK;
+fail:
+    ov_net_off();
+    return err;
+}
+
+esp_err_t ov_net_ap_on(const char *ssid, const char *pass, void (*phone)(bool joined))
+{
+    esp_err_t err;
+    s.phone = phone;
+    TRY(driver_on(true));
+    wifi_config_t cfg = {0};
+    cfg.ap.ssid_len = (uint8_t)strnlen(ssid, sizeof cfg.ap.ssid);
+    memcpy(cfg.ap.ssid, ssid, cfg.ap.ssid_len);
+    memcpy(cfg.ap.password, pass, strnlen(pass, sizeof cfg.ap.password));
+    cfg.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    cfg.ap.max_connection = 1;
+    cfg.ap.channel = 6;
+    TRY(esp_wifi_set_config(WIFI_IF_AP, &cfg));
+    TRY(esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, ap_event, NULL, &s.ap_h));
     TRY(esp_wifi_start());
     s.started = true;
     return ESP_OK;
@@ -117,9 +159,10 @@ esp_err_t ov_net_scan(ov_wifi_seen_t *list, int *count, int max)
 void ov_net_off(void)
 {
     if (s.started) esp_wifi_stop();
-    ov_conn_wifi_down();
     if (s.ip_h) esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, s.ip_h);
     if (s.lost_h) esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, s.lost_h);
+    if (s.ap_h) esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, s.ap_h);
+    ov_conn_wifi_down();   /* after the handlers: a late event cannot light the icon again */
     if (s.initialized) esp_wifi_deinit();
     if (s.netif) esp_netif_destroy_default_wifi(s.netif);
     if (s.own_loop) esp_event_loop_delete_default();

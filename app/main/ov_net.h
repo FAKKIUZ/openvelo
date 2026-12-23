@@ -29,4 +29,6 @@ esp_err_t ov_net_sta_join(const char *ssid, const char *pass, unsigned timeout_m
 bool ov_net_sta_linked(void);              /* joined, and the link has not dropped since */
 void ov_net_sta_fast(void);                /* no power saving, for downloads; until ov_net_off */
 esp_err_t ov_net_scan(ov_wifi_seen_t *list, int *count, int max);   /* networks nearby, strongest first; takes seconds */
+/* our own network, WPA2, for one phone at a time; `phone` is told when it joins and leaves, from the event task */
+esp_err_t ov_net_ap_on(const char *ssid, const char *pass, void (*phone)(bool joined));
 void ov_net_off(void);                     /* everything off, the icon too; no harm if it is off already */
