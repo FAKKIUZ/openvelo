@@ -2,6 +2,7 @@
  * together never get it together. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include "ov_net.h"
@@ -20,6 +21,79 @@ static void *task(void *arg)
         ov_net_release(who);
     }
     return NULL;
+}
+
+/* the idle link: taken over at any moment, and never on the radio together with the one that took it */
+static atomic_int s_hw, s_mixed, s_kept, s_taken;
+static atomic_bool s_quit, s_on;    /* s_on: the radio left on */
+static void on_radio(void)
+{
+    if (atomic_fetch_add(&s_hw, 1) != 0) atomic_fetch_add(&s_mixed, 1);
+    atomic_fetch_sub(&s_hw, 1);
+}
+static void *keeper(void *arg)
+{
+    (void)arg;
+    while (!atomic_load(&s_quit)) {
+        if (!ov_net_claim(OV_NET_KEEP)) continue;
+        atomic_fetch_add(&s_kept, 1);
+        if (atomic_exchange(&s_on, true)) atomic_fetch_add(&s_mixed, 1);   /* the last one left it on and nobody saw to it */
+        for (int i = 0; i < 100 && ov_net_user() == OV_NET_KEEP; i++) on_radio();
+        on_radio();
+        for (;;) {                  /* as ov_net_keep_end() */
+            ov_net_user_t next = ov_net_user();
+            if (next == OV_NET_KEEP || next == OV_NET_FREE) { atomic_store(&s_on, false); ov_net_release(OV_NET_KEEP); break; }
+            if (ov_net_hand_over(next)) break;
+        }
+    }
+    return NULL;
+}
+static void *taker(void *arg)
+{
+    ov_net_user_t who = *(const ov_net_user_t *)arg;
+    for (int i = 0; i < ROUNDS; i++) {
+        if (!ov_net_claim(who)) continue;
+        if (ov_net_keeping()) atomic_fetch_add(&s_taken, 1);
+        if (i % 3) while (ov_net_keeping()) sched_yield();
+        bool declined = false;      /* one time in three gives up at once: as ov_net_end() */
+        while (ov_net_keeping() && !declined) declined = ov_net_decline(who);
+        if (declined) continue;
+        on_radio();
+        atomic_store(&s_on, false);
+        if (ov_net_user() != who || ov_net_keeping()) atomic_fetch_add(&s_mixed, 1);
+        ov_net_release(who);
+    }
+    return NULL;
+}
+
+static void giving_way(void)
+{
+    assert(ov_net_claim(OV_NET_KEEP) && ov_net_user() == OV_NET_KEEP && ov_net_keeping());
+    assert(!ov_net_claim(OV_NET_KEEP));
+    assert(ov_net_claim(OV_NET_SCAN) && ov_net_user() == OV_NET_SCAN && ov_net_keeping());
+    assert(!ov_net_claim(OV_NET_MAPS) && !ov_net_claim(OV_NET_KEEP));
+    ov_net_release(OV_NET_SCAN);                                /* gave up before the idle link let go */
+    assert(ov_net_user() == OV_NET_FREE && ov_net_keeping());
+    assert(!ov_net_claim(OV_NET_KEEP));                         /* the one before is still there */
+    assert(ov_net_claim(OV_NET_MAPS));
+    assert(!ov_net_hand_over(OV_NET_SCAN) && !ov_net_decline(OV_NET_SCAN));   /* not the one that asked */
+    ov_net_release(OV_NET_KEEP);
+    assert(ov_net_user() == OV_NET_MAPS && !ov_net_keeping());
+    assert(!ov_net_hand_over(OV_NET_MAPS) && !ov_net_decline(OV_NET_MAPS));   /* nothing left to hand over */
+    ov_net_release(OV_NET_MAPS);
+    assert(ov_net_claim(OV_NET_KEEP));
+    ov_net_release(OV_NET_KEEP);
+    assert(ov_net_user() == OV_NET_FREE && !ov_net_keeping());
+
+    static const ov_net_user_t two[] = { OV_NET_MAPS, OV_NET_PHONE };
+    pthread_t k, t[2];
+    assert(pthread_create(&k, NULL, keeper, NULL) == 0);
+    while (!atomic_load(&s_kept)) sched_yield();
+    for (int i = 0; i < 2; i++) assert(pthread_create(&t[i], NULL, taker, (void *)&two[i]) == 0);
+    for (int i = 0; i < 2; i++) pthread_join(t[i], NULL);
+    atomic_store(&s_quit, true);
+    pthread_join(k, NULL);
+    assert(!atomic_load(&s_mixed) && !atomic_load(&s_on) && atomic_load(&s_taken) > 0 && ov_net_user() == OV_NET_FREE && !ov_net_keeping());
 }
 
 /* a pause that counts, and frees the radio or gives up at a given one */
@@ -71,6 +145,7 @@ int main(void)
     }
 
     waiting();
+    giving_way();
 
     pthread_t t[N];
     for (int i = 0; i < N; i++) assert(pthread_create(&t[i], NULL, task, (void *)&all[i]) == 0);

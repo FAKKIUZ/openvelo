@@ -130,6 +130,7 @@ T("GPS accepted 32 EPO records. Wi-Fi off. Wait outdoors for a fix.", "El GPS ac
 T("A-GPS failed. Time was synced. See debug log for details.", "Falló el A-GPS. La hora se sincronizó. Detalles en el registro de depuración.")
 T("Connecting to Wi-Fi...", "Conectando al Wi-Fi...")
 T("Wi-Fi failed. Check 2.4 GHz SSID/password and signal.", "Falló el Wi-Fi. Revisa nombre, contraseña (2,4 GHz) y señal.")
+T("Wi-Fi busy, retry shortly", "Wi-Fi ocupado, prueba en un momento")
 T("Wi-Fi connected. Getting UTC from NTP...", "Wi-Fi conectado. Leyendo la hora UTC (NTP)...")
 T("NTP timeout. Check Internet / UDP 123. GPS time not sent.", "NTP agotado. Revisa Internet / UDP 123. Hora no enviada al GPS.")
 T("Invalid network time. GPS time not sent.", "Hora de red no válida. No enviada al GPS.")

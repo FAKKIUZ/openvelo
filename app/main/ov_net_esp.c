@@ -1,4 +1,5 @@
 /* openvelo: turning the Wi-Fi radio on and off, see ov_net.h. NVS is never used. SPDX-License-Identifier: GPL-3.0-or-later */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -15,6 +16,7 @@
 #define GOT_IP    BIT0
 #define LOST_LINK BIT1
 #define JOIN_STEP 250   /* ms between two looks at `keep` */
+#define KEEP_WAIT 8000  /* ms for the idle link to let go: it may be in the middle of a search, which cannot be stopped */
 
 /* what is on now; only the task that has claimed the radio touches it */
 static struct {
@@ -22,6 +24,7 @@ static struct {
     esp_netif_t *netif;
     esp_event_handler_instance_t ip_h, lost_h, ap_h;
     void (*phone)(bool joined);
+    char ssid[33];
     bool own_loop, initialized, started;
 } s;
 
@@ -74,8 +77,27 @@ fail:
     return err;
 }
 
-esp_err_t ov_net_sta_on(void)
+static void turn_off(void);
+
+/* the task of the idle link may still be using the radio */
+static esp_err_t wait_keeper(bool (*keep)(void *arg), void *arg)
 {
+    for (int t = 0; ov_net_keeping(); t += 50) {
+        if (t >= KEEP_WAIT || (keep && !keep(arg))) return ESP_ERR_TIMEOUT;
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    return ESP_OK;
+}
+
+esp_err_t ov_net_sta_on(bool (*keep)(void *arg), void *arg)
+{
+    esp_err_t err = wait_keeper(keep, arg);
+    return err != ESP_OK ? err : ov_net_keep_on();
+}
+
+esp_err_t ov_net_keep_on(void)
+{
+    if (s.started) return ESP_OK;   /* left on by the idle link */
     esp_err_t err = ESP_ERR_NO_MEM;
     s.events = xEventGroupCreate();
     if (!s.events) goto fail;
@@ -86,13 +108,15 @@ esp_err_t ov_net_sta_on(void)
     s.started = true;
     return ESP_OK;
 fail:
-    ov_net_off();
+    turn_off();
     return err;
 }
 
-esp_err_t ov_net_ap_on(const char *ssid, const char *pass, void (*phone)(bool joined))
+esp_err_t ov_net_ap_on(const char *ssid, const char *pass, void (*phone)(bool joined), bool (*keep)(void *arg), void *arg)
 {
-    esp_err_t err;
+    esp_err_t err = wait_keeper(keep, arg);
+    if (err != ESP_OK) return err;
+    turn_off();                     /* the idle link leaves it on, in the other mode */
     s.phone = phone;
     TRY(driver_on(true));
     wifi_config_t cfg = {0};
@@ -108,13 +132,19 @@ esp_err_t ov_net_ap_on(const char *ssid, const char *pass, void (*phone)(bool jo
     s.started = true;
     return ESP_OK;
 fail:
-    ov_net_off();
+    turn_off();
     return err;
 }
 #undef TRY
 
 esp_err_t ov_net_sta_join(const char *ssid, const char *pass, unsigned timeout_ms, bool (*keep)(void *arg), void *arg)
 {
+    if (ov_net_sta_linked()) {
+        if (!strncmp(s.ssid, ssid, sizeof s.ssid)) return ESP_OK;
+        esp_wifi_disconnect();
+        vTaskDelay(pdMS_TO_TICKS(300));   /* its event comes now, not during the attempt */
+    }
+    s.ssid[0] = 0;
     wifi_config_t cfg = {0};
     memcpy(cfg.sta.ssid, ssid, strnlen(ssid, sizeof cfg.sta.ssid));
     memcpy(cfg.sta.password, pass, strnlen(pass, sizeof cfg.sta.password));
@@ -127,7 +157,10 @@ esp_err_t ov_net_sta_join(const char *ssid, const char *pass, unsigned timeout_m
     for (unsigned t = 0; t < timeout_ms && (!keep || keep(arg)); t += JOIN_STEP) {
         EventBits_t bits = xEventGroupWaitBits(s.events, GOT_IP | LOST_LINK, pdFALSE, pdFALSE, pdMS_TO_TICKS(JOIN_STEP));
         if (bits & LOST_LINK) break;
-        if (bits & GOT_IP) return ESP_OK;
+        if (bits & GOT_IP) {
+            snprintf(s.ssid, sizeof s.ssid, "%s", ssid);
+            return ESP_OK;
+        }
     }
     esp_wifi_disconnect();            /* it may still be trying: the next network would be refused */
     vTaskDelay(pdMS_TO_TICKS(300));   /* its event comes now, not during the next attempt */
@@ -135,6 +168,8 @@ esp_err_t ov_net_sta_join(const char *ssid, const char *pass, unsigned timeout_m
 }
 
 bool ov_net_sta_linked(void) { return s.events && (xEventGroupGetBits(s.events) & GOT_IP); }
+
+const char *ov_net_sta_ssid(void) { return s.ssid; }
 
 void ov_net_sta_fast(void) { esp_wifi_set_ps(WIFI_PS_NONE); }
 
@@ -156,7 +191,28 @@ esp_err_t ov_net_scan(ov_wifi_seen_t *list, int *count, int max)
     return err;
 }
 
-void ov_net_off(void)
+/* These two may run at the same moment, when the new user gives up before the idle link has let go: exactly one of them
+ * turns the radio off. */
+void ov_net_end(ov_net_user_t who)
+{
+    while (ov_net_keeping())
+        if (ov_net_decline(who)) return;
+    turn_off();
+    ov_net_release(who);
+}
+
+void ov_net_keep_end(void)
+{
+    for (;;) {
+        ov_net_user_t next = ov_net_user();
+        if (next == OV_NET_KEEP || next == OV_NET_FREE) break;
+        if (ov_net_hand_over(next)) return;
+    }
+    turn_off();
+    ov_net_release(OV_NET_KEEP);
+}
+
+static void turn_off(void)
 {
     if (s.started) esp_wifi_stop();
     if (s.ip_h) esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, s.ip_h);

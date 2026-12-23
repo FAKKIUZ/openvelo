@@ -2,12 +2,23 @@
 #include <stdatomic.h>
 #include "ov_net.h"
 
-static atomic_int s_user = OV_NET_FREE;
+/* the user, plus KEEPER while the task that keeps the idle link has not let go of the radio yet: one value, so that nobody
+ * ever sees one without the other */
+#define KEEPER 0x100
+static atomic_int s_state = OV_NET_FREE;
+
+static ov_net_user_t user_of(int v) { return (ov_net_user_t)(v & ~KEEPER); }
 
 bool ov_net_claim(ov_net_user_t who)
 {
-    int none = OV_NET_FREE;
-    return who != OV_NET_FREE && atomic_compare_exchange_strong(&s_user, &none, who);
+    if (who == OV_NET_FREE) return false;
+    int now = OV_NET_FREE;
+    if (who == OV_NET_KEEP) return atomic_compare_exchange_strong(&s_state, &now, OV_NET_KEEP | KEEPER);
+    now = atomic_load(&s_state);
+    do {
+        if (user_of(now) != OV_NET_FREE && user_of(now) != OV_NET_KEEP) return false;
+    } while (!atomic_compare_exchange_weak(&s_state, &now, (int)who | (now & KEEPER)));
+    return true;
 }
 
 bool ov_net_claim_wait(ov_net_user_t who, int tries, bool (*pause)(void *arg), void *arg)
@@ -19,8 +30,25 @@ bool ov_net_claim_wait(ov_net_user_t who, int tries, bool (*pause)(void *arg), v
 
 void ov_net_release(ov_net_user_t who)
 {
-    int mine = who;
-    atomic_compare_exchange_strong(&s_user, &mine, OV_NET_FREE);
+    int now = atomic_load(&s_state), next;
+    do {
+        if (who == OV_NET_KEEP) next = user_of(now) == OV_NET_KEEP ? OV_NET_FREE : (int)user_of(now);
+        else if (user_of(now) == who) next = now & KEEPER;
+        else return;
+    } while (!atomic_compare_exchange_weak(&s_state, &now, next));
 }
 
-ov_net_user_t ov_net_user(void) { return (ov_net_user_t)atomic_load(&s_user); }
+bool ov_net_hand_over(ov_net_user_t to)
+{
+    int now = (int)to | KEEPER;
+    return atomic_compare_exchange_strong(&s_state, &now, (int)to);
+}
+
+bool ov_net_decline(ov_net_user_t who)
+{
+    int now = (int)who | KEEPER;
+    return atomic_compare_exchange_strong(&s_state, &now, KEEPER);
+}
+
+ov_net_user_t ov_net_user(void) { return user_of(atomic_load(&s_state)); }
+bool ov_net_keeping(void) { return atomic_load(&s_state) & KEEPER; }

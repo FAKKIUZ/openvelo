@@ -390,13 +390,15 @@ static void phone_event(bool joined)
     if (!s_leaving) message(joined ? "Dispositivo connesso" : "In attesa del telefono");
 }
 
+static bool on_page(void *arg) { (void)arg; return !s_stop; }
+
 static void worker(void *arg)
 {
     httpd_handle_t server = NULL;
     ov_upload_info_t info;
     ov_upload_info(&info);
 #define TRY(expr) do { err = (expr); if (err != ESP_OK) goto done; } while (0)
-    esp_err_t err = ov_net_ap_on(info.ssid, info.password, phone_event);
+    esp_err_t err = ov_net_ap_on(info.ssid, info.password, phone_event, on_page, NULL);
     if (err != ESP_OK) goto done;
     httpd_config_t http = HTTPD_DEFAULT_CONFIG();
     http.stack_size = 6144;
@@ -426,11 +428,10 @@ done:
     s_leaving = true;
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "%s", esp_err_to_name(err));
-        message("Wi-Fi non disponibile");
+        message(err == ESP_ERR_TIMEOUT ? "Wi-Fi occupato, riprova tra poco" : "Wi-Fi non disponibile");
     }
     if (server) httpd_stop(server);
-    ov_net_off();
-    ov_net_release(OV_NET_PHONE);
+    ov_net_end(OV_NET_PHONE);
     taskENTER_CRITICAL(&s_mux);
     s_info.ready = false;
     s_running = false;
@@ -461,7 +462,7 @@ void ov_upload_start(void)
     message("Accendo il Wi-Fi...");
     s_running = true;
     if (xTaskCreate(worker, "upload", 5120, NULL, 3, NULL) != pdPASS) {
-        ov_net_release(OV_NET_PHONE);
+        ov_net_end(OV_NET_PHONE);
         s_running = false;
         message("Memoria insufficiente");
     }

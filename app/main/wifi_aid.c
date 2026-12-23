@@ -53,7 +53,12 @@ static void worker(void *arg)
     esp_err_t err;
     status("Connecting to Wi-Fi...");
 #define TRY(expr) do { err = (expr); if (err != ESP_OK) goto fail; } while (0)
-    TRY(ov_net_sta_on());
+    err = ov_net_sta_on(NULL, NULL);
+    if (err == ESP_ERR_TIMEOUT) {   /* the idle link has not let go */
+        status("Wi-Fi busy, retry shortly");
+        goto done;
+    }
+    if (err != ESP_OK) goto fail;
     err = ov_net_sta_join(j->ssid, j->password, 25000, NULL, NULL);
     if (err == ESP_ERR_TIMEOUT) {
         status("Wi-Fi failed. Check 2.4 GHz SSID/password and signal.");
@@ -98,10 +103,9 @@ fail: {
 }
 done:
     if (sntp) esp_netif_sntp_deinit();
-    ov_net_off();
     memset(j, 0, sizeof *j);
     free(j);
-    ov_net_release(OV_NET_TIME);
+    ov_net_end(OV_NET_TIME);
     vTaskDelete(NULL);
 #undef TRY
 }
@@ -121,7 +125,7 @@ static esp_err_t start(const char *ssid, const char *password, bool epo)
         memset(j, 0, sizeof *j);
         free(j);
     }
-    ov_net_release(OV_NET_TIME);
+    ov_net_end(OV_NET_TIME);
     return ESP_ERR_NO_MEM;
 }
 

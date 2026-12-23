@@ -12,13 +12,12 @@ static volatile bool s_busy, s_failed;
 static void worker(void *arg)
 {
     int count = 0;
-    esp_err_t err = ov_net_sta_on();
+    esp_err_t err = ov_net_sta_on(NULL, NULL);
     if (err == ESP_OK) err = ov_net_scan(s_list, &count, OV_SCAN_MAX);
     if (err != ESP_OK) ESP_LOGW("ov_scan", "scan failed: %s", esp_err_to_name(err));
-    ov_net_off();
+    ov_net_end(OV_NET_SCAN);
     s_failed = err != ESP_OK;
     s_count = count;
-    ov_net_release(OV_NET_SCAN);
     s_busy = false;   /* last: the screen reads the list only after this */
     vTaskDelete(NULL);
 }
@@ -28,7 +27,7 @@ esp_err_t ov_scan_start(void)
     if (s_busy || !ov_net_claim(OV_NET_SCAN)) return ESP_ERR_INVALID_STATE;
     s_busy = true;   /* hides the last list; the worker replaces it, so it is still there if there is no worker */
     if (xTaskCreate(worker, "ov_scan", 4096, NULL, 4, NULL) == pdPASS) return ESP_OK;
-    ov_net_release(OV_NET_SCAN);
+    ov_net_end(OV_NET_SCAN);
     s_busy = false;
     return ESP_ERR_NO_MEM;
 }

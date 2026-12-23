@@ -57,8 +57,10 @@ static struct fake_handler s_h[4];
 
 static bool fails(void) { return ++f.calls == f.fail_at; }
 
+static bool s_let_go_now;          /* the idle link lets go while the new task is being made */
 int xTaskCreate(void (*fn)(void *), const char *name, unsigned stack, void *arg, unsigned prio, void *out)
 {
+    if (s_let_go_now) ov_net_keep_end();
     if (fails()) return 0;
     f.task = fn;
     f.arg = arg;
@@ -417,7 +419,7 @@ static void aid(void)
 static void join(void)
 {
     reset(0);
-    assert(ov_net_claim(OV_NET_MAPS) && ov_net_sta_on() == ESP_OK);
+    assert(ov_net_claim(OV_NET_MAPS) && ov_net_sta_on(NULL, NULL) == ESP_OK);
     f.link = LINK_REFUSED;
     assert(ov_net_sta_join("one", "password", 1000, NULL, NULL) == ESP_ERR_TIMEOUT && !f.icon && f.started);
     f.link = LINK_SILENT;
@@ -426,22 +428,21 @@ static void join(void)
     assert(ov_net_sta_join("two", "password", 1000, NULL, NULL) == ESP_OK && f.icon && ov_net_sta_linked());
     send(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED);
     assert(!ov_net_sta_linked() && !f.icon);
-    ov_net_off();
-    ov_net_off();
+    ov_net_end(OV_NET_MAPS);
+    ov_net_end(OV_NET_MAPS);
     assert(!ov_net_sta_linked());
-    ov_net_release(OV_NET_MAPS);
     all_off();
 
     int k = 1;
-    for (;; k++) {                                  /* an error on the way up leaves nothing on, without ov_net_off */
+    for (;; k++) {                                  /* an error on the way up leaves nothing on, without ov_net_end */
         reset(k);
-        esp_err_t e = ov_net_sta_on();
+        esp_err_t e = ov_net_sta_on(NULL, NULL);
         if (f.calls < k) { assert(e == ESP_OK); break; }
         assert(e != ESP_OK);
         all_off();
     }
     assert(k > 8);
-    ov_net_off();
+    ov_net_end(OV_NET_MAPS);
     all_off();
 }
 
@@ -656,6 +657,135 @@ static void upload(void)
     assert(k > 16);
 }
 
+/* the idle link, joined to `name` (NULL: on, not joined), as its task leaves it when another function asks for the radio */
+static void kept(const char *name)
+{
+    reset(0);
+    assert(ov_net_claim(OV_NET_KEEP) && ov_net_keep_on() == ESP_OK);
+    if (name) assert(ov_net_sta_join(name, "password", 1000, NULL, NULL) == ESP_OK && !strcmp(ov_net_sta_ssid(), name));
+    f.calls = 0;
+}
+static int s_wait;
+static void let_go(void) { if (++s_wait == 3) ov_net_keep_end(); }
+static void let_go_then_maps(void) { let_go(); if (s_wait > 3) visit_maps(); }
+static void let_go_then_phone(void) { let_go(); if (s_wait > 3) phone_visit(); }
+
+static int s_delays;
+static void count(void) { s_delays++; }
+static void leave_phone(void) { if (++s_steps == 3) ov_upload_stop(); }
+
+static void keep(void)
+{
+    kept("home");                                   /* nobody asked: off */
+    ov_net_keep_end();
+    all_off();
+
+    kept("home");                                   /* the search waits, then uses the radio as it is */
+    s_wait = 0;
+    f.step = let_go;
+    assert(ov_scan_start() == ESP_OK && ov_net_user() == OV_NET_SCAN && f.linked);
+    run();
+    all_off();
+    assert(s_wait == 3 && f.calls == 3 && !ov_scan_failed() && ov_scan_count() == 2);   /* the task and the two of the scan */
+
+    kept("home");                                   /* the time: same network, no second join */
+    assert(wifi_aid_start("home", "password") == ESP_OK);
+    ov_net_keep_end();
+    assert(f.linked && f.icon);
+    run();
+    all_off();
+    assert(f.joins == 1 && f.utc == 1);
+    kept("home");                                   /* another network: leaves this one */
+    assert(wifi_aid_start("work", "password") == ESP_OK);
+    ov_net_keep_end();
+    run();
+    all_off();
+    assert(f.joins == 2 && f.utc == 1 && !strcmp(f.ssid, "work"));
+
+    save(1, "home", NULL, NULL);                    /* maps: one join for the link, one after the drop of the visit */
+    kept("home");
+    s_wait = s_steps = 0;
+    f.step = let_go_then_maps;
+    ov_mapnet_start();
+    run();
+    all_off();
+    assert(f.fetched == 1 && f.joins == 2);
+
+    kept("home");                                   /* the phone needs the other mode */
+    s_wait = s_steps = 0;
+    f.step = let_go_then_phone;
+    ov_upload_start();
+    run();
+    all_off();
+    assert(f.ap && f.pages == 7);
+
+    for (int leaves = 0; leaves < 2; leaves++)      /* it does not let go, or the rider leaves first: the radio is not touched */
+        for (int user = 0; user < 4; user++) {
+            if (leaves && (!user || user == 3)) continue;   /* a search and the time have no way out */
+            kept("home");
+            s_delays = s_steps = 0;
+            f.step = !leaves ? count : user == 1 ? leave_phone : leave_soon;
+            if (user == 0) assert(ov_scan_start() == ESP_OK);
+            else if (user == 1) ov_upload_start();
+            else if (user == 2) ov_mapnet_start();
+            else assert(wifi_aid_start("home", "password") == ESP_OK);
+            run();
+            assert(f.started && f.linked && ov_net_user() == OV_NET_FREE && ov_net_keeping());
+            assert(leaves ? s_steps == 3 : s_delays == 160);           /* 8 s */
+            if (user == 0) assert(ov_scan_failed());
+            else if (user == 1) assert(!ready() && (leaves || shown("Wi-Fi occupato, riprova tra poco")));
+            else if (user == 3) assert(said("Wi-Fi busy") && !f.utc);
+            else if (!leaves) assert(ov_mapnet_state() == OV_MAPNET_ERROR && ov_mapnet_error() == OV_MAPDL_BUSY);
+            ov_net_keep_end();
+            all_off();
+        }
+
+    for (int first = 0; first < 2; first++) {       /* a user that claims and cannot start: one of the two turns it off */
+        kept("home");
+        assert(ov_net_claim(OV_NET_SCAN));
+        if (first) ov_net_keep_end(); else ov_net_end(OV_NET_SCAN);
+        assert(f.started);
+        if (first) ov_net_end(OV_NET_SCAN); else ov_net_keep_end();
+        all_off();
+    }
+
+    s_let_go_now = true;                            /* the same with the real ones, that find no memory for their task */
+    for (int user = 0; user < 3; user++) {
+        kept("home");
+        f.fail_at = 1;
+        if (user == 0) assert(ov_scan_start() == ESP_ERR_NO_MEM);
+        else if (user == 1) assert(wifi_aid_start("home", "password") == ESP_ERR_NO_MEM);
+        else ov_upload_start();
+        assert(!f.task);
+        all_off();
+    }
+    s_let_go_now = false;
+
+    for (int user = 0; user < 4; user++)            /* every call of the new user in turn, the link joined or only on */
+        for (int name = 0; name < 2; name++) {
+            static const int least[4][2] = { { 4, 2 }, { 3, 3 }, { 5, 3 }, { 16, 16 } };
+            int k = 1;
+            for (;; k++) {
+                kept(name ? "home" : NULL);
+                f.fail_at = k;
+                s_steps = user == 3 ? 1 : 0;
+                if (user == 0) wifi_aid_start("home", "password");
+                else if (user == 1) ov_scan_start();
+                else if (user == 2) { f.step = visit_maps; s_end = OV_MAPNET_OFF; ov_mapnet_start(); }
+                else { f.step = phone_visit; ov_upload_start(); }
+                ov_net_keep_end();
+                if (f.task) run();
+                all_off();
+                if (f.calls < k) break;
+            }
+            assert(k > least[user][name]);
+            assert(user != 0 || f.utc == 1);
+            assert(user != 1 || !ov_scan_failed());
+            assert(user != 2 || (s_end == OV_MAPNET_DONE && f.fetched == 1));
+            assert(user != 3 || f.pages == 7);
+        }
+}
+
 int main(void)
 {
     scan();
@@ -663,6 +793,7 @@ int main(void)
     join();
     maps();
     upload();
+    keep();
     puts("ov_radio: ok");
     return 0;
 }

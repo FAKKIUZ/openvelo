@@ -65,6 +65,10 @@ static bool visiting(void *arg) { return *(const uint32_t *)arg == s_gen; }   /*
 
 static bool join_any(uint32_t gen)
 {
+    if (ov_net_sta_linked()) {   /* the idle link was up */
+        snprintf(s_ssid, sizeof s_ssid, "%s", ov_net_sta_ssid());
+        return true;
+    }
     for (int i = 0; i < ov_wifi_count() && gen == s_gen; i++) {
         const ov_wifi_net_t *n = ov_wifi_get(i);
         if (!n) continue;
@@ -203,7 +207,9 @@ static void worker(void *arg)
     if (!ov_wifi_count()) { set_state(gen, OV_MAPNET_NO_WIFI); goto done; }
     claimed = ov_net_claim_wait(OV_NET_MAPS, RADIO_WAIT, radio_pause, &gen);
     if (!claimed) { s_err = OV_MAPDL_BUSY; goto fail; }
-    if (ov_net_sta_on() != ESP_OK) goto fail;
+    esp_err_t err = ov_net_sta_on(visiting, &gen);
+    if (err == ESP_ERR_TIMEOUT) s_err = OV_MAPDL_BUSY;   /* the idle link has not let go */
+    if (err != ESP_OK) goto fail;
     ov_net_sta_fast();
     if (!join_any(gen)) { set_state(gen, OV_MAPNET_NO_WIFI); goto done; }
     if (s_for_update) {
@@ -244,10 +250,7 @@ static void worker(void *arg)
 fail:
     set_state(gen, OV_MAPNET_ERROR);
 done:
-    if (claimed) {   /* not ours otherwise: another function may be using it */
-        ov_net_off();
-        ov_net_release(OV_NET_MAPS);
-    }
+    if (claimed) ov_net_end(OV_NET_MAPS);   /* not ours otherwise: another function may be using it */
     free(b.p);
     taskENTER_CRITICAL(&s_mux);
     s_alive = false;
