@@ -79,7 +79,7 @@ Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from p
 
 ![Settings](images/settings.png)
 
-Profile and Zones (calories, heart rate and power zones), Activities, Bikes, Map, Climbs, Display (brightness, auto brightness, sleep), Sounds, Language and region (units, time format, time zone, summer time), Connections (Wi-Fi, networks, Bluetooth, Phone, Notifications), Buttons, System. System has USB disk, About, Update, Diagnostics, Technical log (the device keeps at most 10 log files in `openvelo/logs/`) and Reset settings, which does not delete rides or routes.
+Profile and Zones (calories, heart rate and power zones), Activities, Bikes, Map, Climbs, Display (brightness, auto brightness, sleep), Sounds, Language and region (units, time format, time zone, summer time), Connections (Wi-Fi, networks, Bluetooth, Phone, Notifications), Buttons, System. System has USB disk, About, Update, Diagnostics, Technical log (the device keeps at most 10 log files in `openvelo/logs/`) and Reset settings, which does not delete rides or routes. From the next version "Update the time" is in Language and region and "GPS assist" (finds the satellites faster) in System, no longer in the page of each saved network: the device picks the network by itself, the one it is connected to or else the strongest saved one nearby *(not yet tried on the device)*.
 
 ## Phone notifications (Bluetooth)
 
