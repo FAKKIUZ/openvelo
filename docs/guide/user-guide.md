@@ -68,7 +68,7 @@ Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from p
 ## Status bar icons
 
 - **Bluetooth**: no icon = switched off; grey = on, no phone connected; dark (white at night) = phone connected.
-- **Wi-Fi**: no icon = switched off; grey = on, not connected; dark (white at night) = connected, with one to three arcs for the signal. Wi-Fi connects only while a function needs it (maps, update, time, GPS help), so the icon is grey most of the time. With "Get from phone" it lights up when the phone joins the device's network.
+- **Wi-Fi**: no icon = switched off; grey = on, not connected; grey and barred = off for the ride, pauses included (it comes back when the ride ends); dark (white at night) = connected, with one to three arcs for the signal. Up to version 0.2.0 Wi-Fi connects only while a function needs it (maps, update, time, GPS help), so the icon is grey most of the time. From the next version, with the switch on and out of a ride, the device joins a saved network nearby by itself (not a hidden one) and stays connected; it turns Wi-Fi off when the ride starts. With "Get from phone" it lights up when the phone joins the device's network.
 
 *(not yet tried on the device)*
 
