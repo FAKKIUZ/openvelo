@@ -22,6 +22,7 @@ bool ov_net_claim_wait(ov_net_user_t who, int tries, bool (*pause)(void *arg), v
  * says that its task has let go, whoever has the radio now, so only that task may call it. */
 void ov_net_release(ov_net_user_t who);
 ov_net_user_t ov_net_user(void);
+bool ov_net_in_use(void);                  /* by a function; the idle link does not count */
 
 /* The idle link. The others claim the radio over it and get it at once; its task sees that ov_net_user() is no longer
  * OV_NET_KEEP and ends with ov_net_keep_end(). Until then ov_net_sta_on() and ov_net_ap_on() of the new user wait. */

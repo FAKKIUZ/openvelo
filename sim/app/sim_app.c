@@ -19,6 +19,7 @@
 #include "ov_notify.h"
 #include "ov_bt.h"
 #include "ov_conn.h"
+#include "ov_net.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -390,6 +391,7 @@ static void command(char *line, lv_display_t *d)
         s_phone_unknown = c == 2;
         if (b > 0) ov_conn_wifi_down(); else ov_conn_wifi_up(b);
     }
+    else if (line[0] == 'u' && n == 1) { if (a) ov_net_claim(OV_NET_TIME); else ov_net_release(OV_NET_TIME); }   /* u1 a function uses the Wi-Fi, u0 no more */
     else if (line[0] == 'b' && n == 1 && a >= 0 && a <= 100) ui_set_battery((uint8_t)a, 3300);
     else if (line[0] == 'n' && n == 1) {   /* a phone notification: 0 short, 1 long with accents, 2 title only, 3 Cyrillic + Latin-1, 7 iPhone call */
         static const char *const title[] = { "Marta", "Gruppo Bici Bergamo", "Promemoria", "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82" };

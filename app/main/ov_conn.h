@@ -7,6 +7,7 @@
 typedef enum {
     OV_CONN_OFF,       /* the switch is off: no icon */
     OV_CONN_IDLE,      /* on, nothing connected: grey */
+    OV_CONN_RIDE,      /* Wi-Fi only: on, but kept off by the ride: grey, barred */
     OV_CONN_LOW,       /* Wi-Fi connected, one arc */
     OV_CONN_MID,       /* two arcs */
     OV_CONN_FULL,      /* three arcs; Bluetooth connected */
@@ -21,7 +22,7 @@ void ov_conn_wifi_down(void);
 void ov_conn_wifi_signal(int dbm);
 
 ov_conn_t ov_conn_bt(bool switch_on);
-ov_conn_t ov_conn_wifi(bool switch_on);
+ov_conn_t ov_conn_wifi(bool switch_on, bool ride_off);   /* ride_off: a ride or its pause keeps the radio off; a link still up shows its arcs */
 
 /* station side, in ov_conn_esp.c (not in the simulator): the same with the signal read from the radio */
 void ov_conn_sta_up(void);

@@ -43,7 +43,7 @@ void ov_conn_wifi_signal(int dbm)
 }
 
 ov_conn_t ov_conn_bt(bool switch_on) { return !switch_on ? OV_CONN_OFF : atomic_load(&s_bt) ? OV_CONN_FULL : OV_CONN_IDLE; }
-ov_conn_t ov_conn_wifi(bool switch_on)
+ov_conn_t ov_conn_wifi(bool switch_on, bool ride_off)
 {
-    return !switch_on ? OV_CONN_OFF : atomic_load(&s_wifi) ? (ov_conn_t)atomic_load(&s_level) : OV_CONN_IDLE;
+    return !switch_on ? OV_CONN_OFF : atomic_load(&s_wifi) ? (ov_conn_t)atomic_load(&s_level) : ride_off ? OV_CONN_RIDE : OV_CONN_IDLE;
 }

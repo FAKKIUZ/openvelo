@@ -68,12 +68,13 @@ static void *taker(void *arg)
 
 static void giving_way(void)
 {
-    assert(ov_net_claim(OV_NET_KEEP) && ov_net_user() == OV_NET_KEEP && ov_net_keeping());
+    assert(!ov_net_in_use());
+    assert(ov_net_claim(OV_NET_KEEP) && ov_net_user() == OV_NET_KEEP && ov_net_keeping() && !ov_net_in_use());
     assert(!ov_net_claim(OV_NET_KEEP));
-    assert(ov_net_claim(OV_NET_SCAN) && ov_net_user() == OV_NET_SCAN && ov_net_keeping());
+    assert(ov_net_claim(OV_NET_SCAN) && ov_net_user() == OV_NET_SCAN && ov_net_keeping() && ov_net_in_use());
     assert(!ov_net_claim(OV_NET_MAPS) && !ov_net_claim(OV_NET_KEEP));
     ov_net_release(OV_NET_SCAN);                                /* gave up before the idle link let go */
-    assert(ov_net_user() == OV_NET_FREE && ov_net_keeping());
+    assert(ov_net_user() == OV_NET_FREE && ov_net_keeping() && !ov_net_in_use());
     assert(!ov_net_claim(OV_NET_KEEP));                         /* the one before is still there */
     assert(ov_net_claim(OV_NET_MAPS));
     assert(!ov_net_hand_over(OV_NET_SCAN) && !ov_net_decline(OV_NET_SCAN));   /* not the one that asked */

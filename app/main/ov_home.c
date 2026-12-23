@@ -12,8 +12,10 @@
 #include "ov_conn.h"
 #include "ov_fonts.h"
 #include "ov_home.h"
+#include "ov_net.h"
 #include "ov_style.h"
 #include "ov_pages.h"
+#include "ride.h"
 #include "ov_totals.h"
 #include "ov_icons.h"
 #include "ov_profile.h"
@@ -148,21 +150,22 @@ static void shown(lv_obj_t *o, bool on)
     else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 }
 
-/* Bluetooth and Wi-Fi: hidden = switch off, grey = nothing connected, Wi-Fi arcs = signal. Touches the bar only on a change. */
+/* Bluetooth and Wi-Fi: hidden = switch off, grey = nothing connected (Wi-Fi barred = off for the ride), Wi-Fi arcs = signal. Touches the bar only on a change. */
 static void conn_refresh(bool force)
 {
     static ov_conn_t bt_seen, wifi_seen;
     const app_cfg_t *cfg = config_get();
     const theme_colors_t *c = theme_colors();
-    ov_conn_t bt = ov_conn_bt(ov_bt_available() && cfg->bt_on), wifi = ov_conn_wifi(cfg->wifi_on);
+    ov_conn_t bt = ov_conn_bt(ov_bt_available() && cfg->bt_on), wifi = ov_conn_wifi(cfg->wifi_on, ride_mode() != RIDE_IDLE && !ov_net_in_use());
     if (force || bt != bt_seen) {
         shown(s_bt, bt != OV_CONN_OFF);
         lv_obj_set_style_image_recolor(s_bt, bt == OV_CONN_IDLE ? c->muted : c->fg, 0);
     }
     if (force || wifi != wifi_seen) {
         shown(s_wifi, wifi != OV_CONN_OFF);
-        lv_image_set_src(s_wifi, wifi == OV_CONN_LOW ? &ov_icon_wifi_low_14 : wifi == OV_CONN_MID ? &ov_icon_wifi_mid_14 : &ov_icon_wifi_14);
-        lv_obj_set_style_image_recolor(s_wifi, wifi == OV_CONN_IDLE ? c->muted : c->fg, 0);
+        lv_image_set_src(s_wifi, wifi == OV_CONN_LOW ? &ov_icon_wifi_low_14 : wifi == OV_CONN_MID ? &ov_icon_wifi_mid_14 :
+                         wifi == OV_CONN_RIDE ? &ov_icon_wifi_off_14 : &ov_icon_wifi_14);
+        lv_obj_set_style_image_recolor(s_wifi, wifi == OV_CONN_IDLE || wifi == OV_CONN_RIDE ? c->muted : c->fg, 0);
     }
     bt_seen = bt;
     wifi_seen = wifi;

@@ -51,4 +51,10 @@ bool ov_net_decline(ov_net_user_t who)
 }
 
 ov_net_user_t ov_net_user(void) { return user_of(atomic_load(&s_state)); }
+bool ov_net_in_use(void)
+{
+    ov_net_user_t u = ov_net_user();
+    return u != OV_NET_FREE && u != OV_NET_KEEP;
+}
+
 bool ov_net_keeping(void) { return atomic_load(&s_state) & KEEPER; }
