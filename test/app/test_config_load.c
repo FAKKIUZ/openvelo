@@ -1,0 +1,102 @@
+/* Host test of config_load() in app/main/config.c: settings saved by an older version keep their values and get the
+ * defaults of the newer fields. SPDX-License-Identifier: GPL-3.0-or-later */
+#include <assert.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+#include "ant.h"
+#include "config.h"
+#include "l10n.h"
+#include "ov_bikes.h"
+#include "ov_profile.h"
+#include "ov_store.h"
+
+/* the stored settings; nothing else is ever found */
+static unsigned char s_blob[1024];
+static size_t s_len;
+
+bool ov_store_ready(void) { return true; }
+size_t ov_store_load(const char *name, void *data, size_t size)
+{
+    if (strcmp(name, "settings") || !s_len || s_len > size) return 0;
+    memcpy(data, s_blob, s_len);
+    return s_len;
+}
+bool ov_store_save(const char *name, const void *data, size_t len)
+{
+    if (strcmp(name, "settings")) return true;
+    assert(len <= sizeof s_blob);
+    memcpy(s_blob, data, len);
+    s_len = len;
+    return true;
+}
+void ov_store_remove(const char *name) { (void)name; }
+
+static const ov_profile_t k_profile = { .id = "road", .pause_on = 1, .pause10 = 30, .lap_m = 1000 };
+int ov_profile_count(void) { return 1; }
+const ov_profile_t *ov_profile(int i) { return i ? NULL : &k_profile; }
+int ov_profile_current(void) { return 0; }
+void ov_profile_reload(void) {}
+void ov_profile_set_values(int i, bool on, uint8_t pause10, uint16_t lap_m) { (void)i; (void)on; (void)pause10; (void)lap_m; }
+const ov_bike_t *ov_bike(int i) { (void)i; return NULL; }
+int ov_bikes_find(int id) { (void)id; return 0; }
+void ant_set_wheel_mm(uint16_t mm) { (void)mm; }
+
+/* what a rider changed, as version `version` stored it in `len` bytes: the bytes of the newer fields are 0 */
+static void stored(unsigned version, size_t len, size_t fields_end)
+{
+    app_cfg_t c;
+    config_defaults(&c);
+    strcpy(c.name, "Test");
+    c.language = LANG_DE;
+    c.weight_kg = 61;
+    c.sound_muted = 1;
+    c.notif_mute = 1;
+    c.bt_on = 1;
+    c.wifi_on = 0;
+    c.auto_update = 0;
+    c.version = version;
+    memset(s_blob, 0, sizeof s_blob);
+    memcpy(s_blob, &c, fields_end);
+    s_len = len;
+}
+
+static void kept(void)
+{
+    const app_cfg_t *c = config_get();
+    assert(!strcmp(c->name, "Test") && c->language == LANG_DE && c->weight_kg == 61);
+    assert(c->sound_muted == 1 && c->notif_mute == 1 && c->bt_on == 1);
+}
+
+int main(void)
+{
+    app_cfg_t *c = config_get();
+
+    config_load();   /* nothing stored */
+    assert(c->wifi_on == 1 && c->auto_update == 1 && c->name[0] == 0);
+    unsigned now = c->version;
+
+    stored(42, 480, offsetof(app_cfg_t, wifi_on));   /* no Wi-Fi switch yet */
+    config_load();
+    kept();
+    assert(c->version == now && c->wifi_on == 1 && c->auto_update == 1);
+
+    stored(43, 484, offsetof(app_cfg_t, auto_update));   /* as on the device: Wi-Fi switch, no automatic updates */
+    config_load();
+    kept();
+    assert(c->version == now && c->wifi_on == 0 && c->auto_update == 1);
+
+    c->auto_update = 0;   /* switched off: still off at the next start */
+    assert(config_save() == ESP_OK);
+    config_defaults(c);
+    config_load();
+    kept();
+    assert(c->wifi_on == 0 && c->auto_update == 0);
+
+    stored(43, 480, offsetof(app_cfg_t, auto_update));   /* not the size of its version: defaults, never half of it */
+    config_load();
+    assert(c->name[0] == 0 && c->wifi_on == 1 && c->auto_update == 1);
+
+    puts("test_config_load: ok");
+    return 0;
+}

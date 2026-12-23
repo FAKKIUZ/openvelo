@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drives Settings > Connections > Phone in the firmware simulator and checks what is on the screen.
+"""Drives Settings > Connections (the automatic updates row) and its Phone page in the firmware simulator and checks what is on the screen.
 
     make phone-page-test      (builds build/appsim first; not part of `make check`)
 
@@ -51,7 +51,12 @@ def no_button(raw): return red(raw, 60, 310) < 50
 def dialog(raw): return g.px(raw, 5, 300)[0] < 20 and red(raw, 160, 210) > 1000   # the page behind is dimmed
 
 
-def open_page(s):
+def updates_on(raw):                                   # the third row has a switch that is on (theme day)
+    r, _, b = g.px(raw, 185, 205)
+    return r < 8 and b > 25
+
+
+def open_connections(s):
     s.cmd("t 1")
     s.wait(50)                                         # boot screen
     for x, y in ((120, 173), (120, 282), (120, 282)):  # English, Next, Next
@@ -61,9 +66,13 @@ def open_page(s):
     s.drag(120, 280, 120, 60)
     s.drag(120, 280, 120, 60)
     s.tap(120, 190)                                    # Connections
-    s.press(200, 203)                                  # Bluetooth on: the Phone row appears
+
+
+def open_page(s):
+    open_connections(s)
+    s.press(200, 257)                                  # Bluetooth on: the Phone row appears
     s.wait(15)
-    s.tap(120, 257)                                    # Phone
+    s.tap(120, 304)                                    # Phone
 
 
 def forgets(s):
@@ -97,10 +106,29 @@ def fails(s):
     s.until("no button when not known", no_button)
 
 
+def updates_row(s):                                    # only while Wi-Fi is on, and it keeps what was chosen
+    def look(what, on):
+        s.wait(20)                                     # a switch just drawn goes from grey to blue slowly
+        if updates_on(s.step()) != on:
+            raise AssertionError("not seen: " + what)
+
+    look("automatic updates on", True)
+    s.press(200, 97)                                   # Wi-Fi off: Bluetooth (off) takes the place of the row
+    look("no automatic updates without Wi-Fi", False)
+    s.press(200, 97)
+    look("automatic updates still on", True)
+    s.press(200, 205)                                  # off by hand
+    look("automatic updates off", False)
+    s.press(200, 97)
+    s.wait(10)
+    s.press(200, 97)
+    look("automatic updates still off", False)
+
+
 def run(case, bad):
     s = Sim()
     try:
-        open_page(s)
+        (open_connections if case is updates_row else open_page)(s)
         case(s)
         print("ok:", case.__name__)
     except Exception as e:
@@ -112,11 +140,11 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (forgets, fails)]
+    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (forgets, fails, updates_row)]
     for j in jobs:
         j.start()
     for j in jobs:
         j.join()
     if bad:
         sys.exit("FAIL " + "; ".join(bad))
-    print("PASS: phone page")
+    print("PASS: phone page, automatic updates row")

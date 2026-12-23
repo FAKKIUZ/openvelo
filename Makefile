@@ -32,7 +32,7 @@ up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
 .PHONY: phone-page-test download-key-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test autosync-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test autosync-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -134,6 +134,13 @@ $(BUILD)/test_ov_actpages: test/app/test_ov_actpages.c app/main/ov_actpages.c ap
 actpages-test: $(BUILD)/test_ov_actpages
 	$(BUILD)/test_ov_actpages
 
+CFG_T := app/main/config.c app/main/ov_actpages.c app/main/ov_fieldfmt.c app/main/ov_grid.c
+$(BUILD)/test_config_load: test/app/test_config_load.c $(CFG_T) app/main/config.h app/main/ov_actpages.h | $(BUILD)
+	$(CC) $(CFLAGS) -Wno-type-limits -Itest/app/stub -Iapp/main -Isim/shim -Isim/app/shim -o $@ test/app/test_config_load.c $(CFG_T)
+
+config-test: $(BUILD)/test_config_load
+	$(BUILD)/test_config_load
+
 $(BUILD)/test_ov_climbpage: test/app/test_ov_climbpage.c app/main/ov_climbpage.c app/main/ov_climbpage.h app/main/ov_fieldfmt.c app/main/ov_grid.c | $(BUILD)
 	$(CC) $(CFLAGS) -Itest/app/stub -Iapp/main -Isim/shim -Isim/app/shim -o $@ test/app/test_ov_climbpage.c app/main/ov_climbpage.c app/main/ov_fieldfmt.c app/main/ov_grid.c
 
@@ -198,7 +205,7 @@ $(BUILD)/test_ov_ble: test/app/test_ov_ble.c test/app/fake_nimble.h app/main/ov_
 ble-test: $(BUILD)/test_ov_ble
 	$(BUILD)/test_ov_ble
 
-# the page that forgets the phone, in the firmware simulator (about a minute; needs build/deps/lvgl and build/preview/lv_conf.h)
+# the page that forgets the phone and the automatic updates row of Connections, in the firmware simulator (about a minute; needs build/deps/lvgl and build/preview/lv_conf.h)
 phone-page-test:
 	sh sim/app/build.sh
 	python3 -B sim/app/phone_page_test.py

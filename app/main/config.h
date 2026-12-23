@@ -109,6 +109,7 @@ typedef struct {
     uint8_t notif_title_only;           /* 1 = the band shows the title only, not the text (version 42) */
     uint8_t bt_on;                      /* 1 = Bluetooth on, only where the firmware has it, see ov_bt.h (version 42) */
     uint8_t wifi_on;                    /* 1 = Wi-Fi allowed (default); 0 = every function that needs it refuses with a notice, see ov_pages.c wifi_gate (version 43, tail padding) */
+    uint8_t auto_update;                /* 1 = time and GPS help are updated by themselves over Wi-Fi (default), see ov_autosync.h (version 44, tail padding) */
 } app_cfg_t;
 
 #define CFG_BL_BIAS_MAX 90   /* limit of backlight_bias */

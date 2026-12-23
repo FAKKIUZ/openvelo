@@ -441,8 +441,6 @@ static void on_gps(const gps_fix_t *fix, void *ctx)
     }
 }
 
-#define AUTO_UPDATES false   /* until its switch is in the settings: no server is asked by itself before the owner can say no */
-
 /* The idle Wi-Fi link and what is updated through it, once a second, by app_main() when everything is loaded. */
 static void net_tick(void)
 {
@@ -450,7 +448,7 @@ static void net_tick(void)
     const ov_netkeep_unit_t u = { .lit = s_screen_released, .charging = ui_charge_screen_active(), .logo = ui_boot_active(),
                                   .card = sdcard_info()->mounted };
     bool ready = ov_netkeep_ready(&u, &before), riding = ride_mode() != RIDE_IDLE;
-    ov_autosync_tick(ready, AUTO_UPDATES, riding);   /* first: a ride tells it to stop before the link asks for itself back */
+    ov_autosync_tick(ready, config_get()->auto_update, riding);   /* first: a ride tells it to stop before the link asks for itself back */
     ov_netkeep_tick(ready, config_get()->wifi_on, riding);
 }
 

@@ -5399,6 +5399,13 @@ static void wifi_sw_cb(lv_event_t *e)
     config_get()->wifi_on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
     config_save();
     ov_bar_apply();   /* the icon in the status bar */
+    lv_async_call(async_rebuild, NULL);   /* the row of the automatic updates */
+}
+
+static void autoupd_cb(lv_event_t *e)
+{
+    config_get()->auto_update = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    config_save();
 }
 
 static void bt_cb(lv_event_t *e)
@@ -5473,7 +5480,7 @@ static void phone_build(lv_obj_t *root, int arg)
 static void phone_async(void *u) { (void)u; phone_open(); push(phone_build, 0, phone_tick, page_closed); }
 static void phone_cb(lv_event_t *e) { (void)e; lv_async_call(phone_async, NULL); }
 
-/* connections: Wi-Fi, saved networks, Bluetooth, the phone, phone notifications; Strava is not there yet */
+/* connections: Wi-Fi, saved networks, automatic updates, Bluetooth, the phone, phone notifications; Strava is not there yet */
 static void services_build(lv_obj_t *root, int arg)
 {
     (void)arg;
@@ -5485,12 +5492,13 @@ static void services_build(lv_obj_t *root, int arg)
         snprintf(c, sizeof c, "%d", ov_wifi_count());
         val_row(list, "Reti Wi-Fi", NULL, c, wifi_menu_cb, NULL);
     }
+    if (config_get()->wifi_on) tog_row(list, "Aggiornamenti automatici", config_get()->auto_update, autoupd_cb, NULL);   /* without Wi-Fi no server is asked; a copy already saved may still go to the receiver */
     if (ov_bt_available()) tog_row(list, "Bluetooth", config_get()->bt_on, bt_cb, NULL);
     s_phone_drawn = phone_look();
     if (s_phone_drawn != PHONE_HIDDEN) val_row(list, "Telefono", NULL, phone_text(s_phone_drawn), phone_cb, NULL);
     val_row(list, "Notifiche", NULL, "", notif_cb, NULL);
     val_row(list, "Percorsi e nomi", NULL, "", receive_cb, NULL);
-    info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi. Fuori dalla corsa il Wi-Fi si collega da solo alle reti salvate; quando parti si spegne. Strava non è ancora disponibile.");
+    info(root, "Percorsi e nomi si caricano dal telefono via Wi-Fi. Fuori dalla corsa il Wi-Fi si collega da solo alle reti salvate; quando parti si spegne. Con gli aggiornamenti automatici, ora e dati GPS si aggiornano da soli via Internet. Strava non è ancora disponibile.");
 }
 
 static void keys_async(void *u) { (void)u; push(keys_build, 0, NULL, page_closed); }

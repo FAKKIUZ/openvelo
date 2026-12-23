@@ -27,6 +27,10 @@ class AppCfgVersion(unittest.TestCase):
         self.assertRegex(self.src, r"tmp\.version < 43\) tmp\.wifi_on = 1")
         self.assertRegex(self.src, r"c->wifi_on = 1;")
 
+    def test_auto_update_defaults_to_on(self):
+        self.assertRegex(self.src, r"tmp\.version < 44\) tmp\.auto_update = 1")
+        self.assertRegex(self.src, r"c->auto_update = 1;")
+
     def test_layers_go_through_stored_layers(self):
         mv = (MAIN / "mapview.c").read_text(encoding="utf-8")
         reads = [l for l in mv.splitlines() if "map_layers" in l and not l.lstrip().startswith("/*")]
