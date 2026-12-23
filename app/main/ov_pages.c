@@ -225,10 +225,8 @@ static void push(void (*build)(lv_obj_t *, int), int arg, void (*tick)(void), vo
     lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);   /* taps on empty space must not reach the Home below */
     lv_obj_add_style(r, &theme_st_bg, 0);
     lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
-    s_st[s_depth++] = (pg_t){ r, build, tick, close, arg };
+    s_st[s_depth++] = (pg_t){ r, build, tick, close, arg, theme_current(), l10n_current() };
     if (!s_tick) s_tick = lv_timer_create(stack_tick_cb, 1000, NULL);
-    s_st[s_depth - 1].theme = theme_current();
-    s_st[s_depth - 1].lang = l10n_current();
     ov_bar_show(true);
     build(r, arg);
     ESP_LOGI("ov_pages", "page depth %d: internal RAM free %u B, lowest %u B", s_depth,
@@ -1842,7 +1840,6 @@ static void hcache_save(void)
 static struct { lv_obj_t *title, *km, *dur, *disc, *icon; } s_hrow[MAX_HIST];
 static lv_timer_t *s_htimer;
 static route_info_t s_ride;      /* the ride of the open detail page */
-static int s_hidx;
 
 static const hstat_t *hstat_find(const char *name)
 {
