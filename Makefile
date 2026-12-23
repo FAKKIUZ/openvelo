@@ -32,7 +32,7 @@ up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
 .PHONY: phone-page-test download-key-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test autosync-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -243,6 +243,13 @@ $(BUILD)/test_ov_autosync: test/app/test_ov_autosync.c app/main/ov_autosync.c ap
 
 autosync-test: $(BUILD)/test_ov_autosync
 	$(BUILD)/test_ov_autosync
+
+NEWVER_DEP := app/main/ov_update.c app/main/ov_mapdl.c app/main/ov_sha256.c app/main/ov_mapfiles.c
+$(BUILD)/test_ov_newver: test/app/test_ov_newver.c app/main/ov_newver.c app/main/ov_newver.h app/main/ov_update.h app/main/ov_store.h $(NEWVER_DEP) | $(BUILD)
+	$(CC) -Isim/app/shim $(CFLAGS) -pthread -D_GNU_SOURCE -Iapp/main -I$(CJSON) -o $@ test/app/test_ov_newver.c $(NEWVER_DEP) $(CJSON)/cJSON.c $(LDLIBS)
+
+newver-test: $(BUILD)/test_ov_newver
+	$(BUILD)/test_ov_newver
 
 # agnss.c (included by the test) with a fake server and receiver; the saved copy is in a folder of the PC
 AGNSS_FAKE := $(BUILD)/agnssfake
