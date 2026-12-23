@@ -63,6 +63,7 @@
 #include "dbglog.h"
 #include "l10n.h"
 #include "esp_system.h"
+#include "cJSON.h"
 #include "driver/usb_serial_jtag.h"
 
 static const char *TAG = "main";
@@ -446,8 +447,15 @@ static void net_tick(void)
     ov_netkeep_tick(ov_netkeep_ready(&u, &before), config_get()->wifi_on, ride_mode() != RIDE_IDLE);
 }
 
+/* cJSON makes hundreds of pieces under CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL: a map catalog took over 30 KB of internal RAM */
+static void *json_alloc(size_t n)
+{
+    return heap_caps_malloc_prefer(n, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_DEFAULT);
+}
+
 void app_main(void)
 {
+    cJSON_InitHooks(&(cJSON_Hooks){ .malloc_fn = json_alloc, .free_fn = free });
     ESP_LOGI(TAG, "heap: internal %u KB, psram %u KB",
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
