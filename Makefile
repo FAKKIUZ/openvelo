@@ -32,7 +32,7 @@ up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
 .PHONY: phone-page-test download-key-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test radio-test size-test scan-test fit-test fitread-test
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test autosync-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -230,6 +230,12 @@ netkeep-test: $(BUILD)/test_ov_netkeep $(BUILD)/test_ov_wifi_store $(BUILD)/test
 	$(BUILD)/test_ov_netkeep
 	$(BUILD)/test_ov_netkeep_mt
 	$(BUILD)/test_ov_wifi_store
+
+$(BUILD)/test_ov_autosync: test/app/test_ov_autosync.c app/main/ov_autosync.c app/main/ov_autosync.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_autosync.c app/main/ov_autosync.c
+
+autosync-test: $(BUILD)/test_ov_autosync
+	$(BUILD)/test_ov_autosync
 
 # ov_net_esp.c, ov_scan.c, wifi_aid.c, ov_mapnet.c, ov_upload.c and ov_netkeep_esp.c against a fake Wi-Fi: stand-ins for every ESP-IDF header they use
 WIFI_FAKE := $(BUILD)/wififake
