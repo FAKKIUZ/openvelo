@@ -81,7 +81,7 @@ Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from p
 
 ![Settings](images/settings.png)
 
-Profile and Zones (calories, heart rate and power zones), Activities, Bikes, Map, Climbs, Display (brightness, auto brightness, sleep), Sounds, Language and region (units, time format, time zone, summer time), Connections (Wi-Fi, networks, Automatic updates, Bluetooth, Phone, Notifications), Buttons, System. System has USB disk, About, Update, Diagnostics, Technical log (the device keeps at most 10 log files in `openvelo/logs/`) and Reset settings, which does not delete rides or routes. From the next version "Update the time" is in Language and region and "GPS assist" (finds the satellites faster) in System, no longer in the page of each saved network: the device picks the network by itself, the one it is connected to or else the strongest saved one nearby *(not yet tried on the device)*.
+Profile and Zones (calories, heart rate and power zones), Activities, Bikes, Map, Climbs, Display (brightness, auto brightness, sleep), Sounds, Language and region (units, time format, time zone, summer time), Connections (Wi-Fi, networks, Automatic updates, Bluetooth, Phone, Notifications), Buttons, System. System has USB drive, About, Update, Diagnostics, Technical log (the device keeps at most 10 log files in `openvelo/logs/`) and Reset settings, which does not delete rides or routes. From the next version "Update the time" is in Language and region and "GPS assist" (finds the satellites faster) in System, no longer in the page of each saved network: the device picks the network by itself, the one it is connected to or else the strongest saved one nearby *(not yet tried on the device)*.
 
 ## Phone notifications (Bluetooth)
 
@@ -108,6 +108,10 @@ A notification shows as a band at the bottom of the screen for 6 seconds; tap it
 Settings > System > Update > Check for updates. See [install.md](install.md). OpenVelo installs only when you ask, and checks the signature before writing anything. Up to version 0.2.0 it also looks for a new version only when you ask; from the next one see "Automatic updates" above.
 
 ## Storage
+
+**Prepare it once, after installing:** Settings > System > **Prepare the storage** (up to version 0.2.0 it is in Italian in every language: **Prepara la memoria**), confirm, then restart. Until then nothing is kept: rides are not recorded to a file, and the language, the settings and the Wi-Fi networks are lost at the next restart. The row disappears once the storage is prepared. *(this sequence is not yet tried on the device)*
+
+If the device says "An openvelo folder already exists", there is an `openvelo` folder without a valid `LAYOUT` file: it was created from a computer, or that file is missing or damaged. OpenVelo does not use or change the folder. **Do not delete it: it may hold your rides.** Rename it over USB (Settings > System > USB drive), eject the disk, restart, prepare the storage, then copy your files into the new folder, all except the old `LAYOUT`. *(not yet tried on the device)*
 
 OpenVelo writes only inside `openvelo/` on the eMMC. It never formats or deletes anything outside it. Eject the USB disk from your computer before unplugging the cable.
 

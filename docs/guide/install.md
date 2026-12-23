@@ -78,7 +78,17 @@ If the logo does not appear, or the unit loops, follow "The unit does not start"
 
 ## After the first start
 
-The first screens ask for your language and some personal data (used for calories and zones).
+**Prepare the storage first.** Until you do, OpenVelo saves nothing: rides, settings, language and Wi-Fi networks are lost. A message at the start says so: "Memoria non preparata" (Storage not ready).
+
+A new installation starts in Italian, so the steps give the Italian names first.
+
+1. Open **Impostazioni > Sistema** (Settings > System).
+2. Tap **Prepara la memoria** (Prepare the storage) and confirm with **Prepara** (Prepare). Up to version 0.2.0 these two stay in Italian even if you change the language.
+3. When the device says "Memoria preparata" (Storage ready), restart it. Settings changed before this step may be lost: check them after the restart. *(this sequence is not yet tried on the device)*
+
+This creates the folder `openvelo/` on the eMMC and touches nothing else. If the row is not there, the storage is already prepared. Do this before you copy maps over USB: if the device says "Esiste già una cartella openvelo" (An openvelo folder already exists), see [Storage](user-guide.md#storage).
+
+After the restart, the first screens ask for your language and some personal data (used for calories and zones). If they do not appear, set both in Settings.
 
 ![First start: language](images/first-start-language.png)
 
