@@ -24,10 +24,10 @@
 #include "ov_tr.h"
 #include "ov_upload.h"
 #include "ov_mapdl.h"
+#include "ov_net.h"
 #include "ov_upload_name.h"
 #include "route.h"
 #include "tracklog.h"
-#include "wifi_aid.h"
 
 #define MAX_FILE   (4u << 20)
 #define CHUNK      2048
@@ -471,6 +471,7 @@ done:
     if (initialized) esp_wifi_deinit();
     if (netif) esp_netif_destroy_default_wifi(netif);
     if (own_loop) esp_event_loop_delete_default();
+    ov_net_release(OV_NET_PHONE);
     taskENTER_CRITICAL(&s_mux);
     s_info.ready = false;
     s_running = false;
@@ -491,7 +492,7 @@ void ov_upload_start(void)
     taskENTER_CRITICAL(&s_mux);
     memset(&s_info, 0, sizeof s_info);
     taskEXIT_CRITICAL(&s_mux);
-    if (wifi_aid_busy()) {
+    if (!ov_net_claim(OV_NET_PHONE)) {
         message("Wi-Fi occupato, riprova tra poco");
         return;
     }
@@ -501,6 +502,7 @@ void ov_upload_start(void)
     message("Accendo il Wi-Fi...");
     s_running = true;
     if (xTaskCreate(worker, "upload", 5120, NULL, 3, NULL) != pdPASS) {
+        ov_net_release(OV_NET_PHONE);
         s_running = false;
         message("Memoria insufficiente");
     }

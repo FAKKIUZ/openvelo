@@ -399,6 +399,7 @@ static void mflow_build(lv_obj_t *root, int arg)
         ov_mapdl_err_t e = ov_mapnet_error();
         if (e == OV_MAPDL_DISK) mflow_message(root, &ov_icon_warn_32, c->muted, "Non riesco a salvare", "Controlla che ci sia spazio disponibile.");
         else if (e == OV_MAPDL_BAD) mflow_message(root, &ov_icon_warn_32, c->muted, "File non valido", "Quello che ho scaricato non va bene. Riprova.");
+        else if (e == OV_MAPDL_BUSY) mflow_message(root, &ov_icon_wifi_22, c->muted, "Wi-Fi occupato, riprova tra poco", NULL);
         else mflow_message(root, &ov_icon_warn_32, c->muted, "Connessione persa", "Controlla il Wi-Fi e riprova. Il download riprende da dove era arrivato.");
         pinned_button(root, B_MAIN, &ov_icon_refresh_22, "Riprova", mflow_retry_cb, NULL);
     } else if (s_mf.step == MF_NET) {

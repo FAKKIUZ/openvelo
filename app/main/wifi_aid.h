@@ -12,6 +12,3 @@ esp_err_t wifi_aid_start(const char *ssid, const char *password);
 esp_err_t wifi_aid_start_epo(const char *ssid, const char *password);
 void wifi_aid_status(char *out, size_t size);
 bool wifi_aid_busy(void);            /* a sync is using the radio */
-/* openvelo: the map download takes the radio for itself. false: it is already taken. */
-bool wifi_aid_claim(void);
-void wifi_aid_release(void);

@@ -1,0 +1,79 @@
+/* Stand-in for the parts of the ESP-IDF Wi-Fi, network, event and FreeRTOS calls that ov_scan.c and wifi_aid.c use, for
+ * test_ov_radio.c. Only what the test needs behaves; names and field names are those of the real API (written from its
+ * use, no code copied). SPDX-License-Identifier: GPL-3.0-or-later */
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "esp_err.h"
+
+#ifndef ESP_ERR_TIMEOUT
+#define ESP_ERR_TIMEOUT 0x107
+#endif
+
+/* FreeRTOS, heap, log */
+#define pdMS_TO_TICKS(ms) (ms)
+#define pdPASS 1
+#define pdFALSE 0
+#define BIT0 1u
+#define BIT1 2u
+#define portMUX_INITIALIZER_UNLOCKED 0
+#define taskENTER_CRITICAL(m) ((void)(m))
+#define taskEXIT_CRITICAL(m) ((void)(m))
+#define MALLOC_CAP_INTERNAL 1u
+#define ESP_LOGI(tag, ...) ((void)(tag))
+#define ESP_LOGW(tag, ...) ((void)(tag))
+typedef int portMUX_TYPE;
+typedef uint32_t EventBits_t;
+typedef struct fake_events *EventGroupHandle_t;
+static inline size_t heap_caps_get_free_size(unsigned c) { (void)c; return 0; }
+static inline size_t heap_caps_get_largest_free_block(unsigned c) { (void)c; return 0; }
+int xTaskCreate(void (*fn)(void *), const char *name, unsigned stack, void *arg, unsigned prio, void *out);
+void vTaskDelete(void *task);
+EventGroupHandle_t xEventGroupCreate(void);
+void vEventGroupDelete(EventGroupHandle_t e);
+EventBits_t xEventGroupSetBits(EventGroupHandle_t e, EventBits_t b);
+EventBits_t xEventGroupWaitBits(EventGroupHandle_t e, EventBits_t b, int clear, int all, unsigned ticks);
+
+/* events and network */
+typedef int esp_event_base_t;
+typedef void (*esp_event_handler_t)(void *arg, esp_event_base_t base, int32_t id, void *data);
+typedef struct fake_handler *esp_event_handler_instance_t;
+typedef struct fake_netif esp_netif_t;
+enum { WIFI_EVENT = 1, IP_EVENT };
+enum { WIFI_EVENT_STA_DISCONNECTED = 5 };
+enum { IP_EVENT_STA_GOT_IP = 0 };
+esp_err_t esp_event_loop_create_default(void);
+esp_err_t esp_event_loop_delete_default(void);
+esp_err_t esp_event_handler_instance_register(esp_event_base_t base, int32_t id, esp_event_handler_t fn, void *arg, esp_event_handler_instance_t *out);
+esp_err_t esp_event_handler_instance_unregister(esp_event_base_t base, int32_t id, esp_event_handler_instance_t h);
+esp_err_t esp_netif_init(void);
+esp_netif_t *esp_netif_create_default_wifi_sta(void);
+void esp_netif_destroy_default_wifi(void *netif);
+
+/* time */
+typedef struct { const char *server; } esp_sntp_config_t;
+#define ESP_NETIF_SNTP_DEFAULT_CONFIG(s) { .server = (s) }
+esp_err_t esp_netif_sntp_init(const esp_sntp_config_t *c);
+esp_err_t esp_netif_sntp_sync_wait(unsigned ticks);
+void esp_netif_sntp_deinit(void);
+
+/* Wi-Fi */
+enum { WIFI_STORAGE_RAM = 1 };
+enum { WIFI_MODE_STA = 1 };
+enum { WIFI_IF_STA = 0 };
+enum { WIFI_AUTH_OPEN = 0, WIFI_AUTH_WPA2_PSK = 3 };
+typedef struct { int unused; } wifi_init_config_t;
+#define WIFI_INIT_CONFIG_DEFAULT() { 0 }
+typedef struct { struct { uint8_t ssid[32], password[64]; struct { bool capable; } pmf_cfg; } sta; } wifi_config_t;
+typedef struct { uint8_t ssid[33]; int8_t rssi; int authmode; } wifi_ap_record_t;
+esp_err_t esp_wifi_init(const wifi_init_config_t *c);
+esp_err_t esp_wifi_deinit(void);
+esp_err_t esp_wifi_set_storage(int s);
+esp_err_t esp_wifi_set_mode(int m);
+esp_err_t esp_wifi_set_config(int ifx, wifi_config_t *c);
+esp_err_t esp_wifi_start(void);
+esp_err_t esp_wifi_stop(void);
+esp_err_t esp_wifi_connect(void);
+esp_err_t esp_wifi_scan_start(const void *c, bool block);
+esp_err_t esp_wifi_scan_get_ap_records(uint16_t *n, wifi_ap_record_t *rec);

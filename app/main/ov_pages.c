@@ -5171,7 +5171,8 @@ static void wifi_run_build(lv_obj_t *root, int arg)   /* net index << 1 | 1 for 
     if (n && !wifi_aid_busy()) {
         esp_err_t err = (arg & 1) ? wifi_aid_start_epo(n->ssid, n->pass) : wifi_aid_start(n->ssid, n->pass);
         if (err != ESP_OK) {
-            lv_label_set_text(s_wr_text, "Non riesco ad avviare il Wi-Fi.");
+            lv_label_set_text(s_wr_text, err == ESP_ERR_INVALID_STATE ? "Wi-Fi occupato, riprova tra poco" : "Non riesco ad avviare il Wi-Fi.");
+            s_wr_text = NULL;   /* the tick would write the outcome of an older sync over it */
             return;
         }
     }
@@ -5232,7 +5233,16 @@ static void wscan_pick_async(void *u)
 }
 static void wscan_pick_cb(lv_event_t *e) { lv_async_call(wscan_pick_async, lv_event_get_user_data(e)); }
 
-static void wscan_again_async(void *u) { (void)u; if (!wifi_gate()) return; s_wscan = ov_scan_start(); rebuild_top(); }
+static bool wscan_start(void)
+{
+    esp_err_t err = ov_scan_start();
+    s_wscan = err == ESP_OK;
+    if (err == ESP_ERR_INVALID_STATE) ui_toast_icon(UI_TOAST_INFO, "Wi-Fi occupato, riprova tra poco");
+    else if (err != ESP_OK) ui_toast_icon(UI_TOAST_WARN, "Non riesco ad accendere il Wi-Fi.");
+    return s_wscan;
+}
+
+static void wscan_again_async(void *u) { (void)u; if (wifi_gate() && wscan_start()) rebuild_top(); }
 static void wscan_again_cb(lv_event_t *e) { (void)e; if (!s_wscan) lv_async_call(wscan_again_async, NULL); }
 
 static void wscan_tick(void)
@@ -5262,9 +5272,7 @@ static void wscan_build(lv_obj_t *root, int arg)
 static void wscan_async(void *u)
 {
     (void)u;
-    if (!wifi_gate()) return;
-    s_wscan = ov_scan_start();
-    if (!s_wscan) { ui_toast_icon(UI_TOAST_INFO, "Wi-Fi occupato, riprova tra poco"); return; }
+    if (!wifi_gate() || !wscan_start()) return;
     push(wscan_build, 0, wscan_tick, NULL);
 }
 static void wscan_cb(lv_event_t *e) { (void)e; lv_async_call(wscan_async, NULL); }

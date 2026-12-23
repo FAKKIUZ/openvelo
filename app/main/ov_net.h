@@ -1,0 +1,19 @@
+/* openvelo: who is using the Wi-Fi radio. One function at a time turns it on: it claims the radio first and releases it
+ * when everything is off again. Plain atomic value, no lock: safe from any task. Pure C (tested on the PC).
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+#pragma once
+#include <stdbool.h>
+
+typedef enum {
+    OV_NET_FREE,
+    OV_NET_TIME,       /* wifi_aid: network time, GPS help */
+    OV_NET_SCAN,       /* ov_scan: networks nearby */
+    OV_NET_MAPS,       /* ov_mapnet: maps, update */
+    OV_NET_PHONE,      /* ov_upload: our own network for the phone */
+} ov_net_user_t;
+
+bool ov_net_claim(ov_net_user_t who);      /* false: taken, also when `who` already has it */
+/* The same, asking again up to `tries` times while the radio is taken. pause(arg) waits between two of them; false = give up. */
+bool ov_net_claim_wait(ov_net_user_t who, int tries, bool (*pause)(void *arg), void *arg);
+void ov_net_release(ov_net_user_t who);    /* no effect if `who` does not have it */
+ov_net_user_t ov_net_user(void);

@@ -213,7 +213,7 @@ esp_err_t wifi_aid_start_epo(const char *s, const char *p) { return ESP_FAIL; }
 void wifi_aid_status(char *o, size_t n) { snprintf(o, n, "simulator: no Wi-Fi"); }
 bool wifi_aid_busy(void) { return false; }
 static const ov_wifi_seen_t s_seen[] = { { "Casa", -48, false }, { "Ufficio", -61, false }, { "Bar Centrale", -74, true } };
-bool ov_scan_start(void) { return true; }
+esp_err_t ov_scan_start(void) { return ESP_OK; }
 bool ov_scan_busy(void) { return false; }
 bool ov_scan_failed(void) { return false; }
 int ov_scan_count(void) { return 3; }

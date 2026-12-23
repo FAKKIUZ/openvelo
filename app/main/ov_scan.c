@@ -8,8 +8,8 @@
 #include "esp_wifi.h"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
+#include "ov_net.h"
 #include "ov_scan.h"
-#include "wifi_aid.h"
 
 static ov_wifi_seen_t s_list[OV_SCAN_MAX];
 static int s_count;
@@ -58,20 +58,20 @@ done:
     free(rec);
     s_failed = err != ESP_OK;
     s_count = count;
+    ov_net_release(OV_NET_SCAN);
     s_busy = false;   /* last: the screen reads the list only after this */
     vTaskDelete(NULL);
 #undef TRY
 }
 
-bool ov_scan_start(void)
+esp_err_t ov_scan_start(void)
 {
-    if (s_busy || wifi_aid_busy()) return false;
-    s_busy = true;
-    s_count = 0;
-    s_failed = false;
-    if (xTaskCreate(worker, "ov_scan", 4096, NULL, 4, NULL) == pdPASS) return true;
+    if (s_busy || !ov_net_claim(OV_NET_SCAN)) return ESP_ERR_INVALID_STATE;
+    s_busy = true;   /* hides the last list; the worker replaces it, so it is still there if there is no worker */
+    if (xTaskCreate(worker, "ov_scan", 4096, NULL, 4, NULL) == pdPASS) return ESP_OK;
+    ov_net_release(OV_NET_SCAN);
     s_busy = false;
-    return false;
+    return ESP_ERR_NO_MEM;
 }
 
 bool ov_scan_busy(void) { return s_busy; }

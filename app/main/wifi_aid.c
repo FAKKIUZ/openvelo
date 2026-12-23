@@ -9,6 +9,7 @@
 #include "l10n.h"
 #include "agnss.h"
 #include "ov_conn.h"
+#include "ov_net.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,7 +25,6 @@
 
 static const char *TAG = "wifi_aid";
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
-static bool s_busy;
 static char s_status[160] = "2.4 GHz Wi-Fi. Sync UTC or update A-GPS (GPS EPO).";
 typedef struct { char ssid[33], password[65]; EventGroupHandle_t events; bool epo; } job_t;
 #define GOT_IP BIT0
@@ -38,23 +38,7 @@ static void status(const char *text)
     ESP_LOGI(TAG, "%s", text);
 }
 
-bool wifi_aid_busy(void) { return s_busy; }
-
-bool wifi_aid_claim(void)
-{
-    taskENTER_CRITICAL(&s_mux);
-    bool ok = !s_busy;
-    s_busy = true;
-    taskEXIT_CRITICAL(&s_mux);
-    return ok;
-}
-
-void wifi_aid_release(void)
-{
-    taskENTER_CRITICAL(&s_mux);
-    s_busy = false;
-    taskEXIT_CRITICAL(&s_mux);
-}
+bool wifi_aid_busy(void) { return ov_net_user() == OV_NET_TIME; }
 
 void wifi_aid_status(char *out, size_t size)
 {
@@ -165,9 +149,7 @@ done:
     vEventGroupDelete(j->events);
     memset(j, 0, sizeof *j);
     free(j);
-    taskENTER_CRITICAL(&s_mux);
-    s_busy = false;
-    taskEXIT_CRITICAL(&s_mux);
+    ov_net_release(OV_NET_TIME);
     vTaskDelete(NULL);
 #undef TRY
 }
@@ -177,11 +159,7 @@ static esp_err_t start(const char *ssid, const char *password, bool epo)
     size_t sn = strlen(ssid), pn = strlen(password);
     if (!sn || sn > 32 || pn > 64 || (pn && pn < 8)) return ESP_ERR_INVALID_ARG;
     if (pn == 64 && strspn(password, "0123456789abcdefABCDEF") != 64) return ESP_ERR_INVALID_ARG;
-    taskENTER_CRITICAL(&s_mux);
-    bool busy = s_busy;
-    if (!busy) s_busy = true;
-    taskEXIT_CRITICAL(&s_mux);
-    if (busy) return ESP_ERR_INVALID_STATE;
+    if (!ov_net_claim(OV_NET_TIME)) return ESP_ERR_INVALID_STATE;
     job_t *j = calloc(1, sizeof *j);
     if (j) {
         strcpy(j->ssid, ssid);
@@ -193,9 +171,7 @@ static esp_err_t start(const char *ssid, const char *password, bool epo)
         memset(j, 0, sizeof *j);
         free(j);
     }
-    taskENTER_CRITICAL(&s_mux);
-    s_busy = false;
-    taskEXIT_CRITICAL(&s_mux);
+    ov_net_release(OV_NET_TIME);
     return ESP_ERR_NO_MEM;
 }
 

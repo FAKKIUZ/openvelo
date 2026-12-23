@@ -21,18 +21,18 @@
 #include "ov_mapdl_esp.h"
 #include "ov_mapfiles.h"
 #include "ov_mapnet.h"
-#include "ov_scan.h"
+#include "ov_net.h"
 #include "ov_store.h"
 #include "ov_townsign.h"
 #include "ov_update_flash.h"
 #include "ov_update_sig.h"
 #include "ov_wifi.h"
 #include "sdcard.h"
-#include "wifi_aid.h"
 
 static const char *TAG = "ov_mapnet";
 #define MAPS_ROOT OV_ROOT "/maps"
 #define JSON_MAX  65536
+#define RADIO_WAIT 50     /* x 100 ms: the function used before may still be turning the radio off */
 #define GOT_IP    BIT0
 #define LOST_LINK BIT1
 enum { CMD_NONE, CMD_OPEN, CMD_GET, CMD_UPDATE };
@@ -214,6 +214,13 @@ static void download_release(uint32_t gen, uint32_t job)
     else finish(gen, job, e == OV_MAPDL_STOPPED ? OV_MAPNET_READY : OV_MAPNET_ERROR, e);
 }
 
+static bool radio_pause(void *arg)   /* false: the rider has left the page */
+{
+    if (*(const uint32_t *)arg != s_gen) return false;
+    vTaskDelay(pdMS_TO_TICKS(100));
+    return true;
+}
+
 static void worker(void *arg)
 {
     uint32_t gen = (uint32_t)(uintptr_t)arg;
@@ -232,8 +239,10 @@ static void worker(void *arg)
     EventGroupHandle_t ev = xEventGroupCreate();
     body_t b = { heap_caps_malloc(JSON_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT), 0 };
     s_err = OV_MAPDL_NET;
-    if (!ev || !b.p || !s_index || !s_cat || !s_update || ov_scan_busy() || !(claimed = wifi_aid_claim())) goto fail;
+    if (!ev || !b.p || !s_index || !s_cat || !s_update) goto fail;
     if (!ov_wifi_count()) { set_state(gen, OV_MAPNET_NO_WIFI); goto done; }
+    claimed = ov_net_claim_wait(OV_NET_MAPS, RADIO_WAIT, radio_pause, &gen);
+    if (!claimed) { s_err = OV_MAPDL_BUSY; goto fail; }
     esp_err_t err = esp_netif_init();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) goto fail;
     err = esp_event_loop_create_default();
@@ -290,7 +299,7 @@ fail:
     set_state(gen, OV_MAPNET_ERROR);
 done:
     if (started) esp_wifi_stop();
-    ov_conn_wifi_down();
+    if (claimed) ov_conn_wifi_down();
     if (ip_h) esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, ip_h);
     if (lost_h) esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, lost_h);
     if (initialized) esp_wifi_deinit();
@@ -298,7 +307,7 @@ done:
     if (own_loop) esp_event_loop_delete_default();
     if (ev) vEventGroupDelete(ev);
     free(b.p);
-    if (claimed) wifi_aid_release();
+    if (claimed) ov_net_release(OV_NET_MAPS);
     taskENTER_CRITICAL(&s_mux);
     s_alive = false;
     taskEXIT_CRITICAL(&s_mux);

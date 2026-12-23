@@ -1,5 +1,5 @@
 /* openvelo simulator: a pretend network for the "Gestisci mappe" screens. OV_SIM_MAPNET=none: no saved network answers;
- * =drop: the download fails halfway. OV_SIM_MAPNET=latest: "Aggiornamento" finds nothing newer. SPDX-License-Identifier: GPL-3.0-or-later */
+ * =drop: the download fails halfway. OV_SIM_MAPNET=radio: the radio is taken. OV_SIM_MAPNET=latest: "Aggiornamento" finds nothing newer. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -63,7 +63,7 @@ ov_mapnet_state_t ov_mapnet_state(void)
     uint32_t ms = lv_tick_elaps(s_since);
     const char *mode = getenv("OV_SIM_MAPNET");
     if (!mode) mode = "";
-    if (s_state == OV_MAPNET_CONNECTING && ms > 2500) enter(!strcmp(mode, "none") ? OV_MAPNET_NO_WIFI : OV_MAPNET_READY);
+    if (s_state == OV_MAPNET_CONNECTING && ms > 2500) enter(!strcmp(mode, "none") ? OV_MAPNET_NO_WIFI : !strcmp(mode, "radio") ? OV_MAPNET_ERROR : OV_MAPNET_READY);
     else if (s_state == OV_MAPNET_LISTING && ms > 1200) enter(OV_MAPNET_READY);
     else if (s_state == OV_MAPNET_DOWNLOADING && ms > 6000 && !strcmp(mode, "drop")) enter(OV_MAPNET_ERROR);
     else if (s_state == OV_MAPNET_DOWNLOADING && ms > 12000) enter(OV_MAPNET_DONE);
@@ -76,7 +76,11 @@ bool ov_mapnet_busy(void)
     return mode && !strcmp(mode, "busy");
 }
 
-ov_mapdl_err_t ov_mapnet_error(void) { return OV_MAPDL_NET; }
+ov_mapdl_err_t ov_mapnet_error(void)
+{
+    const char *mode = getenv("OV_SIM_MAPNET");
+    return mode && !strcmp(mode, "radio") ? OV_MAPDL_BUSY : OV_MAPDL_NET;
+}
 const char *ov_mapnet_ssid(void) { return "Casa"; }
 const ov_mapdl_index_t *ov_mapnet_index(void) { return &s_index; }
 const ov_mapdl_catalog_t *ov_mapnet_catalog(void) { return &s_cat; }

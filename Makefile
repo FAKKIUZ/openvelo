@@ -32,7 +32,7 @@ up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
 .PHONY: phone-page-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test size-test scan-test fit-test fitread-test
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -201,6 +201,23 @@ $(BUILD)/test_ov_conn: test/app/test_ov_conn.c app/main/ov_conn.c app/main/ov_co
 
 conn-test: $(BUILD)/test_ov_conn
 	$(BUILD)/test_ov_conn
+
+$(BUILD)/test_ov_net: test/app/test_ov_net.c app/main/ov_net.c app/main/ov_net.h | $(BUILD)
+	$(CC) $(CFLAGS) -pthread -Iapp/main -o $@ test/app/test_ov_net.c app/main/ov_net.c
+
+net-test: $(BUILD)/test_ov_net
+	$(BUILD)/test_ov_net
+
+# ov_scan.c and wifi_aid.c against a fake Wi-Fi: stand-ins for every header they ask the ESP-IDF for
+WIFI_FAKE := $(BUILD)/wififake
+WIFI_FAKE_H := freertos/FreeRTOS.h freertos/task.h freertos/event_groups.h esp_event.h esp_netif.h esp_netif_sntp.h esp_wifi.h esp_log.h esp_heap_caps.h
+RADIO_SRCS := app/main/ov_scan.c app/main/wifi_aid.c app/main/ov_net.c app/main/ov_wifi.c
+$(BUILD)/test_ov_radio: test/app/test_ov_radio.c test/app/fake_wifi.h $(RADIO_SRCS) $(RADIO_SRCS:.c=.h) app/main/ov_conn.h | $(BUILD)
+	@for h in $(WIFI_FAKE_H); do mkdir -p $(WIFI_FAKE)/$$(dirname $$h); echo '#include "fake_wifi.h"' > $(WIFI_FAKE)/$$h; done
+	$(CC) -I$(WIFI_FAKE) $(CFLAGS) -Itest/app -Iapp/main -o $@ test/app/test_ov_radio.c $(RADIO_SRCS)
+
+radio-test: $(BUILD)/test_ov_radio
+	$(BUILD)/test_ov_radio
 
 $(BUILD)/test_ov_grid: test/app/test_ov_grid.c app/main/ov_grid.c app/main/ov_grid.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_grid.c app/main/ov_grid.c
