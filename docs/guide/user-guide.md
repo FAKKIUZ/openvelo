@@ -65,7 +65,7 @@ Settings > Sensors. ANT+ heart rate, speed, cadence and power sensors. Power cal
 
 Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from phone": the device shows a code, you join its network and fill in the name and password on a web page, so nobody types on the small screen; T9 typing is also available where you write). "Get from phone" and "Rides to phone" (History) use the same temporary network, called `OpenVelo`, with a password shown on the screen. The phone page is in Italian when the device is in Italian, in English with any other language. Wi-Fi uses a lot of the device's memory and has been unstable at times *(known issue)*.
 
-**Automatic updates** *(from the next version, not yet tried on the device)*: with Wi-Fi on and connected to a saved network, out of a ride, the device updates the time and the GPS data and looks for a new version by itself: the time at every start and then once a day, the GPS data when the saved copy is a day old, the new version once a day. To do this it contacts three services on the Internet without asking: `pool.ntp.org` for the time, `rfs-fitness.rfsvr.net` for the GPS data and GitHub (`github.com` and its file servers) for the new version, the same ones as with "Update the time", "GPS assist" and "Update". It only downloads: your rides, routes and position are not sent, but, as with any connection, the servers see your Internet address. It is on by default; turn it off in Settings > Connections > Automatic updates (the row is there only while Wi-Fi is on). It never installs a new version by itself.
+**Automatic updates** *(from the next version, not yet tried on the device)*: with Wi-Fi on and connected to a saved network, out of a ride, the device updates the time and the GPS data and looks for a new version by itself: the time at every start and then once a day, the GPS data when the saved copy is a day old, the new version once a day. To do this it contacts three services on the Internet without asking: `pool.ntp.org` for the time, `rfs-fitness.rfsvr.net` for the GPS data and GitHub (`github.com` and its file servers) for the new version, the same ones as with "Update the time", "GPS assist" and "Update". It only downloads: your rides, routes and position are not sent, but, as with any connection, the servers see your Internet address. It is on by default; turn it off in Settings > Connections > Automatic updates (the row is there only while Wi-Fi is on). It never installs a new version by itself: when it finds one, a window on Home says so, once for each version, never during a ride ("View" opens the Update page, "Later" closes the window). Until you install it, Settings > System > Update shows its number.
 
 ## Status bar icons
 
@@ -105,7 +105,7 @@ A notification shows as a band at the bottom of the screen for 6 seconds; tap it
 
 ## Updates
 
-Settings > System > Update > Check for updates. See [install.md](install.md). OpenVelo only checks when you ask, and checks the signature before writing anything.
+Settings > System > Update > Check for updates. See [install.md](install.md). OpenVelo installs only when you ask, and checks the signature before writing anything. Up to version 0.2.0 it also looks for a new version only when you ask; from the next one see "Automatic updates" above.
 
 ## Storage
 
