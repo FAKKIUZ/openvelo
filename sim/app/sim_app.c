@@ -209,8 +209,9 @@ const char *tracklog_filename(void) { return ""; }
 
 void dbglog_set_enabled(bool on) {}
 bool dbglog_enabled(void) { return false; }
-esp_err_t wifi_aid_start(const char *s, const char *p) { return ESP_FAIL; }
-esp_err_t wifi_aid_start_epo(const char *s, const char *p) { return ESP_FAIL; }
+esp_err_t wifi_aid_start(void) { return ESP_FAIL; }
+esp_err_t wifi_aid_start_epo(void) { return ESP_FAIL; }
+void wifi_aid_stop(void) {}
 void wifi_aid_status(char *o, size_t n) { snprintf(o, n, "simulator: no Wi-Fi"); }
 bool wifi_aid_busy(void) { return false; }
 static const ov_wifi_seen_t s_seen[] = { { "Casa", -48, false }, { "Ufficio", -61, false }, { "Bar Centrale", -74, true } };

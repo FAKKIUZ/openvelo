@@ -61,7 +61,7 @@ def update(s):
     scroll(s, 4)
     s.tap(120, 283)                                    # System
     scroll(s, 2)
-    s.tap(120, 177)                                    # Update
+    s.tap(120, 123)                                    # Update
     s.tap(120, 285)                                    # Check for updates
     s.wait(28)
     s.press(120, 285)                                  # Download

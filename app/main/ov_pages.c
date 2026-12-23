@@ -4624,6 +4624,8 @@ static void dst_cb(lv_event_t *e)
     config_save();
 }
 
+static void wifi_run_cb(lv_event_t *e);
+
 static void lang_set_build(lv_obj_t *root, int arg)
 {
     (void)arg;
@@ -4634,6 +4636,7 @@ static void lang_set_build(lv_obj_t *root, int arg)
     val_row(list, "Formato ora", NULL, config_get()->clock12 ? "12 ore" : "24 ore", pick_open_cb, (void *)(intptr_t)PK_CLOCK);
     st_row(list, ST_TZ);
     tog_row(list, "Ora legale automatica", config_get()->dst_eu, dst_cb, NULL);
+    val_row(list, "Aggiorna l'ora", NULL, "", wifi_run_cb, (void *)(intptr_t)0);
     info(root, "Come fuso orario scegli quello dell'ora solare: l'ora legale si aggiunge da sola.");   /* the "i" button of the title bar */
 }
 static void lang_set_async(void *u) { (void)u; push(lang_set_build, 0, NULL, NULL); }
@@ -4939,9 +4942,10 @@ static void system_set_build(lv_obj_t *root, int arg)
     tog_row(list, "Registro tecnico", config_get()->debug_log, debug_cb, NULL);
     val_row(list, "Informazioni", NULL, "", about_cb, NULL);
     val_row(list, "Aggiornamento", NULL, "", update_cb, NULL);
+    val_row(list, "Aiuto GPS", NULL, "", wifi_run_cb, (void *)(intptr_t)1);
     val_row(list, "Diagnostica", NULL, "", diag_cb, NULL);
     val_row(list, "Ripristina impostazioni", NULL, "", reset_cb, NULL);
-    info(root, "Azzerare le statistiche o ripristinare le impostazioni non cancella corse e percorsi.");
+    info(root, "Aiuto GPS fa agganciare i satelliti pi\xC3\xB9 in fretta. Azzerare le statistiche o ripristinare le impostazioni non cancella corse e percorsi.");
 }
 static void system_set_async(void *u) { (void)u; push(system_set_build, 0, NULL, NULL); }
 static void system_set_cb(lv_event_t *e) { (void)e; lv_async_call(system_set_async, NULL); }
@@ -5164,7 +5168,7 @@ static void zones_build(lv_obj_t *root, int arg)
 static void zones_async(void *u) { (void)u; push(zones_build, 0, NULL, NULL); }
 static void zones_cb(lv_event_t *e) { (void)e; lv_async_call(zones_async, NULL); }
 
-/* Wi-Fi networks: saved list, one network (sync actions), the sync itself ---------------------------------- */
+/* Wi-Fi: the sync of time and GPS help, saved networks, one network ---------------------------------- */
 static lv_obj_t *s_wr_text;
 
 static void wifi_run_tick(void)
@@ -5175,28 +5179,36 @@ static void wifi_run_tick(void)
     lv_label_set_text(s_wr_text, t[0] ? tr(t) : "...");
 }
 
-static void wifi_run_close(void) { s_wr_text = NULL; }
+static void wifi_run_close(void)
+{
+    s_wr_text = NULL;
+    wifi_aid_stop();
+}
 
-static void wifi_run_build(lv_obj_t *root, int arg)   /* net index << 1 | 1 for the GPS help */
+static void wifi_run_build(lv_obj_t *root, int arg)   /* 1 = GPS help too */
 {
     title_bar(root, "Collegamento");
     s_wr_text = lbl(root, &lv_font_montserrat_14, &theme_st_text);
     lv_obj_set_pos(s_wr_text, 10, TITLE_H + 10);
     lv_obj_set_width(s_wr_text, LCD_H_RES - 20);
     lv_label_set_long_mode(s_wr_text, LV_LABEL_LONG_WRAP);
-    const ov_wifi_net_t *n = ov_wifi_get(arg >> 1);
-    if (n && !wifi_aid_busy()) {
-        esp_err_t err = (arg & 1) ? wifi_aid_start_epo(n->ssid, n->pass) : wifi_aid_start(n->ssid, n->pass);
-        if (err != ESP_OK) {
-            lv_label_set_text(s_wr_text, err == ESP_ERR_INVALID_STATE ? "Wi-Fi occupato, riprova tra poco" : "Non riesco ad avviare il Wi-Fi.");
-            s_wr_text = NULL;   /* the tick would write the outcome of an older sync over it */
-            return;
-        }
+    esp_err_t err = arg ? wifi_aid_start_epo() : wifi_aid_start();   /* one still running goes on */
+    if (err != ESP_OK) {
+        lv_label_set_text(s_wr_text, err == ESP_ERR_INVALID_STATE ? "Wi-Fi occupato, riprova tra poco" : "Non riesco ad avviare il Wi-Fi.");
+        s_wr_text = NULL;   /* the tick would write the outcome of an older sync over it */
+        return;
     }
     wifi_run_tick();
 }
 
-static void wifi_run_async(void *u) { if (!wifi_gate()) return; push(wifi_run_build, (int)(intptr_t)u, wifi_run_tick, wifi_run_close); }
+static void wifi_run_async(void *u)
+{
+    if (!wifi_gate()) return;
+    ov_wifi_set_t set;
+    if (!ov_wifi_copy(&set)) { ui_toast_icon(UI_TOAST_WARN, storage_text()); return; }
+    if (!set.n) { ui_toast_icon(UI_TOAST_INFO, "Nessuna rete salvata."); return; }
+    push(wifi_run_build, (int)(intptr_t)u, wifi_run_tick, wifi_run_close);
+}
 static void wifi_run_cb(lv_event_t *e) { lv_async_call(wifi_run_async, lv_event_get_user_data(e)); }
 
 static void wifi_forget_ok(int i)
@@ -5221,11 +5233,8 @@ static void wifi_net_build(lv_obj_t *root, int i)
     title_bar(root, n ? n->ssid : "Rete");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
     if (!n) return;
-    val_row(list, "Aggiorna l'ora", NULL, "", wifi_run_cb, (void *)(intptr_t)(i << 1));
-    val_row(list, "Aiuto GPS", NULL, "", wifi_run_cb, (void *)(intptr_t)(i << 1 | 1));
     val_row(list, "Cambia password", NULL, "", kb_open_cb, KB_ARG(KB_PASS, i, 0));
     end_button(list, B_RED, &ov_icon_trash_22, "Dimentica la rete", wifi_forget_cb, (void *)(intptr_t)i);
-    info(root, "Aiuto GPS fa agganciare i satelliti pi\xC3\xB9 in fretta.");
 }
 
 static void wifi_net_async(void *u) { push(wifi_net_build, (int)(intptr_t)u, NULL, page_closed); }
