@@ -23,7 +23,10 @@ ov_net_user_t ov_net_user(void);
 /* The radio itself, in ov_net_esp.c. Only between claim and release, all from the same task. */
 esp_err_t ov_net_sta_on(void);             /* ready to search or join; on an error everything is off again */
 /* ESP_ERR_TIMEOUT: refused, or no answer in time; the attempt is over and another network can be tried.
- * Any other error: the call itself failed. The radio stays on. */
-esp_err_t ov_net_sta_join(const char *ssid, const char *pass, unsigned timeout_ms);
+ * Any other error: the call itself failed. The radio stays on. `keep` (may be NULL) is asked about four times a second:
+ * false gives up, as at the end of the time. */
+esp_err_t ov_net_sta_join(const char *ssid, const char *pass, unsigned timeout_ms, bool (*keep)(void *arg), void *arg);
+bool ov_net_sta_linked(void);              /* joined, and the link has not dropped since */
+void ov_net_sta_fast(void);                /* no power saving, for downloads; until ov_net_off */
 esp_err_t ov_net_scan(ov_wifi_seen_t *list, int *count, int max);   /* networks nearby, strongest first; takes seconds */
 void ov_net_off(void);                     /* everything off, the icon too; no harm if it is off already */

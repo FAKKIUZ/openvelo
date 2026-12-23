@@ -54,7 +54,7 @@ static void worker(void *arg)
     status("Connecting to Wi-Fi...");
 #define TRY(expr) do { err = (expr); if (err != ESP_OK) goto fail; } while (0)
     TRY(ov_net_sta_on());
-    err = ov_net_sta_join(j->ssid, j->password, 25000);
+    err = ov_net_sta_join(j->ssid, j->password, 25000, NULL, NULL);
     if (err == ESP_ERR_TIMEOUT) {
         status("Wi-Fi failed. Check 2.4 GHz SSID/password and signal.");
         goto done;

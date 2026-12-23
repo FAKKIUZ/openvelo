@@ -14,6 +14,7 @@
 
 #define GOT_IP    BIT0
 #define LOST_LINK BIT1
+#define JOIN_STEP 250   /* ms between two looks at `keep` */
 
 /* what is on now; only the task that has claimed the radio touches it */
 static struct {
@@ -28,9 +29,11 @@ static void net_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     (void)data;
     EventGroupHandle_t ev = arg;
     if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        xEventGroupClearBits(ev, LOST_LINK);
         xEventGroupSetBits(ev, GOT_IP);
         ov_conn_sta_up();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        xEventGroupClearBits(ev, GOT_IP);
         xEventGroupSetBits(ev, LOST_LINK);
         ov_conn_wifi_down();
     }
@@ -68,7 +71,7 @@ fail:
 }
 #undef TRY
 
-esp_err_t ov_net_sta_join(const char *ssid, const char *pass, unsigned timeout_ms)
+esp_err_t ov_net_sta_join(const char *ssid, const char *pass, unsigned timeout_ms, bool (*keep)(void *arg), void *arg)
 {
     wifi_config_t cfg = {0};
     memcpy(cfg.sta.ssid, ssid, strnlen(ssid, sizeof cfg.sta.ssid));
@@ -79,12 +82,19 @@ esp_err_t ov_net_sta_join(const char *ssid, const char *pass, unsigned timeout_m
     xEventGroupClearBits(s.events, GOT_IP | LOST_LINK);
     err = esp_wifi_connect();
     if (err != ESP_OK) return err;
-    EventBits_t bits = xEventGroupWaitBits(s.events, GOT_IP | LOST_LINK, pdFALSE, pdFALSE, pdMS_TO_TICKS(timeout_ms));
-    if ((bits & GOT_IP) && !(bits & LOST_LINK)) return ESP_OK;
+    for (unsigned t = 0; t < timeout_ms && (!keep || keep(arg)); t += JOIN_STEP) {
+        EventBits_t bits = xEventGroupWaitBits(s.events, GOT_IP | LOST_LINK, pdFALSE, pdFALSE, pdMS_TO_TICKS(JOIN_STEP));
+        if (bits & LOST_LINK) break;
+        if (bits & GOT_IP) return ESP_OK;
+    }
     esp_wifi_disconnect();            /* it may still be trying: the next network would be refused */
     vTaskDelay(pdMS_TO_TICKS(300));   /* its event comes now, not during the next attempt */
     return ESP_ERR_TIMEOUT;
 }
+
+bool ov_net_sta_linked(void) { return s.events && (xEventGroupGetBits(s.events) & GOT_IP); }
+
+void ov_net_sta_fast(void) { esp_wifi_set_ps(WIFI_PS_NONE); }
 
 esp_err_t ov_net_scan(ov_wifi_seen_t *list, int *count, int max)
 {

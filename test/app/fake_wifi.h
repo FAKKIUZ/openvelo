@@ -1,10 +1,11 @@
-/* Stand-in for the parts of the ESP-IDF Wi-Fi, network, event and FreeRTOS calls that ov_net_esp.c, ov_scan.c and wifi_aid.c use, for
- * test_ov_radio.c. Only what the test needs behaves; names and field names are those of the real API (written from its
- * use, no code copied). SPDX-License-Identifier: GPL-3.0-or-later */
+/* Stand-in for the parts of the ESP-IDF Wi-Fi, network, event and FreeRTOS calls that ov_net_esp.c, ov_scan.c, wifi_aid.c
+ * and ov_mapnet.c use, for test_ov_radio.c. Only what the test needs behaves; names and field names are those of the
+ * real API (written from its use, no code copied). SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include "esp_err.h"
 
 #ifndef ESP_ERR_TIMEOUT
@@ -21,6 +22,9 @@
 #define taskENTER_CRITICAL(m) ((void)(m))
 #define taskEXIT_CRITICAL(m) ((void)(m))
 #define MALLOC_CAP_INTERNAL 1u
+#define MALLOC_CAP_SPIRAM 2u
+#define MALLOC_CAP_8BIT 4u
+#define portMAX_DELAY 0xffffffffu
 #define ESP_LOGI(tag, ...) ((void)(tag))
 #define ESP_LOGW(tag, ...) ((void)(tag))
 typedef int portMUX_TYPE;
@@ -28,6 +32,9 @@ typedef uint32_t EventBits_t;
 typedef struct fake_events *EventGroupHandle_t;
 static inline size_t heap_caps_get_free_size(unsigned c) { (void)c; return 0; }
 static inline size_t heap_caps_get_largest_free_block(unsigned c) { (void)c; return 0; }
+static inline size_t heap_caps_get_minimum_free_size(unsigned c) { (void)c; return 0; }
+static inline void *heap_caps_malloc(size_t n, unsigned c) { (void)c; return malloc(n); }
+static inline void *heap_caps_calloc(size_t n, size_t size, unsigned c) { (void)c; return calloc(n, size); }
 int xTaskCreate(void (*fn)(void *), const char *name, unsigned stack, void *arg, unsigned prio, void *out);
 void vTaskDelete(void *task);
 void vTaskDelay(unsigned ticks);
@@ -35,6 +42,7 @@ EventGroupHandle_t xEventGroupCreate(void);
 void vEventGroupDelete(EventGroupHandle_t e);
 EventBits_t xEventGroupSetBits(EventGroupHandle_t e, EventBits_t b);
 EventBits_t xEventGroupClearBits(EventGroupHandle_t e, EventBits_t b);
+EventBits_t xEventGroupGetBits(EventGroupHandle_t e);
 EventBits_t xEventGroupWaitBits(EventGroupHandle_t e, EventBits_t b, int clear, int all, unsigned ticks);
 
 /* events and network */
@@ -53,6 +61,16 @@ esp_err_t esp_netif_init(void);
 esp_netif_t *esp_netif_create_default_wifi_sta(void);
 void esp_netif_destroy_default_wifi(void *netif);
 
+/* device, card and screen: only so that the headers compile */
+typedef struct fake_lv_obj lv_obj_t;
+typedef struct fake_lv_image lv_image_dsc_t;
+typedef struct { char version[32]; } esp_app_desc_t;
+typedef struct { int unused; } sdmmc_host_t;
+typedef struct { int unused; } sdmmc_slot_config_t;
+const esp_app_desc_t *esp_app_get_description(void);
+void esp_restart(void);
+esp_err_t esp_vfs_fat_info(const char *path, uint64_t *total, uint64_t *free_);
+
 /* time */
 typedef struct { const char *server; } esp_sntp_config_t;
 #define ESP_NETIF_SNTP_DEFAULT_CONFIG(s) { .server = (s) }
@@ -64,6 +82,7 @@ void esp_netif_sntp_deinit(void);
 enum { WIFI_STORAGE_RAM = 1 };
 enum { WIFI_MODE_STA = 1 };
 enum { WIFI_IF_STA = 0 };
+enum { WIFI_PS_NONE = 0 };
 enum { WIFI_AUTH_OPEN = 0, WIFI_AUTH_WPA2_PSK = 3 };
 typedef struct { int unused; } wifi_init_config_t;
 #define WIFI_INIT_CONFIG_DEFAULT() { 0 }
@@ -75,6 +94,7 @@ esp_err_t esp_wifi_set_storage(int s);
 esp_err_t esp_wifi_set_mode(int m);
 esp_err_t esp_wifi_set_config(int ifx, wifi_config_t *c);
 esp_err_t esp_wifi_start(void);
+esp_err_t esp_wifi_set_ps(int ps);
 esp_err_t esp_wifi_stop(void);
 esp_err_t esp_wifi_connect(void);
 esp_err_t esp_wifi_disconnect(void);

@@ -6,17 +6,13 @@
 #include <sys/stat.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "freertos/event_groups.h"
 #include "dbglog.h"
 #include "mapview.h"
 #include "esp_app_desc.h"
-#include "esp_event.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "esp_netif.h"
 #include "esp_system.h"
 #include "esp_vfs_fat.h"
-#include "esp_wifi.h"
 #include "ov_conn.h"
 #include "ov_mapdl_esp.h"
 #include "ov_mapfiles.h"
@@ -33,8 +29,7 @@ static const char *TAG = "ov_mapnet";
 #define MAPS_ROOT OV_ROOT "/maps"
 #define JSON_MAX  65536
 #define RADIO_WAIT 50     /* x 100 ms: the function used before may still be turning the radio off */
-#define GOT_IP    BIT0
-#define LOST_LINK BIT1
+#define JOIN_MS    15000  /* per network */
 enum { CMD_NONE, CMD_OPEN, CMD_GET, CMD_UPDATE };
 
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -66,47 +61,15 @@ static void finish(uint32_t gen, uint32_t job, ov_mapnet_state_t st, ov_mapdl_er
     taskEXIT_CRITICAL(&s_mux);
 }
 
-static void net_event(void *arg, esp_event_base_t base, int32_t id, void *data)
-{
-    (void)data;
-    EventGroupHandle_t ev = arg;
-    if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-        xEventGroupClearBits(ev, LOST_LINK);
-        xEventGroupSetBits(ev, GOT_IP);
-        ov_conn_sta_up();
-    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        xEventGroupClearBits(ev, GOT_IP);
-        xEventGroupSetBits(ev, LOST_LINK);
-        ov_conn_wifi_down();
-    }
-}
+static bool visiting(void *arg) { return *(const uint32_t *)arg == s_gen; }   /* false: the rider has left the page */
 
-static bool join(EventGroupHandle_t ev, uint32_t gen, const ov_wifi_net_t *n)
-{
-    wifi_config_t cfg = {0};
-    memcpy(cfg.sta.ssid, n->ssid, strlen(n->ssid));
-    memcpy(cfg.sta.password, n->pass, strlen(n->pass));
-    cfg.sta.pmf_cfg.capable = true;
-    if (esp_wifi_set_config(WIFI_IF_STA, &cfg) != ESP_OK) return false;
-    xEventGroupClearBits(ev, GOT_IP | LOST_LINK);
-    if (esp_wifi_connect() != ESP_OK) return false;
-    for (int i = 0; i < 60 && gen == s_gen; i++) {   /* 15 s */
-        EventBits_t b = xEventGroupWaitBits(ev, GOT_IP | LOST_LINK, pdFALSE, pdFALSE, pdMS_TO_TICKS(250));
-        if (b & GOT_IP) return true;
-        if (b & LOST_LINK) break;
-    }
-    esp_wifi_disconnect();
-    vTaskDelay(pdMS_TO_TICKS(300));
-    return false;
-}
-
-static bool join_any(EventGroupHandle_t ev, uint32_t gen)
+static bool join_any(uint32_t gen)
 {
     for (int i = 0; i < ov_wifi_count() && gen == s_gen; i++) {
         const ov_wifi_net_t *n = ov_wifi_get(i);
         if (!n) continue;
         snprintf(s_ssid, sizeof s_ssid, "%s", n->ssid);
-        if (join(ev, gen, n)) return true;
+        if (ov_net_sta_join(n->ssid, n->pass, JOIN_MS, visiting, &gen) == ESP_OK) return true;
     }
     s_ssid[0] = 0;
     return false;
@@ -214,9 +177,9 @@ static void download_release(uint32_t gen, uint32_t job)
     else finish(gen, job, e == OV_MAPDL_STOPPED ? OV_MAPNET_READY : OV_MAPNET_ERROR, e);
 }
 
-static bool radio_pause(void *arg)   /* false: the rider has left the page */
+static bool radio_pause(void *arg)
 {
-    if (*(const uint32_t *)arg != s_gen) return false;
+    if (!visiting(arg)) return false;
     vTaskDelay(pdMS_TO_TICKS(100));
     return true;
 }
@@ -233,33 +196,16 @@ static void worker(void *arg)
         if (free_) break;
         vTaskDelay(pdMS_TO_TICKS(100));
     }
-    bool claimed = false, own_loop = false, initialized = false, started = false;
-    esp_netif_t *netif = NULL;
-    esp_event_handler_instance_t ip_h = NULL, lost_h = NULL;
-    EventGroupHandle_t ev = xEventGroupCreate();
+    bool claimed = false;
     body_t b = { heap_caps_malloc(JSON_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT), 0 };
     s_err = OV_MAPDL_NET;
-    if (!ev || !b.p || !s_index || !s_cat || !s_update) goto fail;
+    if (!b.p || !s_index || !s_cat || !s_update) goto fail;
     if (!ov_wifi_count()) { set_state(gen, OV_MAPNET_NO_WIFI); goto done; }
     claimed = ov_net_claim_wait(OV_NET_MAPS, RADIO_WAIT, radio_pause, &gen);
     if (!claimed) { s_err = OV_MAPDL_BUSY; goto fail; }
-    esp_err_t err = esp_netif_init();
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) goto fail;
-    err = esp_event_loop_create_default();
-    if (err == ESP_OK) own_loop = true;
-    else if (err != ESP_ERR_INVALID_STATE) goto fail;
-    netif = esp_netif_create_default_wifi_sta();
-    if (!netif) goto fail;
-    wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
-    if (esp_wifi_init(&init) != ESP_OK) goto fail;
-    initialized = true;
-    if (esp_wifi_set_storage(WIFI_STORAGE_RAM) != ESP_OK || esp_wifi_set_mode(WIFI_MODE_STA) != ESP_OK ||
-        esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, net_event, ev, &ip_h) != ESP_OK ||
-        esp_event_handler_instance_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, net_event, ev, &lost_h) != ESP_OK ||
-        esp_wifi_start() != ESP_OK) goto fail;
-    started = true;
-    esp_wifi_set_ps(WIFI_PS_NONE);
-    if (!join_any(ev, gen)) { set_state(gen, OV_MAPNET_NO_WIFI); goto done; }
+    if (ov_net_sta_on() != ESP_OK) goto fail;
+    ov_net_sta_fast();
+    if (!join_any(gen)) { set_state(gen, OV_MAPNET_NO_WIFI); goto done; }
     if (s_for_update) {
         uint32_t job = s_job;
         ov_mapdl_err_t e = check_release();
@@ -276,7 +222,7 @@ static void worker(void *arg)
         s_cmd = CMD_NONE;
         taskEXIT_CRITICAL(&s_mux);
         if (cmd == CMD_NONE) { vTaskDelay(pdMS_TO_TICKS(100)); continue; }
-        if (!(xEventGroupGetBits(ev) & GOT_IP) && !join_any(ev, gen)) {
+        if (!ov_net_sta_linked() && !join_any(gen)) {
             finish(gen, job, OV_MAPNET_ERROR, OV_MAPDL_NET);
             continue;
         }
@@ -298,16 +244,11 @@ static void worker(void *arg)
 fail:
     set_state(gen, OV_MAPNET_ERROR);
 done:
-    if (started) esp_wifi_stop();
-    if (claimed) ov_conn_wifi_down();
-    if (ip_h) esp_event_handler_instance_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, ip_h);
-    if (lost_h) esp_event_handler_instance_unregister(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, lost_h);
-    if (initialized) esp_wifi_deinit();
-    if (netif) esp_netif_destroy_default_wifi(netif);
-    if (own_loop) esp_event_loop_delete_default();
-    if (ev) vEventGroupDelete(ev);
+    if (claimed) {   /* not ours otherwise: another function may be using it */
+        ov_net_off();
+        ov_net_release(OV_NET_MAPS);
+    }
     free(b.p);
-    if (claimed) ov_net_release(OV_NET_MAPS);
     taskENTER_CRITICAL(&s_mux);
     s_alive = false;
     taskEXIT_CRITICAL(&s_mux);

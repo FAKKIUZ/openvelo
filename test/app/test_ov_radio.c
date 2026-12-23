@@ -1,6 +1,6 @@
-/* Host test of app/main/ov_net_esp.c, ov_scan.c and wifi_aid.c against a fake Wi-Fi (fake_wifi.h): whatever call fails on the
- * way up, everything that was turned on is turned off again, in the right order, and the radio is free for the next one.
- * SPDX-License-Identifier: GPL-3.0-or-later */
+/* Host test of app/main/ov_net_esp.c, ov_scan.c, wifi_aid.c and ov_mapnet.c against a fake Wi-Fi (fake_wifi.h): whatever
+ * call fails on the way up, everything that was turned on is turned off again, in the right order, and the radio is free
+ * for the next one. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -8,11 +8,20 @@
 #include <string.h>
 #include "fake_wifi.h"
 #include "agnss.h"
+#include "dbglog.h"
 #include "gps.h"
 #include "l10n.h"
+#include "mapview.h"
 #include "ov_conn.h"
+#include "ov_mapdl_esp.h"
+#include "ov_mapnet.h"
 #include "ov_net.h"
 #include "ov_scan.h"
+#include "ov_townsign.h"
+#include "ov_update_flash.h"
+#include "ov_update_sig.h"
+#include "ov_wifi.h"
+#include "sdcard.h"
 #include "utc.h"
 #include "wifi_aid.h"
 
@@ -29,6 +38,11 @@ static struct {
     enum link link;
     bool no_time;
     int utc, epo;
+    int joins, fetched;
+    unsigned waited;                     /* ms spent waiting for an answer from a network */
+    bool fast;
+    char ssid[33];
+    void (*step)(void);                  /* what the rider does meanwhile: called at every wait of the task */
     void (*task)(void *);
     void *arg;
 } f;
@@ -63,8 +77,14 @@ static void late_event(void)
 {
     if (f.lost_later) { f.lost_later = false; send(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED); }
 }
-void vTaskDelay(unsigned ticks) { late_event(); }
-EventBits_t xEventGroupWaitBits(EventGroupHandle_t e, EventBits_t b, int clear, int all, unsigned ticks) { late_event(); return e->bits & b; }
+void vTaskDelay(unsigned ticks) { late_event(); if (f.step) f.step(); }
+EventBits_t xEventGroupGetBits(EventGroupHandle_t e) { return e->bits; }
+EventBits_t xEventGroupWaitBits(EventGroupHandle_t e, EventBits_t b, int clear, int all, unsigned ticks)
+{
+    late_event();
+    if (!(e->bits & b)) { f.waited += ticks; if (f.step) f.step(); }
+    return e->bits & b;
+}
 esp_err_t esp_event_loop_create_default(void)
 {
     if (f.loop) return ESP_ERR_INVALID_STATE;
@@ -130,7 +150,13 @@ esp_err_t esp_wifi_init(const wifi_init_config_t *c)
 esp_err_t esp_wifi_deinit(void) { assert(f.init && !f.started); f.init = false; return ESP_OK; }
 esp_err_t esp_wifi_set_storage(int s) { assert(s == WIFI_STORAGE_RAM); return up(); }
 esp_err_t esp_wifi_set_mode(int m) { return up(); }
-esp_err_t esp_wifi_set_config(int ifx, wifi_config_t *c) { return f.trying ? ESP_FAIL : up(); }
+esp_err_t esp_wifi_set_config(int ifx, wifi_config_t *c)
+{
+    if (f.trying) return ESP_FAIL;
+    memcpy(f.ssid, c->sta.ssid, 32);
+    return up();
+}
+esp_err_t esp_wifi_set_ps(int ps) { assert(f.started && ps == WIFI_PS_NONE); f.fast = true; return ESP_OK; }
 esp_err_t esp_wifi_start(void)
 {
     esp_err_t e = up();
@@ -140,7 +166,7 @@ esp_err_t esp_wifi_start(void)
 esp_err_t esp_wifi_stop(void)
 {
     assert(f.started && !f.sntp);
-    f.started = false;
+    f.started = f.fast = false;
     f.trying = f.lost_later = false;
     f.linked = false;   /* its event may come after the handler is gone: the code must not count on it */
     return ESP_OK;
@@ -149,8 +175,9 @@ esp_err_t esp_wifi_connect(void)
 {
     assert(f.started && !f.trying);
     if (fails()) return ESP_FAIL;
-    if (f.link == LINK_OK) { f.linked = true; send(IP_EVENT, IP_EVENT_STA_GOT_IP); }
-    else if (f.link == LINK_REFUSED) send(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED);
+    enum link link = !strcmp(f.ssid, "refuses") ? LINK_REFUSED : !strcmp(f.ssid, "silent") ? LINK_SILENT : f.link;
+    if (link == LINK_OK) { f.joins++; f.linked = true; send(IP_EVENT, IP_EVENT_STA_GOT_IP); }
+    else if (link == LINK_REFUSED) send(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED);
     else f.trying = true;
     return ESP_OK;
 }
@@ -189,6 +216,47 @@ int l10n_format(char *out, size_t size, const char *format, ...)
     va_end(a);
     return n;
 }
+
+/* maps and updates: the network is there only while the fake is linked; nothing is written */
+static ov_wifi_net_t s_saved[3];
+static int s_n_saved;
+int ov_wifi_count(void) { return s_n_saved; }
+const ov_wifi_net_t *ov_wifi_get(int i) { return i >= 0 && i < s_n_saved ? &s_saved[i] : NULL; }
+bool ov_mapdl_esp_get(void *ctx, const char *url, uint32_t from, bool (*begin)(void *, bool),
+                      bool (*data)(void *, const void *, size_t), void *arg)
+{
+    return f.linked && begin(arg, false) && data(arg, "{}", 2);
+}
+bool ov_mapdl_parse_index(const char *json, size_t len, ov_mapdl_index_t *out) { out->n = 1; return true; }
+bool ov_mapdl_parse(const char *json, size_t len, ov_mapdl_catalog_t *out) { out->n_areas = 1; return true; }
+bool ov_mapdl_have(const char *root, const char *path, const ov_mapdl_file_t *file) { return false; }
+static ov_mapdl_err_t fetch(void)
+{
+    if (!f.linked) return OV_MAPDL_NET;
+    assert(f.fast && ov_net_user() == OV_NET_MAPS);
+    f.fetched++;
+    return OV_MAPDL_OK;
+}
+ov_mapdl_err_t ov_mapdl_fetch(const char *root, const char *base, const ov_mapdl_area_t *a, const ov_mapdl_net_t *net) { return fetch(); }
+ov_mapdl_err_t ov_update_fetch(const char *root, const ov_update_t *u, const ov_mapdl_net_t *net) { return fetch(); }
+ov_mapdl_err_t ov_update_load(const char *root, const ov_update_t *u, void *buf, uint32_t max) { return OV_MAPDL_OK; }
+ov_update_check_t ov_update_check(const ov_mapdl_net_t *net, ov_update_verify_t verify, const char *installed, ov_update_t *out)
+{
+    out->file.size = 16;
+    return f.linked ? OV_UPDATE_AVAILABLE : OV_UPDATE_NET;
+}
+bool ov_update_sig_ok(const void *msg, size_t len, const void *sig, size_t sig_len) { return true; }
+const esp_app_desc_t *esp_app_get_description(void) { static const esp_app_desc_t d = { "0.0.0" }; return &d; }
+/* installing and restarting are not part of this test */
+bool ov_update_flash_ready(uint32_t len) { abort(); }
+bool ov_update_flash_start(const void *image, uint32_t len) { abort(); }
+void esp_restart(void) { abort(); }
+void mapview_close(void) { abort(); }
+void ov_townsign_stop(void) { abort(); }
+void dbglog_shutdown(void) { abort(); }
+esp_err_t sdcard_unmount(void) { abort(); }
+const sdcard_info_t *sdcard_info(void) { abort(); }
+esp_err_t esp_vfs_fat_info(const char *path, uint64_t *total, uint64_t *free_) { abort(); }
 
 static void reset(int fail_at)
 {
@@ -269,7 +337,7 @@ static void aid(void)
         assert(wifi_aid_start("home", "password") == ESP_OK);
         run();
         all_off();
-        assert(f.utc == 0 && said("Wi-Fi failed"));
+        assert(f.utc == 0 && said("Wi-Fi failed") && f.waited == (i ? 25000 : 0));
     }
     reset(0);
     f.no_time = true;
@@ -291,13 +359,16 @@ static void join(void)
     reset(0);
     assert(ov_net_claim(OV_NET_MAPS) && ov_net_sta_on() == ESP_OK);
     f.link = LINK_REFUSED;
-    assert(ov_net_sta_join("one", "password", 1000) == ESP_ERR_TIMEOUT && !f.icon && f.started);
+    assert(ov_net_sta_join("one", "password", 1000, NULL, NULL) == ESP_ERR_TIMEOUT && !f.icon && f.started);
     f.link = LINK_SILENT;
-    assert(ov_net_sta_join("lost", "password", 1000) == ESP_ERR_TIMEOUT && !f.icon && f.started);
+    assert(ov_net_sta_join("lost", "password", 1000, NULL, NULL) == ESP_ERR_TIMEOUT && !f.icon && f.started);
     f.link = LINK_OK;
-    assert(ov_net_sta_join("two", "password", 1000) == ESP_OK && f.icon);
+    assert(ov_net_sta_join("two", "password", 1000, NULL, NULL) == ESP_OK && f.icon && ov_net_sta_linked());
+    send(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED);
+    assert(!ov_net_sta_linked() && !f.icon);
     ov_net_off();
     ov_net_off();
+    assert(!ov_net_sta_linked());
     ov_net_release(OV_NET_MAPS);
     all_off();
 
@@ -314,11 +385,143 @@ static void join(void)
     all_off();
 }
 
+static void save(int n, const char *a, const char *b, const char *c)
+{
+    const char *name[] = { a, b, c };
+    s_n_saved = n;
+    for (int i = 0; i < n; i++) {
+        strcpy(s_saved[i].ssid, name[i]);
+        strcpy(s_saved[i].pass, "password");
+    }
+}
+
+static int s_steps;                /* since the visit began */
+static ov_mapnet_state_t s_end;    /* what the page showed when the rider left it */
+static void leave(void) { s_end = ov_mapnet_state(); ov_mapnet_stop(); }
+static void drop(void) { f.linked = false; send(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED); }
+
+/* the list, a country, the network drops, a download, out */
+static void visit_maps(void)
+{
+    ov_mapnet_state_t st = ov_mapnet_state();
+    assert(++s_steps < 1000);
+    if (st == OV_MAPNET_CONNECTING || st == OV_MAPNET_LISTING || st == OV_MAPNET_DOWNLOADING) return;
+    if (st != OV_MAPNET_READY) { leave(); return; }
+    if (ov_mapnet_catalog()->n_areas == 0) { ov_mapnet_open(0); return; }
+    drop();
+    ov_mapnet_get(0);
+}
+static void visit_update(void)
+{
+    ov_mapnet_state_t st = ov_mapnet_state();
+    assert(++s_steps < 1000);
+    if (st == OV_MAPNET_CONNECTING || st == OV_MAPNET_DOWNLOADING) return;
+    if (st == OV_MAPNET_READY) { assert(ov_mapnet_update_newer()); ov_mapnet_update_get(); }
+    else leave();
+}
+static void leave_soon(void) { if (++s_steps == 3) ov_mapnet_stop(); }
+static void phone_ends(void)
+{
+    if (++s_steps == 3) { ov_net_release(OV_NET_PHONE); f.step = visit_maps; }
+}
+static void gone_for_good(void)    /* the network drops and does not come back */
+{
+    if (ov_mapnet_state() == OV_MAPNET_READY && f.linked) { drop(); f.link = LINK_REFUSED; ov_mapnet_get(0); }
+    else if (ov_mapnet_state() == OV_MAPNET_ERROR) leave();
+}
+
+static void visit(int fail_at, void (*step)(void))
+{
+    reset(fail_at);
+    s_steps = 0;
+    s_end = OV_MAPNET_OFF;
+    f.step = step;
+    ((ov_mapdl_catalog_t *)ov_mapnet_catalog())->n_areas = 0;
+}
+
+static void maps(void)
+{
+    save(3, "refuses", "silent", "home");
+    reset(0);
+    ov_mapnet_start();             /* makes the lists, kept from now on */
+    ov_mapnet_stop();
+    run();
+    all_off();
+    assert(f.joins == 0 && !ov_mapnet_busy());
+
+    visit(0, visit_maps);
+    ov_mapnet_start();
+    run();
+    all_off();
+    assert(s_end == OV_MAPNET_DONE && f.fetched == 1 && f.joins == 2);   /* joined again after the drop */
+    assert(f.waited == 2 * 15000 && !strcmp(ov_mapnet_ssid(), "home") && !ov_mapnet_busy());
+
+    visit(0, visit_update);
+    ov_mapnet_update_start();
+    run();
+    all_off();
+    assert(s_end == OV_MAPNET_DONE && f.fetched == 1 && f.joins == 1);
+
+    visit(0, gone_for_good);
+    ov_mapnet_start();
+    run();
+    all_off();
+    assert(s_end == OV_MAPNET_ERROR && ov_mapnet_error() == OV_MAPDL_NET && f.fetched == 0 && !ov_mapnet_ssid()[0]);
+
+    /* out of the page while a network does not answer: no waiting for the rest of its 15 s, no other network */
+    save(2, "silent", "home", NULL);
+    visit(0, leave_soon);
+    ov_mapnet_start();
+    run();
+    all_off();
+    assert(f.waited < 1000 && f.joins == 0 && ov_mapnet_state() == OV_MAPNET_OFF);
+
+    /* the radio is taken: nothing of the other function is touched, not even its icon */
+    save(1, "home", NULL, NULL);
+    visit(0, NULL);
+    f.icon = true;
+    assert(ov_net_claim(OV_NET_PHONE));
+    ov_mapnet_start();
+    run();
+    assert(ov_mapnet_state() == OV_MAPNET_ERROR && ov_mapnet_error() == OV_MAPDL_BUSY);
+    assert(f.icon && f.calls == 1 && ov_net_user() == OV_NET_PHONE);
+    visit(0, leave_soon);          /* and the rider does not wait for it */
+    ov_mapnet_start();
+    run();
+    assert(s_steps == 3 && f.calls == 1 && ov_net_user() == OV_NET_PHONE);
+    visit(0, phone_ends);          /* free again while waiting */
+    ov_mapnet_start();
+    run();
+    all_off();
+    assert(s_end == OV_MAPNET_DONE);
+
+    save(0, NULL, NULL, NULL);
+    visit(0, NULL);
+    ov_mapnet_start();
+    run();
+    all_off();
+    assert(ov_mapnet_state() == OV_MAPNET_NO_WIFI && f.calls == 1);
+
+    save(1, "home", NULL, NULL);
+    int k = 1;
+    for (;; k++) {                 /* every call in turn, the second join included */
+        visit(k, visit_maps);
+        ov_mapnet_start();
+        if (f.task) run();
+        all_off();
+        if (f.calls < k) break;
+        ov_mapnet_state_t st = s_end != OV_MAPNET_OFF ? s_end : ov_mapnet_state();
+        assert((st == OV_MAPNET_ERROR || st == OV_MAPNET_NO_WIFI) && f.fetched == 0 && !ov_mapnet_busy());
+    }
+    assert(k > 14 && s_end == OV_MAPNET_DONE);
+}
+
 int main(void)
 {
     scan();
     aid();
     join();
+    maps();
     puts("ov_radio: ok");
     return 0;
 }
