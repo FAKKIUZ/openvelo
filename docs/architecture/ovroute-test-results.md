@@ -23,7 +23,9 @@ Synthetic GPX in `test/fixtures/route/`; expected outputs and `SHA256SUMS` in `t
 
 **Intermittent TSan anomaly.** The first run of `make san` after the review fixes failed in its `tsan` step (the concurrency test of the data-source registry, whose sources T1.6 does not change). The output was not saved: **cause unknown**. The following runs passed: the `tsan` step three times on its own, then a complete `make san`.
 
-Seen again on 2026-12-22, this time with the output: the test built with the lock passed, and the negative control (`tsan_ds_nolock`) stopped on its own torn-sample assertion (`test_datasource_mt.c:87`) before ThreadSanitizer printed a report, which is the only outcome the Makefile accepts. It did not happen again in 60 repeated runs of that control (measured on PC). This may explain the first failure, but cannot be confirmed without its output. If `tsan` fails this way, the locked code is not at fault: run it again.
+Seen again on 2026-12-22, this time with the output: the test built with the lock passed, and the negative control (`tsan_ds_nolock`) stopped on its own torn-sample assertion (`test_datasource_mt.c:87`) before ThreadSanitizer printed a report, which is the only outcome the Makefile accepts. It did not happen again in 60 repeated runs of that control (measured on PC). This may explain the first failure, but cannot be confirmed without its output. If `tsan` fails this way, the locked code is not at fault.
+
+On 2026-12-23 the waypoint control (`tsan_climb_nolock`) once ended without any report, while other builds ran on the PC; alone it passed 6 times out of 6. Since then `make tsan` runs a negative control up to 5 times and accepts one race report; the tests with the lock still have to pass at the first run.
 
 | Covered | By |
 |---|---|
