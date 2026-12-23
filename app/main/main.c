@@ -38,6 +38,8 @@
 #include "ov_autobl.h"
 #include "ov_power.h"
 #include "ov_store.h"
+#include "ov_netkeep.h"
+#include "ov_netkeep_esp.h"
 #include "ov_mapnet.h"
 #include "ov_mapdl.h"
 #include "tracklog.h"
@@ -156,8 +158,10 @@ static void power_off(void)
 
 static void screen_power(bool on)
 {
-    if (on) set_backlight(backlight_target());
-    else backlight_set(0);
+    if (on) {
+        set_backlight(backlight_target());
+        ov_netkeep_woken();
+    } else backlight_set(0);
 }
 
 static bool power_busy(void) { return usb_msc_active(); }
@@ -433,6 +437,15 @@ static void on_gps(const gps_fix_t *fix, void *ctx)
     }
 }
 
+/* The idle Wi-Fi link, once a second, by app_main() when everything is loaded. */
+static void net_tick(void)
+{
+    static bool before;
+    const ov_netkeep_unit_t u = { .lit = s_screen_released, .charging = ui_charge_screen_active(), .logo = ui_boot_active(),
+                                  .card = sdcard_info()->mounted };
+    ov_netkeep_tick(ov_netkeep_ready(&u, &before), config_get()->wifi_on, ride_mode() != RIDE_IDLE);
+}
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "heap: internal %u KB, psram %u KB",
@@ -512,6 +525,7 @@ void app_main(void)
             connect_paired_sensors();
         }
 
+        net_tick();                      /* before the ride's writes: a ride that starts closes the link first */
         ui_tick(now / 1000);
         ov_clock_sync();                 /* the date of new files */
         shifting_tick();                 /* asks a Di2 for its gear counts */

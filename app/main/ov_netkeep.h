@@ -10,7 +10,17 @@
 #define OV_NETKEEP_WAKE_MS   30000   /* the screen woken does not search again sooner than this (estimate) */
 
 typedef struct {
-    bool ready;       /* start-up over, card read */
+    bool lit;         /* the power-on reason is known, or no longer waited for */
+    bool charging;    /* "In carica" is up: the unit only looks off */
+    bool logo;
+    bool card;        /* mounted; the USB disk unmounts it */
+} ov_netkeep_unit_t;
+/* Start-up over, card in our hands. True from the second look in a row on, as the logo comes up a moment after the screen is
+ * lit or "In carica" is left; false at once. `before`: false at first, then only of this function. */
+bool ov_netkeep_ready(const ov_netkeep_unit_t *u, bool *before);
+
+typedef struct {
+    bool ready;       /* ov_netkeep_ready() */
     bool switch_on;
     bool riding;      /* a pause is still a ride */
     int saved;        /* networks saved */

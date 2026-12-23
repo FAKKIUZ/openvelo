@@ -4,6 +4,24 @@
 #include <stdio.h>
 #include "ov_netkeep.h"
 
+static void ready(void)
+{
+    const ov_netkeep_unit_t ok = { .lit = true, .card = true };
+    ov_netkeep_unit_t bad[] = { ok, ok, ok, ok };
+    bad[0].lit = false;       /* the power-on reason is not known yet */
+    bad[1].charging = true;
+    bad[2].logo = true;
+    bad[3].card = false;      /* no card, or the USB disk */
+    bool before = false;
+    for (int i = 0; i < 4; i++) {
+        assert(!ov_netkeep_ready(&bad[i], &before) && !ov_netkeep_ready(&bad[i], &before));
+        assert(!ov_netkeep_ready(&ok, &before));        /* one good look, as between "In carica" and the logo */
+        assert(!ov_netkeep_ready(&bad[i], &before));
+        assert(!ov_netkeep_ready(&ok, &before) && ov_netkeep_ready(&ok, &before) && ov_netkeep_ready(&ok, &before));
+        assert(!ov_netkeep_ready(&bad[i], &before));    /* at once */
+    }
+}
+
 static void wanted(void)
 {
     const ov_netkeep_in_t ok = { .ready = true, .switch_on = true, .saved = 1 };
@@ -100,6 +118,7 @@ static void drops(uint32_t t)
 
 int main(void)
 {
+    ready();
     wanted();
     pick();
     const uint32_t start[] = { 0, 1000, UINT32_MAX - 45000 };   /* the last one wraps on the way */

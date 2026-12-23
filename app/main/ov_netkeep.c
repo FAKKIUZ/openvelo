@@ -5,6 +5,13 @@
 static const uint32_t k_pause_ms[] = { 30000, 60000, 120000, 300000, 600000 };
 #define N_PAUSE (sizeof k_pause_ms / sizeof k_pause_ms[0])
 
+bool ov_netkeep_ready(const ov_netkeep_unit_t *u, bool *before)
+{
+    bool now = u->lit && !u->charging && !u->logo && u->card, ready = now && *before;
+    *before = now;
+    return ready;
+}
+
 bool ov_netkeep_wanted(const ov_netkeep_in_t *in)
 {
     return in->ready && in->switch_on && !in->riding && in->saved > 0;
