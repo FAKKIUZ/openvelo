@@ -31,7 +31,7 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: phone-page-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+.PHONY: phone-page-test download-key-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
 test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
@@ -202,6 +202,11 @@ ble-test: $(BUILD)/test_ov_ble
 phone-page-test:
 	sh sim/app/build.sh
 	python3 -B sim/app/phone_page_test.py
+
+# the keys while a map or an update downloads, in the firmware simulator (under a minute; needs the same as phone-page-test)
+download-key-test:
+	sh sim/app/build.sh
+	python3 -B sim/app/download_key_test.py
 
 $(BUILD)/test_ov_conn: test/app/test_ov_conn.c app/main/ov_conn.c app/main/ov_conn.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_conn.c app/main/ov_conn.c

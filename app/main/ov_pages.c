@@ -307,6 +307,8 @@ static void back_cb(lv_event_t *e) { (void)e; lv_async_call(async_pop, NULL); }
 
 static void mflow_build(lv_obj_t *root, int arg);
 static void mflow_back(void);
+static void uflow_build(lv_obj_t *root, int arg);
+static void uflow_back_async(void *u);
 
 bool ov_pages_active(void) { return s_depth > 0; }
 
@@ -328,9 +330,14 @@ bool ov_pages_key(uint8_t key, uint8_t evt)
     }
     if (s_depth == 1 && s_st[0].build == first_lang_build) return true;   /* first boot: nothing to go back to */
     if (s_st[s_depth - 1].build == diag_build) return true;   /* the keys are only shown there (leave with the back arrow) */
-    if (key == KEY_RIDE) return false;          /* the ride key starts a ride from any page */
+    if (key == KEY_RIDE) {                      /* the ride key starts a ride from any page, but that would stop a download */
+        if (ride_mode() != RIDE_IDLE || ov_mapnet_state() != OV_MAPNET_DOWNLOADING || ov_key_action(key) != KEYACT_PAUSE) return false;
+        if (evt == KEY_EVT_CLICK) ui_toast_icon(UI_TOAST_INFO, "Download in corso. Esci dalla pagina per partire.");
+        return true;
+    }
     if (evt == KEY_EVT_CLICK && key == KEY_NEXT_PAGE && !s_dlg) {   /* left key: back */
         if (s_st[s_depth - 1].build == mflow_build) mflow_back();
+        else if (s_st[s_depth - 1].build == uflow_build) uflow_back_async(NULL);
         else pop();
     }
     return true;

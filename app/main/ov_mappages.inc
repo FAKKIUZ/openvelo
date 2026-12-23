@@ -212,7 +212,8 @@ static void mflow_back_cb(lv_event_t *e) { (void)e; lv_async_call(mflow_back_asy
 static void mflow_close(void)
 {
     if (s_in_rebuild) return;
-    /* the back arrow asks first: still downloading here means something closed the pages, like the start of a ride */
+    /* the back arrow asks first: still downloading here means something else closed the pages
+     * (not the ride key: ov_pages_key() refuses it) */
     if (ov_mapnet_state() == OV_MAPNET_DOWNLOADING) ui_toast(ov_tr("Download fermato. Lo riprendi da Gestisci mappe."));
     ov_mapnet_stop();
     lv_async_call(refresh_async, NULL);
