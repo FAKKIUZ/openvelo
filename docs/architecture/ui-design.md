@@ -19,7 +19,7 @@ Values are in `firmware/components/ui_engine/src/ov_theme.c`.
 | `nav` | route, destination, climb, GNSS fix |
 | `sensor` | body and bike sensors |
 | `warn` | alerts |
-| `grade[5]` | climb profile: < 3 %, < 6 %, < 9 %, < 12 %, steeper |
+| `grade[5]` | climb profile: < 3 %, < 6 %, < 9 %, < 12 %, steeper; all but the third are also the colours of training zones 3-6 (`theme_zone()` in `app/main/theme.c`) |
 
 Text and accent roles keep at least 4.5:1 contrast on `bg` and `surface`; `nav`, used only for icons and the route line, at least 3:1 (`sim/preview/test_theme.c`). Contrast computed from RGB values says nothing about a transflective panel in sunlight: to be judged on hardware.
 
