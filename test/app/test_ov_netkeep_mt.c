@@ -21,7 +21,7 @@
 #define TICKS 20000         /* at least; then until every case was seen, or MOST */
 #define MOST  (TICKS * 100)
 static bool s_radio;                                /* on; of whoever has the radio */
-static atomic_uint s_clock, s_dice, s_tasks, s_links, s_drops, s_taken, s_handed, s_saves, s_borrowed, s_recalled;
+static atomic_uint s_clock, s_dice, s_tasks, s_links, s_drops, s_taken, s_handed, s_saves, s_borrowed, s_recalled, s_parked;
 static atomic_bool s_quit;
 
 static unsigned dice(unsigned n) { return (atomic_fetch_add(&s_dice, 1) * 2654435761u >> 16) % n; }
@@ -86,6 +86,7 @@ bool ov_net_sta_linked(void)
     atomic_fetch_add(&s_drops, 1);
     return false;
 }
+const char *ov_net_sta_ssid(void) { assert(s_radio); return "home"; }
 void ov_conn_sta_poll(void) { assert(s_radio); }
 void ov_net_keep_end(void)                          /* as in ov_net_esp.c */
 {
@@ -124,6 +125,7 @@ static void *other(void *arg)
         if (s_radio) atomic_fetch_add(&s_handed, 1);
         s_radio = true;
         sched_yield();
+        if (dice(2) && ov_net_park(OV_NET_SCAN)) { atomic_fetch_add(&s_parked, 1); continue; }   /* left on, as when joined */
         s_radio = false;
         ov_net_release(OV_NET_SCAN);
     }
@@ -147,7 +149,7 @@ static void *borrower(void *arg)                    /* as ov_autosync_esp.c */
     return arg;
 }
 
-static bool enough(void) { return s_borrowed > 20 && s_recalled > 2 && s_links > 20 && s_drops > 2 && s_handed > 2 && s_saves > 20; }
+static bool enough(void) { return s_borrowed > 20 && s_recalled > 2 && s_links > 20 && s_drops > 2 && s_handed > 2 && s_parked > 2 && s_saves > 20; }
 
 int main(void)
 {
@@ -163,11 +165,13 @@ int main(void)
     pthread_join(a, NULL);
     pthread_join(b, NULL);
     pthread_join(c, NULL);
-    ov_netkeep_tick(true, true, true);
-    while (atomic_fetch_add(&s_tasks, 0)) sched_yield();
+    do {                                            /* the second time: a radio parked while the task was ending */
+        ov_netkeep_tick(true, true, true);
+        while (atomic_fetch_add(&s_tasks, 0)) sched_yield();
+    } while (ov_net_user() != OV_NET_FREE);
     assert(ov_net_user() == OV_NET_FREE && !ov_net_keeping() && !s_radio);
-    printf("ov_netkeep_mt: %u links, %u dropped, %u takeovers (%u with the radio on), %u changes, borrowed %u (%u asked back)\n",
-           s_links, s_drops, s_taken, s_handed, s_saves, s_borrowed, s_recalled);
+    printf("ov_netkeep_mt: %u links, %u dropped, %u takeovers (%u with the radio on), %u left on, %u changes, borrowed %u (%u asked back)\n",
+           s_links, s_drops, s_taken, s_handed, s_parked, s_saves, s_borrowed, s_recalled);
     assert(enough());
     return 0;
 }

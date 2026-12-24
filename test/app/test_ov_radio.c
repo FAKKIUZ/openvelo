@@ -185,7 +185,7 @@ esp_err_t esp_wifi_set_config(int ifx, wifi_config_t *c)
     memcpy(f.ssid, c->sta.ssid, 32);
     return up();
 }
-esp_err_t esp_wifi_set_ps(int ps) { assert(f.started && ps == WIFI_PS_NONE); f.fast = true; return ESP_OK; }
+esp_err_t esp_wifi_set_ps(int ps) { assert(f.started); f.fast = ps == WIFI_PS_NONE; return ESP_OK; }
 esp_err_t esp_wifi_start(void)
 {
     esp_err_t e = up();
@@ -409,8 +409,19 @@ static void run_at(int line)       /* it may start another one, for the next run
     task(f.arg);
 }
 #define run() run_at(__LINE__)
+static bool parked(void)          /* a function has left the radio on for the idle link */
+{
+    if (ov_net_user() != OV_NET_KEEP || ov_net_keeping()) return false;
+    assert(f.started && f.linked && f.icon && !f.ap && !f.fast && !f.sntp && !f.server);
+    return true;
+}
+/* also from a radio left on: then nobody wants the link, and it closes */
 static void all_off(void)
 {
+    if (parked()) {
+        assert(ov_net_adopt());
+        ov_net_keep_end();
+    }
     assert(!f.netif && !f.init && !f.started && !f.sntp && !f.server && !f.linked && !f.icon && !f.groups && !f.handlers);
     assert(f.loop == f.foreign_loop);
     assert(ov_net_user() == OV_NET_FREE);
@@ -1199,14 +1210,13 @@ static void keep_task(void)
     tick();                                         /* taken: not a failure */
     f.step = NULL;
     run();
-    all_off();
-    assert(f.utc == 1 && f.joins == 1);
+    assert(parked() && f.utc == 1);
     tick();
-    assert(f.task && ov_net_user() == OV_NET_KEEP);
+    assert(f.task && ov_net_user() == OV_NET_KEEP && ov_net_keeping());
     s_steps = 0;
     f.step = phone_soon;
     run();
-    assert(f.linked && ov_net_user() == OV_NET_PHONE);
+    assert(f.linked && ov_net_user() == OV_NET_PHONE && f.joins == 1 && f.scans == 1);   /* the same link all along */
     f.step = phone_visit;
     s_steps = 0;
     run();
@@ -1223,7 +1233,7 @@ static void keep_task(void)
     run();
     all_off();
     tick();
-    assert(f.task);
+    assert(f.task && !f.started);
     f.joins = 0;
     s_in_scan = ride_now;
     run();
@@ -1272,6 +1282,161 @@ static void keep_task(void)
     ride_now();
 }
 
+/* the time has just used the link and left it on; `meanwhile` happens before the tick sees it */
+static void left_on(void (*meanwhile)(void))
+{
+    nets(1, "far", NULL, NULL);
+    again();
+    f.step = time_soon;
+    run();
+    f.step = NULL;
+    run();
+    assert(parked() && f.joins == 1);
+    if (meanwhile) meanwhile();
+    s_steps = 0;
+}
+static void add_then_time(void)
+{
+    if (++s_steps == 4) nets(2, "far", "other", NULL);
+    if (s_steps == 6) assert(wifi_aid_start() == ESP_OK);
+}
+static void time_late(void) { if (++s_steps == 300) assert(wifi_aid_start() == ESP_OK); }
+static void other_password(void) { strcpy(s_saved[0].pass, "different"); s_changed++; }
+static void forgotten(void) { nets(0, NULL, NULL, NULL); }
+
+static void way_back(void)
+{
+    left_on(NULL);                                  /* a ride began, or switched off: closed */
+    ride_now();
+    assert(f.task);
+    run();
+    assert(!f.started);
+    all_off();
+    left_on(NULL);
+    ov_netkeep_tick(true, false, false);
+    run();
+    assert(!f.started);
+    all_off();
+
+    left_on(NULL);                                  /* the ride begins between the tick and the task */
+    tick();
+    ride_now();
+    run();
+    assert(!f.started);
+    all_off();
+
+    left_on(drop);                                  /* dropped: closed, and searched again without a pause */
+    tick();
+    run();
+    assert(!f.started);
+    tick();
+    f.step = ride;
+    run();
+    all_off();
+    assert(f.joins == 2);
+
+    left_on(other_password);                        /* not kept with the old password */
+    tick();
+    run();
+    assert(!f.started);
+    tick();
+    f.step = ride;
+    run();
+    all_off();
+    assert(f.joins == 2 && f.scans == 2);
+    left_on(forgotten);
+    tick();
+    run();
+    assert(!f.started);
+    tick();
+    assert(!f.task);
+    all_off();
+    left_on(NULL);                                  /* changed just after the tick */
+    tick();
+    other_password();
+    run();
+    assert(!f.started);
+    all_off();
+
+    nets(1, "far", NULL, NULL);                     /* another network added meanwhile: the one in use is kept all the same */
+    again();
+    f.step = add_then_time;
+    run();
+    f.step = NULL;
+    run();
+    assert(parked());
+    tick();
+    s_steps = 0;
+    f.step = ride;
+    run();
+    all_off();
+    assert(f.utc == 1 && f.joins == 1 && f.scans == 1);
+
+    for (int old = 0; old < 2; old++) {             /* taken back, then dropped: the age of the link counts from its start */
+        nets(1, "far", NULL, NULL);
+        again();
+        f.step = old ? time_late : time_soon;
+        run();
+        f.step = NULL;
+        run();
+        assert(parked());
+        tick();
+        s_steps = 0;
+        f.step = drop_soon;
+        run();
+        all_off();
+        if (old) tick();
+        else assert(starts_after(30000));
+        assert(f.task && f.scans == 1);
+        s_steps = 0;
+        f.step = ride;
+        run();
+        all_off();
+    }
+
+    left_on(NULL);                                  /* another function before the tick: at once, on the same link */
+    assert(wifi_aid_start() == ESP_OK && !ov_net_keeping());
+    tick();
+    s_delays = 0;
+    f.step = count;
+    run();
+    assert(parked() && f.utc == 2 && f.joins == 1 && f.scans == 1 && !s_delays);
+    tick();                                         /* and between the tick and the task */
+    void (*link)(void *) = f.task;
+    assert(link && wifi_aid_start() == ESP_OK && f.task != link);
+    link(NULL);
+    assert(f.linked && ov_net_user() == OV_NET_TIME && !ov_net_keeping());
+    run();
+    assert(parked() && f.utc == 3 && f.joins == 1 && f.scans == 1);
+    all_off();
+
+    left_on(NULL);                                  /* no memory for the task: closed, not left on */
+    f.fail_at = f.calls + 1;
+    tick();
+    assert(!f.task && !f.started);
+    all_off();
+
+    save(1, "home", NULL, NULL);                    /* each of the others leaves it on too, the phone does not */
+    kept("home");
+    assert(ov_scan_start() == ESP_OK);
+    ov_net_keep_end();
+    run();
+    assert(parked());
+    all_off();
+    visit(0, visit_maps);
+    ov_mapnet_start();
+    run();
+    assert(s_end == OV_MAPNET_DONE && parked());
+    all_off();
+    reset(0);
+    s_steps = 1;
+    f.step = phone_visit;
+    ov_upload_start();
+    run();
+    assert(!parked() && !f.started);
+    all_off();
+}
+
 /* Installing. The task of the page and the rider's side both wait for each other here, so the task has its own stack and
  * every wait of one runs the other. */
 static ucontext_t s_rider, s_page;
@@ -1291,7 +1456,7 @@ static void turns(void)
     } else if (s_page_alive) {
         s_in_page = true;
         swapcontext(&s_rider, &s_page);
-        if (!s_page_alive && s_link != NO_LINK) assert(ov_net_claim(OV_NET_KEEP) && ov_net_keep_on() == ESP_OK);
+        if (!s_page_alive && s_link != NO_LINK) assert(ov_net_adopt());   /* the page left the radio on */
     } else if (s_link == GIVES_WAY && ov_net_keeping() && ov_net_user() == OV_NET_MAPS) {
         ov_net_keep_end();
     }
@@ -1371,6 +1536,7 @@ int main(void)
     upload();
     keep();
     keep_task();
+    way_back();
     install();
     puts("ov_radio: ok");
     return 0;

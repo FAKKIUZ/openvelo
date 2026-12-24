@@ -99,6 +99,20 @@ static void giving_way(void)
     assert(!atomic_load(&s_mixed) && !atomic_load(&s_on) && atomic_load(&s_taken) > 0 && ov_net_user() == OV_NET_FREE && !ov_net_keeping());
 }
 
+/* the radio left on for the idle link: its task takes it back, or the next function gets it without waiting */
+static void parking(void)
+{
+    assert(!ov_net_adopt() && !ov_net_park(OV_NET_MAPS));       /* free */
+    assert(ov_net_claim(OV_NET_MAPS) && !ov_net_adopt() && !ov_net_park(OV_NET_SCAN) && ov_net_park(OV_NET_MAPS));
+    assert(ov_net_user() == OV_NET_KEEP && !ov_net_keeping() && !ov_net_in_use() && !ov_net_claim(OV_NET_KEEP));
+    assert(ov_net_adopt() && ov_net_keeping() && !ov_net_adopt());
+    assert(ov_net_claim(OV_NET_SCAN) && !ov_net_park(OV_NET_SCAN));   /* the task has not let go */
+    assert(ov_net_hand_over(OV_NET_SCAN) && ov_net_park(OV_NET_SCAN));
+    assert(ov_net_claim(OV_NET_TIME) && !ov_net_keeping() && !ov_net_adopt());
+    ov_net_release(OV_NET_TIME);
+    assert(ov_net_user() == OV_NET_FREE);
+}
+
 /* a pause that counts, and frees the radio or gives up at a given one */
 typedef struct { int n, free_at, stop_at; } pause_t;
 static bool pause_fn(void *arg)
@@ -164,6 +178,7 @@ int main(void)
 
     waiting();
     giving_way();
+    parking();
     lending();
 
     pthread_t t[N];

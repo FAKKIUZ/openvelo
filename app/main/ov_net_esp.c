@@ -204,6 +204,10 @@ void ov_net_end(ov_net_user_t who)
 {
     while (ov_net_keeping())
         if (ov_net_decline(who)) return;
+    if (ov_net_user() == who && ov_net_sta_linked()) {
+        esp_wifi_set_ps(WIFI_PS_MIN_MODEM);   /* the default: ov_net_sta_fast() is over */
+        if (ov_net_park(who)) return;         /* from here on `s` is of who adopts or claims it */
+    }
     turn_off();
     ov_net_release(who);
 }

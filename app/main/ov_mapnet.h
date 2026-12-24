@@ -26,7 +26,7 @@ const ov_update_t *ov_mapnet_update(void);
 /* After DONE: verifies the image again, closes the card and hands over to the flash writer. Does not return if the
  * installation starts (the device restarts). false: nothing was touched, the state is ERROR. */
 bool ov_mapnet_update_install(void);
-void ov_mapnet_stop(void);                  /* stops whatever runs and turns the Wi-Fi off */
+void ov_mapnet_stop(void);                  /* stops whatever runs and lets go of the Wi-Fi */
 /* The task has not ended yet (after a stop it can take 20 s on a dead connection) and may hold a file open on the
  * card: no unmounting and no deleting of partial files until this is false. */
 bool ov_mapnet_busy(void);

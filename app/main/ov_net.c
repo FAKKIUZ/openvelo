@@ -38,6 +38,18 @@ void ov_net_release(ov_net_user_t who)
     } while (!atomic_compare_exchange_weak(&s_state, &now, next));
 }
 
+bool ov_net_park(ov_net_user_t who)
+{
+    int now = (int)who;
+    return atomic_compare_exchange_strong(&s_state, &now, OV_NET_KEEP);
+}
+
+bool ov_net_adopt(void)
+{
+    int now = OV_NET_KEEP;
+    return atomic_compare_exchange_strong(&s_state, &now, OV_NET_KEEP | KEEPER);
+}
+
 bool ov_net_hand_over(ov_net_user_t to)
 {
     int now = (int)to | KEEPER;

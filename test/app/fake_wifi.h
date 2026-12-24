@@ -117,7 +117,7 @@ uint32_t esp_random(void);
 enum { WIFI_STORAGE_RAM = 1 };
 enum { WIFI_MODE_STA = 1, WIFI_MODE_AP };
 enum { WIFI_IF_STA = 0, WIFI_IF_AP };
-enum { WIFI_PS_NONE = 0 };
+enum { WIFI_PS_NONE = 0, WIFI_PS_MIN_MODEM };
 enum { WIFI_AUTH_OPEN = 0, WIFI_AUTH_WPA2_PSK = 3 };
 typedef struct { int unused; } wifi_init_config_t;
 #define WIFI_INIT_CONFIG_DEFAULT() { 0 }

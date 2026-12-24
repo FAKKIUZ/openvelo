@@ -20,6 +20,8 @@ static atomic_bool s_alive, s_wanted, s_woken;
 /* the task's while s_alive, else of ov_netkeep_tick() */
 static ov_netkeep_t s_keep;
 static unsigned s_changes;   /* ov_wifi_changes() when the last search was decided */
+static unsigned s_good;      /* the same, up to where the network in use is known to be saved as it was joined */
+static enum { SEARCH, TAKE_BACK, CLOSE } s_job;   /* the last two: the radio left on by another function */
 
 /* passwords; not memset(), that the compiler drops when nothing reads the memory afterwards */
 static void wipe(void *p, size_t n)
@@ -60,6 +62,18 @@ static bool search(search_t *w, ov_wifi_net_t *net)
     return false;
 }
 
+/* the network another function was using; false: it dropped, or it is no longer saved */
+static bool take_back(ov_wifi_set_t *set, ov_wifi_net_t *net)
+{
+    if (!ov_net_sta_linked() || !ov_wifi_copy(set) || !ours() || ov_wifi_changes() != s_good) return false;
+    for (int i = 0; i < set->n; i++)
+        if (!strcmp(set->net[i].ssid, ov_net_sta_ssid())) {
+            *net = set->net[i];
+            return true;
+        }
+    return false;
+}
+
 /* not inlined: the copy would stay on the stack as long as the link */
 static __attribute__((noinline)) bool still_saved(const ov_wifi_net_t *net)
 {
@@ -72,8 +86,7 @@ static __attribute__((noinline)) bool still_saved(const ov_wifi_net_t *net)
 
 static void stay(const ov_wifi_net_t *net)
 {
-    unsigned checked = s_changes;
-    ov_netkeep_linked(&s_keep, now_ms());
+    if (s_job == SEARCH) ov_netkeep_linked(&s_keep, now_ms());   /* taken back: the link is as old as it was */
     ESP_LOGI(TAG, "linked, internal RAM free %u, lowest %u", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
              (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
     while (ours()) {
@@ -82,9 +95,9 @@ static void stay(const ov_wifi_net_t *net)
             return;
         }
         unsigned changes = ov_wifi_changes();
-        if (changes != checked) {
+        if (changes != s_good) {
             if (!still_saved(net)) return;   /* the tick sees the change too and searches again */
-            checked = changes;
+            s_good = changes;
         }
         ov_conn_sta_poll();
         vTaskDelay(pdMS_TO_TICKS(LOOK_MS));
@@ -96,7 +109,7 @@ static void worker(void *arg)
     (void)arg;
     ov_wifi_net_t net;
     search_t *w = calloc(1, sizeof *w);
-    bool linked = w && search(w, &net);
+    bool linked = w && (s_job == SEARCH ? search(w, &net) : s_job == TAKE_BACK && take_back(&w->set, &net));
     if (w) wipe(w, sizeof *w);
     free(w);
     if (linked) {
@@ -104,7 +117,8 @@ static void worker(void *arg)
         stay(&net);
         while (!ov_net_reclaim()) vTaskDelay(pdMS_TO_TICKS(LOOK_MS / 5));   /* ov_autosync_esp.c ends its step first */
     }
-    else ov_netkeep_failed(&s_keep, now_ms());   /* also when interrupted: the next line, or the tick, starts it over */
+    else if (s_job == SEARCH) ov_netkeep_failed(&s_keep, now_ms());   /* also when interrupted: the next line, or the tick, starts it over */
+    else ov_netkeep_taken(&s_keep);
     wipe(&net, sizeof net);
     if (ov_net_user() != OV_NET_KEEP) ov_netkeep_taken(&s_keep);
     ov_net_keep_end();
@@ -121,6 +135,17 @@ static __attribute__((noinline)) int saved(void)
     return ov_wifi_copy(&set) ? set.n : 0;
 }
 
+/* the radio is ours: the task keeps it, or turns it off */
+static void start(int job)
+{
+    s_job = job;
+    atomic_store(&s_alive, true);
+    if (xTaskCreate(worker, "netkeep", 4096, NULL, 3, NULL) == pdPASS) return;
+    ov_netkeep_failed(&s_keep, now_ms());
+    ov_net_keep_end();
+    atomic_store(&s_alive, false);
+}
+
 void ov_netkeep_tick(bool ready, bool switch_on, bool riding)
 {
     static bool was, again;
@@ -130,9 +155,14 @@ void ov_netkeep_tick(bool ready, bool switch_on, bool riding)
     if (allowed && !was) again = true;   /* kept until the task is over */
     was = allowed;
     atomic_store(&s_wanted, allowed);
-    if (!allowed || atomic_load(&s_alive)) return;
+    if (atomic_load(&s_alive)) return;
 
     unsigned changes = ov_wifi_changes();
+    if (ov_net_adopt()) {
+        start(allowed && changes == s_good ? TAKE_BACK : CLOSE);   /* changed: perhaps an old password, search again */
+        return;
+    }
+    if (!allowed) return;
     if (again || changes != s_changes) ov_netkeep_restart(&s_keep);
     else if (woken) ov_netkeep_wake(&s_keep, now_ms());
     again = false;
@@ -144,11 +174,8 @@ void ov_netkeep_tick(bool ready, bool switch_on, bool riding)
         return;
     }
     if (!ov_net_claim(OV_NET_KEEP)) return;     /* in use: it stays due */
-    atomic_store(&s_alive, true);
-    if (xTaskCreate(worker, "netkeep", 4096, NULL, 3, NULL) == pdPASS) return;
-    ov_netkeep_failed(&s_keep, now_ms());
-    ov_net_keep_end();
-    atomic_store(&s_alive, false);
+    s_good = changes;
+    start(SEARCH);
 }
 
 void ov_netkeep_woken(void) { atomic_store(&s_woken, true); }

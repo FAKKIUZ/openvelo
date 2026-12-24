@@ -1,5 +1,6 @@
 /* openvelo: who is using the Wi-Fi radio. One function at a time turns it on: it claims the radio first and releases it
- * when everything is off again. Plain atomic value, no lock: safe from any task. ov_net.c is pure C (tested on the PC).
+ * when it has finished with it, off or left on for the idle link. Plain atomic value, no lock: safe from any
+ * task. ov_net.c is pure C (tested on the PC).
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #include <stdbool.h>
@@ -30,6 +31,10 @@ bool ov_net_keeping(void);                 /* its task has not let go yet */
 /* for ov_net_esp.c: while the task has not let go, and `who` has claimed the radio over it. false: not so (any more) */
 bool ov_net_hand_over(ov_net_user_t to);   /* the task lets go, the radio stays on */
 bool ov_net_decline(ov_net_user_t who);    /* `who` gives up, the task turns the radio off */
+/* The way back: a function that ends while joined leaves the radio on and parked, of OV_NET_KEEP but with no task yet. The
+ * tick of the idle link adopts it, to keep it or to turn it off; a function that claims it first uses it at once. */
+bool ov_net_park(ov_net_user_t who);       /* for ov_net_esp.c. false: `who` does not have it, or the task has not let go */
+bool ov_net_adopt(void);                   /* true: the caller is now that task, and must end with ov_net_keep_end() */
 esp_err_t ov_net_keep_on(void);            /* like ov_net_sta_on(), only for that task */
 void ov_net_keep_end(void);                /* its last call, instead of ov_net_end(): on for the new user, else off */
 
@@ -58,4 +63,6 @@ esp_err_t ov_net_scan(ov_wifi_seen_t *list, int *count, int max);   /* networks 
 /* our own network, WPA2, for one phone at a time; `phone` is told when it joins and leaves, from the event task.
  * `keep` and errors as for ov_net_sta_on(). */
 esp_err_t ov_net_ap_on(const char *ssid, const char *pass, void (*phone)(bool joined), bool (*keep)(void *arg), void *arg);
-void ov_net_end(ov_net_user_t who);        /* everything off, the icon too, then release; also when nothing was turned on */
+/* Joined to a network: left on for the idle link (ov_net_park). Else everything off, the icon too, then release; also when
+ * nothing was turned on. */
+void ov_net_end(ov_net_user_t who);
