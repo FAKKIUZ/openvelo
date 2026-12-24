@@ -16,6 +16,7 @@
 typedef int esp_err_t;
 static inline void vTaskDelay(int t) { (void)t; }
 static inline unsigned uxTaskGetStackHighWaterMark(void *t) { (void)t; return 0; }
+static inline void *heap_caps_calloc(size_t n, size_t size, unsigned c) { (void)c; static uint8_t mem[8192]; return n * size <= sizeof mem ? memset(mem, 0, n * size) : NULL; }   /* asked once */
 static inline size_t heap_caps_get_free_size(unsigned c) { (void)c; return 0; }
 static inline size_t heap_caps_get_minimum_free_size(unsigned c) { (void)c; return 0; }
 static inline size_t heap_caps_get_largest_free_block(unsigned c) { (void)c; return 0; }
@@ -142,6 +143,7 @@ enum { BLE_GATT_CHR_F_READ = 1, BLE_GATT_CHR_F_WRITE = 2, BLE_GATT_CHR_F_READ_EN
 struct ble_gatt_chr_def { const ble_uuid_t *uuid; int (*access_cb)(uint16_t, uint16_t, struct ble_gatt_access_ctxt *, void *); uint16_t flags; };
 struct ble_gatt_svc_def { uint8_t type; const ble_uuid_t *uuid; const struct ble_gatt_chr_def *characteristics; };
 typedef int ble_gatt_attr_fn(uint16_t, const struct ble_gatt_error *, struct ble_gatt_attr *, void *);
+uint16_t ble_att_mtu(uint16_t conn);
 int ble_gattc_write_flat(uint16_t conn, uint16_t h, const void *d, uint16_t n, ble_gatt_attr_fn *cb, void *arg);
 static inline int ble_gattc_disc_svc_by_uuid(uint16_t c, const ble_uuid_t *u, int (*cb)(uint16_t, const struct ble_gatt_error *, const struct ble_gatt_svc *, void *), void *a) { (void)c; (void)u; (void)cb; (void)a; return 0; }
 static inline int ble_gattc_disc_all_chrs(uint16_t c, uint16_t s, uint16_t e, int (*cb)(uint16_t, const struct ble_gatt_error *, const struct ble_gatt_chr *, void *), void *a) { (void)c; (void)s; (void)e; (void)cb; (void)a; return 0; }

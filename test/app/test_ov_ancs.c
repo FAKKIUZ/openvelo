@@ -25,14 +25,113 @@ static size_t answer(uint8_t *p, uint32_t uid, const char *app, const char *titl
     n += attr(p + n, 3, msg);
     return n;
 }
+static size_t name_answer(uint8_t *p, const char *id, const char *name)
+{
+    p[0] = 1;
+    strcpy((char *)p + 1, id);
+    return 2 + strlen(id) + attr(p + 2 + strlen(id), 0, name);
+}
 static uint32_t sent(void)   /* uid of the command that goes out; 0: none */
 {
-    return ov_ancs_next(&a, cmd) ? (uint32_t)cmd[1] | (uint32_t)cmd[2] << 8 | (uint32_t)cmd[3] << 16 | (uint32_t)cmd[4] << 24 : 0;
+    return ov_ancs_next(&a, cmd, 253) ? (uint32_t)cmd[1] | (uint32_t)cmd[2] << 8 | (uint32_t)cmd[3] << 16 | (uint32_t)cmd[4] << 24 : 0;
 }
 static bool clean(void)      /* no text left behind */
 {
     for (size_t i = 0; i < sizeof a.rx; i++) if (a.rx[i]) return false;
     return a.rx_len == 0;
+}
+
+static ov_ancs_name_t names[OV_ANCS_NAMES];
+static uint8_t r2[600];
+/* A whole notification of this app; the name it comes with */
+static const char *notif(const char *app)
+{
+    ov_ancs_add(&a, 77);
+    assert(sent() == 77);
+    ov_ancs_written(&a, a.tag, true);
+    size_t n = answer(r2, 77, app, "t", "x");
+    assert(ov_ancs_data(&a, r2, n, &m) == OV_ANCS_NOTIF && !strcmp(m.title, "t"));
+    return m.name;
+}
+static bool asks(const char *id)   /* the next command asks the name of this app */
+{
+    size_t n = strlen(id);
+    return ov_ancs_next(&a, cmd, 253) == n + 3 && cmd[0] == 1 && !memcmp(cmd + 1, id, n + 1) && cmd[n + 2] == 0;
+}
+static ov_ancs_got_t named(const char *id, const char *name)
+{
+    ov_ancs_written(&a, a.tag, true);
+    size_t n = name_answer(r2, id, name);
+    return ov_ancs_data(&a, r2, n, &m);
+}
+static bool idle(void) { return !a.busy && !ov_ancs_next(&a, cmd, 253); }
+
+static void name_cases(void)
+{
+    static const char cal[] = "com.apple.mobilecal", wa[] = "net.whatsapp.WhatsApp";
+    ov_ancs_reset(&a);
+    a.names = names;
+
+    /* the first notification does not wait for the name; the name comes in two pieces cut at every point; then it is known */
+    for (size_t cut = 0; cut <= 24 + strlen("Calendario"); cut++) {
+        assert(!notif(cal)[0] && asks(cal));
+        ov_ancs_written(&a, a.tag, true);
+        size_t n = name_answer(r2, cal, "Calendario");
+        assert(n == 24 + strlen("Calendario"));
+        ov_ancs_got_t first = ov_ancs_data(&a, r2, cut, &m);
+        assert(first == (cut == n ? OV_ANCS_NAME : OV_ANCS_NONE));
+        if (!first) assert(ov_ancs_data(&a, r2 + cut, n - cut, &m) == OV_ANCS_NAME);
+        assert(!strcmp(m.app, cal) && !strcmp(m.name, "Calendario") && !m.title[0] && clean() && idle());
+        assert(!strcmp(notif(cal), "Calendario") && idle());
+        ov_ancs_reset(&a);              /* the phone left: asked again */
+        assert(a.names == names && !names[0].id[0]);
+    }
+
+    /* notifications go before names; one of the same app while its name is asked does not ask twice */
+    notif(cal); notif(wa);
+    ov_ancs_add(&a, 5); assert(sent() == 5); ov_ancs_timeout(&a);
+    assert(asks(cal));
+    ov_ancs_add(&a, 6); assert(sent() == 0);
+    assert(named(cal, "Calendario") == OV_ANCS_NAME && sent() == 6);
+    ov_ancs_written(&a, a.tag, true);
+    size_t n = answer(r2, 6, wa, "t", "x");
+    assert(ov_ancs_data(&a, r2, n, &m) == OV_ANCS_NOTIF && !m.name[0]);
+    assert(asks(wa) && named(wa, "WhatsApp") == OV_ANCS_NAME && idle());
+
+    /* no name: error, silence, empty, too long for the buffer. Not asked again until the phone comes back */
+    notif("a.error"); assert(asks("a.error")); ov_ancs_written(&a, a.tag, false); assert(!notif("a.error")[0] && idle());
+    notif("a.silence"); assert(asks("a.silence")); ov_ancs_timeout(&a); assert(!notif("a.silence")[0] && idle());
+    notif("a.empty"); assert(asks("a.empty") && named("a.empty", "") == OV_ANCS_NONE); assert(!notif("a.empty")[0] && idle());
+    char big[401]; memset(big, 'b', 400); big[400] = 0;
+    notif("a.big"); assert(asks("a.big") && named("a.big", big) == OV_ANCS_NONE); assert(!notif("a.big")[0] && idle());
+    /* a name longer than its place is cut */
+    big[60] = 0;
+    notif("a.long"); assert(asks("a.long") && named("a.long", big) == OV_ANCS_NAME && strlen(m.name) == OV_ANCS_NAME_MAX - 1);
+
+    /* the late name of another app is not taken for this one, and does not spoil it */
+    notif("a.one"); assert(asks("a.one")); ov_ancs_timeout(&a);
+    notif("a.two"); assert(asks("a.two"));
+    n = name_answer(r2, "a.one", "Uno");
+    assert(!ov_ancs_data(&a, r2, n, &m) && clean());
+    assert(named("a.two", "Due") == OV_ANCS_NAME && !strcmp(m.name, "Due"));
+
+    /* the longest id is asked whole, a longer one is not asked; a command the link would cut waits */
+    char id[OV_ANCS_ID_MAX + 1];
+    memset(id, 'i', sizeof id); id[OV_ANCS_ID_MAX] = 0;
+    notif(id); assert(idle());
+    id[OV_ANCS_ID_MAX - 1] = 0;
+    notif(id); assert(!ov_ancs_next(&a, cmd, 20) && asks(id) && named(id, "Lungo") == OV_ANCS_NAME);
+
+    /* more apps than places: the oldest goes, also when none was asked yet */
+    ov_ancs_reset(&a);
+    for (int i = 0; i <= OV_ANCS_NAMES; i++) { char x[16]; snprintf(x, sizeof x, "b.%d", i); notif(x); }
+    for (int i = 1; i <= OV_ANCS_NAMES; i++) { char x[16]; snprintf(x, sizeof x, "b.%d", i); assert(asks(x) && named(x, x) == OV_ANCS_NAME); }
+    assert(idle() && !strcmp(notif("b.1"), "b.1") && !notif("b.0")[0] && asks("b.0"));
+
+    /* the phone leaves while a name is asked */
+    uint32_t old = a.tag;
+    ov_ancs_reset(&a); ov_ancs_written(&a, old, false);
+    assert(idle() && !named("b.0", "Zero"));
 }
 
 int main(void)
@@ -41,11 +140,11 @@ int main(void)
     size_t n = answer(r, 0x04030201, "com.apple.mobilecal", "Riunione", "Alle 15");
 
     /* the command, byte by byte */
-    assert(!ov_ancs_next(&a, cmd));
+    assert(!ov_ancs_next(&a, cmd, 253));
     ov_ancs_add(&a, 0x04030201);
     static const uint8_t want[] = { 0, 1, 2, 3, 4, 0, 1, 40, 0, 3, 100, 0 };
-    assert(ov_ancs_next(&a, cmd) == sizeof want && !memcmp(cmd, want, sizeof want));
-    assert(!ov_ancs_next(&a, cmd));
+    assert(ov_ancs_next(&a, cmd, 253) == sizeof want && !memcmp(cmd, want, sizeof want));
+    assert(!ov_ancs_next(&a, cmd, 253));
     ov_ancs_reset(&a);
 
     /* an answer cut in two at every point, and in single bytes; the write result before or after it */
@@ -124,6 +223,7 @@ int main(void)
     assert(!ov_ancs_data(&a, r + 20, n - 20, &m) && clean());
     ov_ancs_add(&a, 10); assert(sent() == 10);
     ov_ancs_written(&a, old, false); assert(a.busy);
+    name_cases();
     puts("test_ov_ancs: ok");
     return 0;
 }

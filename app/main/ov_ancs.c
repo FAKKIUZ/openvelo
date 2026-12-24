@@ -3,14 +3,26 @@
 #include <string.h>
 
 #define CMD_NOTIF  0   /* Get Notification Attributes */
+#define CMD_APP    1   /* Get App Attributes */
 #define ATTR_APP   0
 #define ATTR_TITLE 1
 #define ATTR_MSG   3
-#define HEAD       5   /* command, uid */
+#define ATTR_NAME  0   /* Display Name, of an app */
 
-static void put_uid(uint8_t *p, uint32_t uid)
+enum { N_FREE, N_WANTED, N_KNOWN, N_NONE };   /* N_NONE: the phone did not say it, not asked again */
+
+/* What the command and its answer start with. Returns the length. */
+static size_t put_head(const ov_ancs_t *a, uint8_t *p)
 {
-    for (int i = 0; i < 4; i++) p[i] = (uint8_t)(uid >> (8 * i));
+    if (a->asking) {
+        size_t n = strlen(a->asking->id) + 1;
+        p[0] = CMD_APP;
+        memcpy(p + 1, a->asking->id, n);
+        return n + 1;
+    }
+    p[0] = CMD_NOTIF;
+    for (int i = 0; i < 4; i++) p[1 + i] = (uint8_t)(a->uid >> (8 * i));
+    return 5;
 }
 
 static void rx_wipe(ov_ancs_t *a)
@@ -21,6 +33,8 @@ static void rx_wipe(ov_ancs_t *a)
 
 static void drop(ov_ancs_t *a)
 {
+    if (a->asking && a->asking->state == N_WANTED) a->asking->state = N_NONE;
+    a->asking = NULL;
     a->busy = false;
     rx_wipe(a);
 }
@@ -28,8 +42,11 @@ static void drop(ov_ancs_t *a)
 void ov_ancs_reset(ov_ancs_t *a)
 {
     uint32_t tag = a->tag;
+    ov_ancs_name_t *names = a->names;
     memset(a, 0, sizeof *a);
     a->tag = tag;
+    a->names = names;
+    if (names) memset(names, 0, OV_ANCS_NAMES * sizeof *names);
 }
 
 void ov_ancs_add(ov_ancs_t *a, uint32_t uid)
@@ -44,20 +61,33 @@ void ov_ancs_add(ov_ancs_t *a, uint32_t uid)
     a->count++;
 }
 
-size_t ov_ancs_next(ov_ancs_t *a, uint8_t cmd[OV_ANCS_CMD_MAX])
+/* The oldest name still to ask that fits in `max` */
+static ov_ancs_name_t *name_wanted(ov_ancs_t *a, size_t max)
 {
-    if (a->busy || !a->count) return 0;
-    a->uid = a->wait[a->head];
-    a->head = (a->head + 1) % OV_ANCS_QUEUE;
-    a->count--;
+    for (unsigned i = 0; a->names && i < OV_ANCS_NAMES; i++) {
+        ov_ancs_name_t *n = &a->names[(a->oldest + i) % OV_ANCS_NAMES];
+        if (n->state == N_WANTED && strlen(n->id) + 3 <= max) return n;
+    }
+    return NULL;
+}
+
+size_t ov_ancs_next(ov_ancs_t *a, uint8_t cmd[OV_ANCS_CMD_MAX], size_t max)
+{
+    if (a->busy) return 0;
+    if (a->count) {
+        a->uid = a->wait[a->head];
+        a->head = (a->head + 1) % OV_ANCS_QUEUE;
+        a->count--;
+    } else if (!(a->asking = name_wanted(a, max))) return 0;
     a->busy = true;
     a->written = a->answered = false;
     a->tag++;
     rx_wipe(a);
-    size_t n = 0;
-    cmd[n++] = CMD_NOTIF;
-    put_uid(cmd + n, a->uid);
-    n += 4;
+    size_t n = put_head(a, cmd);
+    if (a->asking) {
+        cmd[n++] = ATTR_NAME;
+        return n;
+    }
     cmd[n++] = ATTR_APP;
     cmd[n++] = ATTR_TITLE;
     cmd[n++] = OV_ANCS_MAX_TITLE & 0xff;
@@ -80,52 +110,87 @@ void ov_ancs_timeout(ov_ancs_t *a)
     if (a->busy) drop(a);
 }
 
-/* False: more bytes are needed. */
-static bool parse(const ov_ancs_t *a, ov_ancs_msg_t *out)
+/* The place of this app, a new one if it is not there yet. NULL: no names, or an id we cannot send back whole. */
+static ov_ancs_name_t *name_of(ov_ancs_t *a, const char *id, size_t len)
 {
-    memset(out, 0, sizeof *out);
-    if (a->rx_len < HEAD) return false;
-    const uint8_t *p = a->rx + HEAD, *end = a->rx + a->rx_len;
+    if (!a->names || !len || len >= OV_ANCS_ID_MAX || strlen(id) != len) return NULL;
+    for (int i = 0; i < OV_ANCS_NAMES; i++)
+        if (a->names[i].state != N_FREE && !strcmp(a->names[i].id, id)) return &a->names[i];
+    ov_ancs_name_t *n = &a->names[a->oldest];
+    a->oldest = (a->oldest + 1) % OV_ANCS_NAMES;
+    memset(n, 0, sizeof *n);
+    n->state = N_WANTED;
+    memcpy(n->id, id, len + 1);
+    return n;
+}
+
+/* One attribute; NULL: more bytes are needed. */
+static const uint8_t *attr(const uint8_t *p, const uint8_t *end, uint8_t *id, size_t *len)
+{
+    if (end - p < 3) return NULL;
+    *id = p[0];
+    *len = (size_t)(p[1] | (p[2] << 8));
+    return (size_t)(end - p - 3) < *len ? NULL : p + 3;
+}
+
+static void copy(char *dst, size_t cap, const uint8_t *p, size_t len)
+{
+    size_t m = len < cap - 1 ? len : cap - 1;
+    memcpy(dst, p, m);
+    dst[m] = 0;
+}
+
+/* OV_ANCS_NONE: more bytes are needed. `head` bytes come before the attributes. */
+static ov_ancs_got_t parse(ov_ancs_t *a, size_t head, ov_ancs_msg_t *out)
+{
+    if (a->rx_len < head) return OV_ANCS_NONE;
+    const uint8_t *p = a->rx + head, *end = a->rx + a->rx_len;
+    uint8_t id;
+    size_t len, app_len = 0;
+    if (a->asking) {
+        if (!(p = attr(p, end, &id, &len))) return OV_ANCS_NONE;
+        copy(a->asking->name, sizeof a->asking->name, p, id == ATTR_NAME ? len : 0);
+        a->asking->state = a->asking->name[0] ? N_KNOWN : N_NONE;
+        memcpy(out->app, a->asking->id, sizeof out->app);
+        memcpy(out->name, a->asking->name, sizeof out->name);
+        return OV_ANCS_NAME;
+    }
     for (int i = 0; i < 3; i++) {
-        if (end - p < 3) return false;
-        uint8_t id = p[0];
-        size_t len = (size_t)(p[1] | (p[2] << 8));
-        p += 3;
-        if ((size_t)(end - p) < len) return false;
-        char *dst = id == ATTR_APP ? out->app : id == ATTR_TITLE ? out->title : id == ATTR_MSG ? out->msg : NULL;
-        size_t cap = id == ATTR_APP ? sizeof out->app : id == ATTR_TITLE ? sizeof out->title : sizeof out->msg;
-        if (dst) {
-            size_t m = len < cap - 1 ? len : cap - 1;
-            memcpy(dst, p, m);
-            dst[m] = 0;
-        }
+        if (!(p = attr(p, end, &id, &len))) return OV_ANCS_NONE;
+        if (id == ATTR_APP) { copy(out->app, sizeof out->app, p, len); app_len = len; }
+        else if (id == ATTR_TITLE) copy(out->title, sizeof out->title, p, len);
+        else if (id == ATTR_MSG) copy(out->msg, sizeof out->msg, p, len);
         p += len;
     }
     out->uid = a->uid;
-    return true;
+    const ov_ancs_name_t *n = name_of(a, out->app, app_len);
+    if (n) memcpy(out->name, n->name, sizeof out->name);
+    return OV_ANCS_NOTIF;
 }
 
-bool ov_ancs_data(ov_ancs_t *a, const uint8_t *p, size_t len, ov_ancs_msg_t *out)
+ov_ancs_got_t ov_ancs_data(ov_ancs_t *a, const uint8_t *p, size_t len, ov_ancs_msg_t *out)
 {
-    if (!a->busy || a->answered) return false;
+    if (!a->busy || a->answered) return OV_ANCS_NONE;
     if (len > sizeof a->rx - a->rx_len) {   /* longer than anything we asked for */
         drop(a);
-        return false;
+        return OV_ANCS_NONE;
     }
     memcpy(a->rx + a->rx_len, p, len);
     a->rx_len = (uint16_t)(a->rx_len + len);
-    uint8_t head[HEAD] = { CMD_NOTIF };
-    put_uid(head + 1, a->uid);
-    if (memcmp(a->rx, head, a->rx_len < HEAD ? a->rx_len : HEAD)) {   /* the rest of a request we gave up on */
+    uint8_t head[OV_ANCS_CMD_MAX];
+    size_t n = put_head(a, head);
+    if (memcmp(a->rx, head, a->rx_len < n ? a->rx_len : n)) {   /* the rest of a request we gave up on */
         rx_wipe(a);
-        return false;
+        return OV_ANCS_NONE;
     }
-    if (!parse(a, out)) {
+    memset(out, 0, sizeof *out);
+    ov_ancs_got_t got = parse(a, n, out);
+    if (got == OV_ANCS_NONE) {
         memset(out, 0, sizeof *out);
-        return false;
+        return got;
     }
     a->answered = true;
     if (a->written) drop(a);
     else rx_wipe(a);
-    return true;
+    return got == OV_ANCS_NAME && !out->name[0] ? OV_ANCS_NONE : got;
 }

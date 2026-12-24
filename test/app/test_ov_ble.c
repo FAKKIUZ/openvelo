@@ -21,7 +21,7 @@ void ui_notify_push(const ov_notify_t *n) { (void)n; s_shown++; }
 bool ui_notify_wire(const uint8_t *r, size_t n) { (void)r; (void)n; return true; }
 void ui_show_pair(uint32_t c, void (*a)(bool)) { (void)c; (void)a; }
 void ui_pair_close(void) {}
-bool ov_notify_make(ov_notify_t *n, uint32_t id, const char *a, const char *t, const char *x) { (void)n; (void)id; (void)a; (void)t; (void)x; return true; }
+bool ov_notify_make(ov_notify_t *n, uint32_t id, const char *a, const char *t, const char *x) { memset(n, 0, sizeof *n); (void)id; (void)a; (void)t; (void)x; return true; }
 unsigned ov_notify_count(void) { return 0; }
 void ov_notify_wire_caps(uint8_t o[4]) { memset(o, 0, 4); }
 
@@ -79,6 +79,8 @@ int ble_gap_conn_find(uint16_t c, struct ble_gap_conn_desc *o) { (void)c; if (!s
 int ble_gap_adv_start(uint8_t o, const ble_addr_t *d, int32_t ms, const struct ble_gap_adv_params *p, int (*cb)(struct ble_gap_event *, void *), void *a)
 { (void)o; (void)d; (void)ms; (void)p; (void)cb; (void)a; s_adv++; s_adv_on = true; return 0; }
 int ble_gap_adv_stop(void) { s_adv_on = false; return 0; }
+static uint16_t s_mtu = 185;
+uint16_t ble_att_mtu(uint16_t c) { (void)c; return s_mtu; }
 static int s_write_rc, s_asked_uid;   /* last request to the Control Point */
 static ble_gatt_attr_fn *s_wrote;
 static void *s_wrote_arg;
@@ -181,6 +183,11 @@ static void answer(uint8_t uid, int from, int to)   /* bytes from..to of the ans
     memcpy(m.data, r + from, m.len);
     gap_event(&(struct ble_gap_event){ .type = BLE_GAP_EVENT_NOTIFY_RX, .notify_rx = { &m, 22 } }, NULL);
 }
+static void name_answer(void)
+{
+    struct os_mbuf m = { .data = { 1, 'a', 0, 0, 3, 0, 'A', 'p', 'p' }, .len = 9 };
+    gap_event(&(struct ble_gap_event){ .type = BLE_GAP_EVENT_NOTIFY_RX, .notify_rx = { &m, 22 } }, NULL);
+}
 static void silence(void) { assert(s_ancs_timer.on && s_ancs_timer.left == ANCS_MS); s_ancs_timer.on = false; s_ancs_timer.ev.fn(&s_ancs_timer.ev); }
 
 /* the phone is connected: one request at a time, whatever happens to it */
@@ -206,6 +213,26 @@ static void requests(void)
     s_wrote_arg = old; wrote(7); assert(s_attr_asked == asked + 6);   /* results that come after the phone left */
 }
 
+/* the name of the app: asked after the notification is shown, once for each connection, only if the link takes the command */
+static void names(void)
+{
+    for (int i = 0; i < 2; i++) {
+        join(1); restored(); s.h_ns = 20; s.h_ds = 22;
+        int asked = s_attr_asked, shown = s_shown;
+        s_mtu = 6;
+        notified(1); wrote(0); answer(1, 0, 17);
+        assert(s_shown == shown + 1 && s_attr_asked == asked + 1);
+        s_mtu = 185;
+        notified(2); wrote(0); answer(2, 0, 17);
+        assert(s_shown == shown + 2 && s_attr_asked == asked + 3 && s_asked_uid == 'a');
+        wrote(0); name_answer();
+        assert(!s.ancs.busy && !s_ancs_timer.on && s_shown == shown + 2);
+        notified(3); wrote(0); answer(3, 0, 17);
+        assert(s_shown == shown + 3 && s_attr_asked == asked + 4 && !s.ancs.busy);
+        leave();
+    }
+}
+
 int main(void)
 {
     enum { PHONE = 1, OTHER = 2, THIEF = 9 };
@@ -221,7 +248,7 @@ int main(void)
     leave(); assert(grey());
     join(PHONE); restored(); assert(s_up && !grey());
     int before = s_attr_asked;
-    requests(); s_attr_asked = before;
+    requests(); names(); s_attr_asked = before;
 
     /* no code: refused, the phone stays in RAM and on the card, nothing is read */
     join(THIEF); s.h_ns = 20;

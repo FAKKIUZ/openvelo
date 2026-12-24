@@ -218,7 +218,8 @@ static void ancs_pump(void)
 {
     uint8_t cmd[OV_ANCS_CMD_MAX];
     size_t n;
-    while ((n = ov_ancs_next(&s.ancs, cmd)) > 0) {
+    uint16_t mtu = ble_att_mtu(s.conn);
+    while ((n = ov_ancs_next(&s.ancs, cmd, mtu > 3 ? mtu - 3 : 0)) > 0) {   /* 3: header of a write */
         int rc = ble_gattc_write_flat(s.conn, s.h_cp, cmd, (uint16_t)n, on_write, (void *)(uintptr_t)s.ancs.tag);
         if (rc == 0) {
             ble_npl_callout_reset(&s_ancs_timer, ble_npl_time_ms_to_ticks32(ANCS_MS));
@@ -246,12 +247,16 @@ static void ancs_reset(void)
     ble_npl_callout_stop(&s_ancs_timer);
 }
 
-/* A piece of the Data Source */
-static void ancs_data(const uint8_t *p, size_t len)
+/* A piece of the Data Source. Not inlined: its texts must not be on the stack while ancs_pump() is in NimBLE. */
+static __attribute__((noinline)) void ancs_take(const uint8_t *p, size_t len)
 {
     ov_ancs_msg_t m;
-    if (ov_ancs_data(&s.ancs, p, len, &m)) {
+    ov_ancs_got_t got = ov_ancs_data(&s.ancs, p, len, &m);
+    if (got == OV_ANCS_NAME) {
+        printf("NOTIF name of %s: %u bytes\n", m.app, (unsigned)strlen(m.name));
+    } else if (got == OV_ANCS_NOTIF) {
         ov_notify_t n;
+        m.app[OV_NOTIFY_APP_MAX - 1] = 0;   /* a long id is cut, with no "..." */
         bool ok = ov_notify_make(&n, m.uid, m.app, m.title, m.msg);
         if (ok) ui_notify_push(&n);
         /* The text is never printed: only the app and the lengths. */
@@ -261,6 +266,11 @@ static void ancs_data(const uint8_t *p, size_t len)
         memset(&n, 0, sizeof n);
         memset(&m, 0, sizeof m);
     }
+}
+
+static void ancs_data(const uint8_t *p, size_t len)
+{
+    ancs_take(p, len);
     ancs_pump();
 }
 
@@ -634,6 +644,7 @@ int ov_ble_start(void)
     ble_npl_event_init(&s_forget_ev, forget_start, NULL);
     ble_npl_callout_init(&s_trust_timer, nimble_port_get_dflt_eventq(), trust_timeout, NULL);
     ble_npl_callout_init(&s_ancs_timer, nimble_port_get_dflt_eventq(), ancs_timeout, NULL);
+    s.ancs.names = heap_caps_calloc(OV_ANCS_NAMES, sizeof *s.ancs.names, MALLOC_CAP_SPIRAM);   /* kept like the stack; none: the names are not asked */
     ble_hs_cfg.reset_cb = on_reset;
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
