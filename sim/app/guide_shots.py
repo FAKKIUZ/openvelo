@@ -39,13 +39,14 @@ def png(raw, path):
 
 
 class Sim:
-    def __init__(self, out, route=None):
+    def __init__(self, out, route=None, prepared=True):
         self.out = out
         self.tmp = tempfile.TemporaryDirectory()
         card = os.path.join(self.tmp.name, "openvelo")
-        os.makedirs(card)
         src = os.path.join(APP, "card/openvelo")
-        for name in os.listdir(src):
+        if prepared:
+            os.makedirs(card)
+        for name in os.listdir(src) if prepared else ():
             if name != "config":                       # no saved settings: first start, as on a new unit
                 os.symlink(os.path.join(src, name), os.path.join(card, name))
         env = dict(os.environ, **({"OV_SIM_ROUTE": route} if route else {}))
@@ -125,6 +126,16 @@ def climb_page_open(raw):                              # the orange climb profil
     return n > 1500
 
 
+def first_start_storage(out):                          # the first start on a card with no openvelo/
+    s = Sim(out, prepared=False)
+    s.cmd("t 1")
+    s.wait(50)
+    s.english()
+    s.tap(120, 282)                                    # Next: prepare the storage
+    s.shot("first-start-storage")
+    s.close()
+
+
 def main(out):
     os.makedirs(out, exist_ok=True)
     if not os.path.exists(os.path.join(APP, "sim_app")):
@@ -150,6 +161,8 @@ def main(out):
     s.drag(120, 280, 120, 60)                          # the end of the list: Rejoin, Useful places, Map layers, Manage maps
     s.shot("settings-map-end")
     s.close()
+
+    first_start_storage(out)
 
     s = Sim(out)                                       # a ride on the demo route, 18 km/h
     s.cmd("t 1")
