@@ -339,6 +339,7 @@ static void prof_draw_cb(lv_event_t *e)
  * header (category chip and "Salita 1 di 2"), the elevation drawn in colour by gradient, and a foot with length and top.
  * Small cells lose the header or the foot. Without a route or climbs it says so. */
 #define STRETCH 8   /* samples per coloured stretch (16 px) */
+#define PROF_TAG_R 5   /* corners of the category chip and of the gradient bubble */
 typedef struct {
     lv_obj_t *body, *msg, *chip, *head, *graph, *foot_len, *foot_top;
     int climb, n, done;                 /* climb drawn (-1 none, -2 the whole route), columns, columns already ridden */
@@ -346,6 +347,7 @@ typedef struct {
     double len;                         /* the length drawn, cm */
     bool summary, have_grade, with_head;
     double grade;                       /* gradient of the next 100 m, % */
+    char head_text[48];                 /* the whole caption: the label may hold it cut with dots */
 } cprof_t;
 
 static double cprof_grade(const cprof_t *p, int i0, int i1)
@@ -412,13 +414,43 @@ static void cprof_draw_cb(lv_event_t *e)
     bd.bg_color = lv_color_hex(ov_palette()->bg);
     bd.border_color = lv_color_hex(ov_palette()->text);
     bd.border_width = 1;
-    bd.radius = 5;
+    bd.radius = PROF_TAG_R;
     int by = y - 26;   /* above the dot; no room (the peak is near): beside it, on its left */
     if (by < a.y1 - 4) { by = y - 9; bx = x - bw - 8 < a.x1 ? a.x1 : x - bw - 8; }
     lv_area_t box = { bx, by, bx + bw - 1, by + 18 };
     lv_draw_rect(layer, &bd, &box);
     lv_area_t tx = { bx + 6, by + 1, bx + bw - 1, by + 18 };
     lv_draw_label(layer, &ld, &tx);
+}
+
+/* chip and caption side by side, centred as one group on the caption line; a caption too long ends with dots */
+static void cprof_head_place(const cprof_t *p, bool chip)
+{
+    const lv_font_t *font = ov_ui_font(&SMALL_FONT);
+    int room = lv_obj_get_style_width(p->body, 0) - 12, chip_w = 0;
+    lv_point_t sz;
+    if (chip) {
+        lv_text_get_size(&sz, lv_label_get_text(p->chip), font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        chip_w = sz.x + 12;   /* 5 of padding and 1 of border on each side */
+        lv_color_t edge = lv_color_hex(ov_palette()->text);   /* follows the theme */
+        if (!lv_color_eq(lv_obj_get_style_border_color(p->chip, 0), edge)) lv_obj_set_style_border_color(p->chip, edge, 0);
+    }
+    int gap = chip ? 6 : 0;
+    lv_text_get_size(&sz, p->head_text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    int text_w = sz.x > room - chip_w - gap ? room - chip_w - gap : sz.x;
+    int x = 6 + (room - chip_w - gap - text_w) / 2;
+    if (chip) lv_obj_set_pos(p->chip, x, 2);
+    lv_obj_set_pos(p->head, x + chip_w + gap, 4);
+    lv_obj_set_width(p->head, text_w);
+}
+
+static void cprof_head_set(cprof_t *p, const char *text, bool chip)
+{
+    if (strcmp(p->head_text, text)) {
+        snprintf(p->head_text, sizeof p->head_text, "%s", text);
+        lv_label_set_text(p->head, text);
+    }
+    cprof_head_place(p, chip);
 }
 
 static void cprof_free_cb(lv_event_t *e) { free(lv_event_get_user_data(e)); }
@@ -433,7 +465,7 @@ lv_obj_t *ov_climbprof_create(lv_obj_t *parent, int x, int y, int w, int h)
     p->climb = -1;
     p->with_head = h >= 90;
     bool foot = h >= 60;
-    int top = p->with_head ? 26 : 0, bottom = foot ? 18 : 0;
+    int top = p->with_head ? OV_CLIMBPROF_HEAD : 0, bottom = foot ? 18 : 0;
     p->n = (w - 4) / 2 > PROF_MAX ? PROF_MAX : (w - 4) / 2;
     if (p->n < 4) p->n = 4;
     p->body = ov_box(o, 0, 0, w, h);
@@ -443,14 +475,14 @@ lv_obj_t *ov_climbprof_create(lv_obj_t *parent, int x, int y, int w, int h)
     lv_obj_align(p->msg, LV_ALIGN_CENTER, 0, 0);
     lv_obj_add_flag(p->msg, LV_OBJ_FLAG_HIDDEN);
     if (p->with_head) {
-        p->chip = ov_label(p->body, ov_ui_font(&lv_font_montserrat_14), &ov_st.on_accent, "");
-        lv_obj_set_style_bg_color(p->chip, lv_color_hex(ov_palette()->grade[2]), 0);
-        lv_obj_set_style_bg_opa(p->chip, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(p->chip, 8, 0);
-        lv_obj_set_style_pad_hor(p->chip, 8, 0);
-        lv_obj_set_style_pad_ver(p->chip, 3, 0);
-        lv_obj_set_pos(p->chip, 6, 1);
-        p->head = ov_label(p->body, ov_ui_font(&lv_font_montserrat_14), &ov_st.text, "");
+        p->chip = ov_label(p->body, ov_ui_font(&SMALL_FONT), &ov_st.text, "");
+        lv_obj_set_style_border_width(p->chip, 1, 0);   /* no fill: colour is only for the gradient */
+        lv_obj_set_style_radius(p->chip, PROF_TAG_R, 0);
+        lv_obj_set_style_pad_hor(p->chip, 5, 0);
+        lv_obj_set_style_pad_ver(p->chip, 1, 0);
+        p->head = ov_label(p->body, ov_ui_font(&SMALL_FONT), &ov_st.muted, "");
+        lv_label_set_long_mode(p->head, LV_LABEL_LONG_DOT);
+        lv_obj_set_height(p->head, lv_font_get_line_height(ov_ui_font(&SMALL_FONT)));
     }
     p->graph = ov_box(p->body, (w - 2 * p->n) / 2, top, 2 * p->n, h - top - bottom);
     lv_obj_add_event_cb(p->graph, cprof_draw_cb, LV_EVENT_DRAW_MAIN, p);
@@ -503,7 +535,7 @@ void ov_climbprof_update(lv_obj_t *o, const ov_track_t *route, uint32_t progress
         int32_t peak = p->ele[0];
         for (int i = 1; i <= p->n; i++) if (p->ele[i] > peak) peak = p->ele[i];
         if (p->chip) show(p->chip, false);
-        if (p->head) { set_text(p->head, ov_ui_tr("Salite finite")); lv_obj_set_pos(p->head, 8, 4); }
+        if (p->head) cprof_head_set(p, ov_ui_tr("Salite finite"), false);
         if (p->foot_len) {
             snprintf(t, sizeof t, "%.1f %s", km_of(total / 1e5), unit_of("km"));
             set_text(p->foot_len, t);
@@ -533,8 +565,7 @@ void ov_climbprof_update(lv_obj_t *o, const ov_track_t *route, uint32_t progress
         if (before && c.start_distance_cm - progress >= 100000) snprintf(t, sizeof t, ov_ui_tr("Salita tra %.1f %s"), km_of((c.start_distance_cm - progress) / 1e5), unit_of("km"));
         else if (before) snprintf(t, sizeof t, ov_ui_tr("Salita tra %d %s"), m_of((c.start_distance_cm - progress) / 1000 * 10), unit_of("m"));
         else snprintf(t, sizeof t, ov_ui_tr("Salita %d di %u"), climb + 1, (unsigned)route->climb_count);
-        set_text(p->head, t);
-        lv_obj_set_pos(p->head, cat ? 70 : 8, 4);
+        cprof_head_set(p, t, cat);
     }
     if (p->foot_len) {
         snprintf(t, sizeof t, "%.1f %s", km_of(len / 1e5), unit_of("km"));

@@ -11,6 +11,7 @@
 #include "datasource.h"
 #include "fields.h"
 #include "gps.h"
+#include "ov_cell.h"
 #include "ov_climb.h"
 #include "ovclimb.h"
 #include "ov_profile.h"
@@ -31,6 +32,7 @@
 #include "ov_tr.h"
 
 _Static_assert(LCD_H_RES == 240 && LCD_V_RES == 320, "ui_engine screens are laid out for 240x320");
+_Static_assert(OV_CLIMBPROF_HEAD == CELL_NAME_H, "the climb profile header is as high as the caption line of the other cells");
 
 /* wanted by ov_screen.c: the theme is the application's (no "A" marker of its own), no map on this page */
 ov_theme_mode_t ov_ui_theme_mode_now(void) { return config_get()->theme_auto ? OV_THEME_AUTO : OV_THEME_DAY; }
