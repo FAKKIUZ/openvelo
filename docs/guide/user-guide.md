@@ -128,3 +128,8 @@ OpenVelo writes only inside `openvelo/` on the eMMC. It never formats or deletes
 ## Going back
 
 [restore.md](restore.md) puts the original software back.
+
+**An older OpenVelo version can reset your settings.** It does not read settings saved by a newer version with a different settings format: it starts from the factory values (language, brightness, climbs and so on) and **saves them by itself a few seconds after the first start**, over yours. Sensors paired with the original software come back; those added only in OpenVelo are lost. Version 0.2.0 and earlier do this with the settings of the next version. Rides, routes and maps are not touched. *(from the code, not yet tried on the device)*
+
+- **Before you install the older version**, copy the `openvelo/config/` folder to your computer (Settings > System > USB drive) and eject the disk. After the first start it is too late. Keep the copy private and do not attach it to a bug report or a forum post: it holds your Wi-Fi passwords in plain text.
+- **When you are back on the newer version**, copy the saved files into `openvelo/config/` the same way, replacing those on the device, eject the disk and restart. Changes made in the meantime are lost.
