@@ -7,7 +7,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <ucontext.h>
+#include <unistd.h>
 #include "fake_wifi.h"
 #include "agnss.h"
 #include "dbglog.h"
@@ -29,6 +31,8 @@
 #include "ov_update_sig.h"
 #include "ov_upload.h"
 #include "ov_wifi.h"
+#include "ride.h"
+#include "route.h"
 #include "sdcard.h"
 #include "utc.h"
 #include "wifi_aid.h"
@@ -349,10 +353,34 @@ esp_err_t sdcard_unmount(void)
 const sdcard_info_t *sdcard_info(void) { abort(); }
 esp_err_t esp_vfs_fat_info(const char *path, uint64_t *total, uint64_t *free_) { abort(); }
 
-/* the phone page: the server starts and stops; the only request made is a network (wifi_form) */
+/* the phone page: the server starts and stops; the requests made are a network (wifi_form), routes and a map (routes_sent) */
 struct fake_server { int unused; };
-static esp_err_t (*s_wifi_post)(httpd_req_t *req);
-static const char *s_body, *s_reply;
+static esp_err_t (*s_wifi_post)(httpd_req_t *req), (*s_route_post)(httpd_req_t *req), (*s_map_post)(httpd_req_t *req);
+static const char *s_body, *s_reply, *s_query, *s_status;
+static ride_mode_t s_ride;
+ride_mode_t ride_mode(void) { return s_ride; }
+
+/* the card is a folder of this test: ov_upload.c works with real files there (linked with --wrap) */
+static char s_card[] = "/tmp/ov_radio_XXXXXX";
+static const char *on_card(const char *p, char *out, size_t n)
+{
+    size_t l = strlen(SD_MOUNT_POINT);
+    if (strncmp(p, SD_MOUNT_POINT, l)) return p;
+    snprintf(out, n, "%s%s", s_card, p + l);
+    return out;
+}
+FILE *__real_fopen(const char *p, const char *mode);
+FILE *__wrap_fopen(const char *p, const char *mode) { char b[256]; return __real_fopen(on_card(p, b, sizeof b), mode); }
+int __real_stat(const char *p, struct stat *st);
+int __wrap_stat(const char *p, struct stat *st) { char b[256]; return __real_stat(on_card(p, b, sizeof b), st); }
+int __real_unlink(const char *p);
+int __wrap_unlink(const char *p) { char b[256]; return __real_unlink(on_card(p, b, sizeof b)); }
+int __real_rename(const char *from, const char *to);
+int __wrap_rename(const char *from, const char *to)
+{
+    char a[256], b[256];
+    return __real_rename(on_card(from, a, sizeof a), on_card(to, b, sizeof b));
+}
 esp_err_t httpd_start(httpd_handle_t *out, const httpd_config_t *c)
 {
     static struct fake_server one;
@@ -377,6 +405,8 @@ esp_err_t httpd_register_uri_handler(httpd_handle_t h, const httpd_uri_t *u)
     assert(h && f.server);
     if (fails()) return ESP_FAIL;
     if (!strcmp(u->uri, "/wifi")) s_wifi_post = u->handler;
+    if (!strcmp(u->uri, "/upload")) s_route_post = u->handler;
+    if (!strcmp(u->uri, "/map")) s_map_post = u->handler;
     f.pages++;
     return ESP_OK;
 }
@@ -386,7 +416,7 @@ esp_err_t httpd_resp_sendstr(httpd_req_t *r, const char *s) { s_reply = s; retur
 esp_err_t httpd_resp_sendstr_chunk(httpd_req_t *r, const char *s) { abort(); }
 esp_err_t httpd_resp_send_chunk(httpd_req_t *r, const char *s, ssize_t n) { abort(); }
 esp_err_t httpd_resp_set_type(httpd_req_t *r, const char *s) { abort(); }
-esp_err_t httpd_resp_set_status(httpd_req_t *r, const char *s) { abort(); }
+esp_err_t httpd_resp_set_status(httpd_req_t *r, const char *s) { s_status = s; return ESP_OK; }
 esp_err_t httpd_resp_set_hdr(httpd_req_t *r, const char *k, const char *v) { abort(); }
 int httpd_req_recv(httpd_req_t *r, char *buf, size_t n)      /* in pieces */
 {
@@ -395,13 +425,30 @@ int httpd_req_recv(httpd_req_t *r, char *buf, size_t n)      /* in pieces */
     s_body += n;
     return (int)n;
 }
-esp_err_t httpd_req_get_url_query_str(httpd_req_t *r, char *buf, size_t n) { abort(); }
-esp_err_t httpd_query_key_value(const char *q, const char *key, char *out, size_t n) { abort(); }
-void ov_clock_from_phone(uint32_t t) { abort(); }
+esp_err_t httpd_req_get_url_query_str(httpd_req_t *r, char *buf, size_t n)
+{
+    assert(s_query && strlen(s_query) < n);
+    strcpy(buf, s_query);
+    return ESP_OK;
+}
+esp_err_t httpd_query_key_value(const char *q, const char *key, char *out, size_t n)
+{
+    size_t l = strlen(key);
+    for (const char *p = q; p; p = strchr(p, '&') ? strchr(p, '&') + 1 : NULL) {
+        if (strncmp(p, key, l) || p[l] != '=') continue;
+        size_t v = strcspn(p + l + 1, "&");
+        assert(v < n);
+        memcpy(out, p + l + 1, v);
+        out[v] = 0;
+        return ESP_OK;
+    }
+    return ESP_FAIL;
+}
+void ov_clock_from_phone(uint32_t t) { assert(t == 1766570000u); }
 bool ov_recover_is_open(const char *path) { abort(); }
-bool ov_store_dir(const char *dir) { abort(); }
+bool ov_store_dir(const char *dir) { assert(!strcmp(dir, OV_ROUTES_DIR)); return true; }
 bool ov_mapdl_stage(const char *part, const char *dest) { abort(); }
-const char *ov_tr(const char *s) { abort(); }
+const char *ov_tr(const char *s) { return s; }
 
 static void reset(int fail_at)
 {
@@ -876,6 +923,78 @@ static void wifi_forms(void)
     assert(!wifi_form("ssid=++&pass=password", "", "") && !wifi_form("pass=password", "", "") && strstr(s_reply, "Scrivi il nome"));
 }
 
+/* one request as the page makes it; true: the route was taken */
+static bool route_sent(const char *query, const char *body)
+{
+    httpd_req_t r = { .content_len = strlen(body) };
+    s_query = query;
+    s_body = body;
+    s_reply = s_status = NULL;
+    esp_err_t err = s_route_post(&r);
+    assert(s_reply && (err == ESP_OK) == !s_status);
+    return err == ESP_OK;
+}
+static bool on_the_card(const char *name)
+{
+    struct stat st;
+    char path[128];
+    snprintf(path, sizeof path, OV_ROUTES_DIR "/%s", name);
+    if (stat(path, &st) != 0) return false;
+    unlink(path);
+    return true;
+}
+static void routes_sent(void)
+{
+    static const char gpx[] = "<gpx><trk/></gpx>";
+    ov_upload_info_t a, b;
+    ov_upload_info(&a);
+    assert(route_sent("name=solo.gpx", gpx) && shown("Percorso ricevuto"));           /* a page loaded before the update: no numbers */
+    ov_upload_info(&b);
+    assert(b.of == 1 && b.sends == (uint8_t)(a.sends + 1) && !strcmp(b.received, "solo.gpx"));
+    assert(route_sent("t=1766570000&i=1&n=1&name=solo.gpx", gpx) && on_the_card("solo.gpx") && on_the_card("solo-2.gpx"));
+
+    ov_upload_info(&a);
+    assert(route_sent("t=1766570000&i=1&n=3&name=a.gpx", gpx) && shown("Percorsi ricevuti: 1 di 3"));
+    assert(!route_sent("t=1766570000&i=2&n=3&name=b.gpx", "no route here") && strstr(s_status, "400") && shown("Percorsi ricevuti: 1 di 3"));
+    ov_upload_info(&b);
+    assert(b.sends == a.sends && b.more);
+    assert(route_sent("t=1766570000&i=3&n=3&name=c.gpx", gpx) && shown("Percorsi ricevuti: 2 di 3"));
+    ov_upload_info(&b);
+    assert(b.sends == (uint8_t)(a.sends + 1) && !b.more && on_the_card("a.gpx") && !on_the_card("b.gpx") && on_the_card("c.gpx"));
+    assert(!on_the_card("upload.part"));
+
+    s_ride = RIDE_PAUSED;                                    /* routes yes, maps no */
+    assert(route_sent("i=1&n=1&name=pausa.gpx", gpx) && on_the_card("pausa.gpx"));
+    httpd_req_t r = { .content_len = 100 };
+    s_query = "name=bergamo.map";
+    assert(s_map_post(&r) == ESP_FAIL && strstr(s_status, "409") && !strcmp(s_reply, "Finisci prima la corsa") && shown("Finisci prima la corsa"));
+    s_ride = RIDE_IDLE;
+}
+
+static void card(bool make)
+{
+    char top[64], dir[80];
+    if (make) assert(mkdtemp(s_card));
+    snprintf(top, sizeof top, "%s/openvelo", s_card);
+    snprintf(dir, sizeof dir, "%s/routes", top);
+    if (make) assert(!mkdir(top, 0700) && !mkdir(dir, 0700));
+    else assert(!rmdir(dir) && !rmdir(top) && !rmdir(s_card));   /* nothing left behind */
+}
+
+/* the requests, with the page open; then the phone goes away with a route still to come: what arrived counts as a finished send */
+static void phone_sends(void)
+{
+    ov_upload_info_t a, b;
+    if (++s_steps > 1) { ov_upload_stop(); return; }
+    phone(true);
+    routes_sent();
+    ov_upload_info(&a);
+    assert(route_sent("i=1&n=2&name=a.gpx", "<gpx/>") && on_the_card("a.gpx"));
+    phone(false);
+    ov_upload_info(&b);
+    assert(b.sends == a.sends + 1 && !b.more && b.stored == 1);
+}
+
 static void upload(void)
 {
     reset(0);
@@ -887,6 +1006,19 @@ static void upload(void)
     all_off();
     assert(s_steps == 2 && !ready() && shown("Dispositivo connesso"));   /* leaving says nothing new */
     wifi_forms();
+    card(true);
+    reset(0);
+    s_steps = 0;
+    f.step = phone_sends;
+    ov_upload_start();
+    run();
+    all_off();
+    card(false);
+    reset(0);
+    s_steps = 1;
+    f.step = phone_visit;
+    ov_upload_start();
+    run();
     assert(!memcmp(f.own.ap.ssid, "OpenVelo", 9) && f.own.ap.ssid_len == 8 && !strcmp((char *)f.own.ap.password, "00000042"));
     assert(f.own.ap.authmode == WIFI_AUTH_WPA2_PSK && f.own.ap.max_connection == 1 && f.own.ap.channel == 6);
 

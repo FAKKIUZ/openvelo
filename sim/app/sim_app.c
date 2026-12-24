@@ -221,7 +221,23 @@ bool ov_scan_busy(void) { return false; }
 bool ov_scan_failed(void) { return false; }
 int ov_scan_count(void) { return 3; }
 const ov_wifi_seen_t *ov_scan_get(int i) { return i >= 0 && i < 3 ? &s_seen[i] : NULL; }
-void ov_upload_start(void) {}
+static ov_upload_info_t s_rx;
+void ov_upload_start(void) { s_rx = (ov_upload_info_t){ .ssid = "OpenVelo", .password = "00000000", .ready = true, .message = "Simulatore: nessun Wi-Fi vero" }; }
+/* command 'd i n': the phone "sends" route i of n; 'd 0 0': it leaves the network; 'd 1 0': one alone that cannot be read */
+static void route_from_phone(int i, int n)
+{
+    if (!i) { ov_upload_left(&s_rx); return; }
+    char path[80];
+    snprintf(s_rx.received, sizeof s_rx.received, n ? "Dal telefono %d.gpx" : "Rotto %d.gpx", i);
+    snprintf(s_rx.message, sizeof s_rx.message, "Percorso ricevuto");
+    snprintf(path, sizeof path, OV_ROUTES_DIR "/%s", s_rx.received);
+    FILE *f = ov_store_dir(OV_ROUTES_DIR) ? fopen(path, "wb") : NULL;
+    if (f) {
+        if (n) fprintf(f, "<gpx><trk><trkseg><trkpt lat=\"45.70\" lon=\"9.66\"/><trkpt lat=\"45.7%d\" lon=\"9.68\"/></trkseg></trk></gpx>", i);
+        fclose(f);
+    }
+    ov_upload_count(&s_rx, i, n, f != NULL);
+}
 bool ov_upload_take_profile(ov_upload_profile_t *out) { (void)out; return false; }
 void ov_upload_stop(void) {}
 static int s_wifi_from_phone;   /* command 'w 1': the phone "sends" a network */
@@ -235,8 +251,7 @@ bool ov_upload_take_wifi(ov_upload_wifi_t *out)
 }
 void ov_upload_info(ov_upload_info_t *o)
 {
-    *o = (ov_upload_info_t){ .ssid = "OpenVelo", .password = "00000000", .ready = true,
-                             .message = "Simulatore: nessun Wi-Fi vero" };
+    *o = s_rx;
 }
 
 /* ---- what main.c does ------------------------------------------------------ */
@@ -384,6 +399,7 @@ static void command(char *line, lv_display_t *d)
     else if (line[0] == 'k' && n == 2) key((uint8_t)a, b != 0);
     else if (line[0] == 'v' && n == 1 && a >= 0 && a <= 100) s_kmh = a;
     else if (line[0] == 't' && n == 1) { config_get()->theme_auto = 0; config_get()->theme = a ? THEME_LIGHT : THEME_DARK; theme_set(config_get()->theme); }
+    else if (line[0] == 'd' && n == 2) route_from_phone(a, b);
     else if (line[0] == 'g' && n == 1) s_gps_off = a;
     else if (line[0] == 'w' && n == 1) s_wifi_from_phone = a;
     else if (line[0] == 'l' && n >= 2) {   /* links: phone 0/1 (1 also pairs it), signal of the network in dBm (1 = no network), 1 = forgetting the phone fails, 2 = stored phone not readable */

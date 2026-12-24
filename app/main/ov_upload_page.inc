@@ -5,9 +5,10 @@
     "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>" \
     "<title>OpenVelo</title><body style='font:18px sans-serif;margin:24px'><h2>" T("Le tue corse", "Your rides") "</h2>" \
     "<p>" T("Tocca una corsa per scaricare il file .fit.", "Tap a ride to download the .fit file.") "</p><div id=r>...</div><hr><h2>" \
-    T("Invia un percorso", "Send a route") "</h2>" \
-    "<input type=file id=f accept='.gpx'><p><button id=b style='font:18px sans-serif;padding:10px 24px'>" T("Invia", "Send") "</button>" \
-    "<p id=m></p><hr><h2>" T("Invia una mappa", "Send a map") "</h2><p>" \
+    T("Invia percorsi", "Send routes") "</h2><p>" \
+    T("Puoi scegliere pi&ugrave; file insieme.", "You can choose several files together.") "</p>" \
+    "<input type=file id=f accept='.gpx' multiple><p><button id=b style='font:18px sans-serif;padding:10px 24px'>" T("Invia", "Send") "</button>" \
+    "<p id=m style='white-space:pre-line'></p><hr><h2>" T("Invia una mappa", "Send a map") "</h2><p>" \
     T("File .map, .ovroads o .ovtowns. Riavvia il dispositivo dopo l'invio.", "A .map, .ovroads or .ovtowns file. Restart the device after sending.") "</p>" \
     "<input type=file id=g accept='.map,.ovroads,.ovtowns'><p><button id=h style='font:18px sans-serif;padding:10px 24px'>" \
     T("Invia la mappa", "Send the map") "</button>" \
@@ -23,8 +24,11 @@
     "for(let i=0;i<6;i++)field('" T("Bici", "Bike") " '+(i+1),'b'+i);for(let i=0;i<8;i++)field('" T("Attivit&agrave;", "Activity") " '+(i+1),'a'+i);" \
     "async function send(url,body,out){out.textContent='" T("Invio...", "Sending...") "';try{const r=await fetch(url,{method:'POST',body});" \
     "out.textContent=await r.text()}catch(x){out.textContent='" T("Invio non riuscito", "Sending failed") "'}}" \
-    "b.onclick=()=>{const x=f.files[0];if(!x){m.textContent='" T("Scegli un file GPX", "Choose a GPX file") "';return}" \
-    "send('/upload?t='+Math.floor(Date.now()/1000)+'&name='+encodeURIComponent(x.name),x,m)};" \
+    "b.onclick=async()=>{const l=[...f.files],z=l.length;let y=0,v='';if(!z){m.textContent='" T("Scegli un file GPX", "Choose a GPX file") "';return}" \
+    "b.disabled=true;for(let i=0;i<z;i++){m.textContent='" T("Invio", "Sending") " '+(i+1)+'/'+z+'...';let u='" T("Invio non riuscito", "Sending failed") "';" \
+    "try{const r=await fetch('/upload?t='+Math.floor(Date.now()/1000)+'&i='+(i+1)+'&n='+z+'&name='+encodeURIComponent(l[i].name),{method:'POST',body:l[i]});" \
+    "u=await r.text();if(r.ok){y++;if(z>1)continue}}catch(x){}v+=(z>1?l[i].name+': ':'')+u+'\\n'}" \
+    "m.textContent=(z>1?'" T("Percorsi ricevuti", "Routes received") ": '+y+'/'+z+'\\n':'')+v;b.disabled=false};" \
     "h.onclick=()=>{const x=g.files[0];if(!x){q.textContent='" T("Scegli un file", "Choose a file") "';return}" \
     "send('/map?name='+encodeURIComponent(x.name),x,q)};" \
     "c.onclick=()=>{const p=new URLSearchParams();if(n.value)p.set('name',n.value);" \

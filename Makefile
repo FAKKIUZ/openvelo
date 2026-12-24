@@ -31,7 +31,7 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: phone-page-test newver-page-test download-key-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+.PHONY: phone-page-test newver-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
 test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
@@ -220,6 +220,19 @@ download-key-test:
 	sh sim/app/build.sh
 	python3 -B sim/app/download_key_test.py
 
+# routes from the phone, during a paused ride and before one, in the firmware simulator (under a minute; needs the same as phone-page-test)
+receive-page-test:
+	sh sim/app/build.sh
+	python3 -B sim/app/receive_page_test.py
+
+# the script of the phone page in both languages, run by Node (already on the PC, not a dependency of the project; not part of `make check`)
+phone-script-test: | $(BUILD)
+	printf '#include <stdio.h>\n#include "ov_upload_page.inc"\nint main(int c, char **v) { (void)v; puts(c > 1 ? k_page_en : k_page_it); return 0; }\n' > $(BUILD)/phone_page.c
+	$(CC) -Iapp/main -o $(BUILD)/phone_page $(BUILD)/phone_page.c
+	$(BUILD)/phone_page > $(BUILD)/phone_it.html
+	$(BUILD)/phone_page en > $(BUILD)/phone_en.html
+	node test/app/phone_page_script.js $(BUILD)/phone_it.html $(BUILD)/phone_en.html
+
 $(BUILD)/test_ov_conn: test/app/test_ov_conn.c app/main/ov_conn.c app/main/ov_conn.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_conn.c app/main/ov_conn.c
 
@@ -294,9 +307,9 @@ WIFI_FAKE_H := freertos/FreeRTOS.h freertos/task.h freertos/event_groups.h esp_e
                esp_http_server.h esp_random.h
 RADIO_SRCS := app/main/ov_scan.c app/main/wifi_aid.c app/main/ov_mapnet.c app/main/ov_upload.c app/main/ov_net.c app/main/ov_net_esp.c \
               app/main/ov_wifi.c app/main/ov_form.c app/main/ov_upload_name.c app/main/ov_netkeep.c app/main/ov_netkeep_esp.c
-$(BUILD)/test_ov_radio: test/app/test_ov_radio.c test/app/fake_wifi.h $(RADIO_SRCS) app/main/ov_scan.h app/main/wifi_aid.h app/main/ov_mapnet.h app/main/ov_upload.h app/main/ov_upload_page.inc app/main/ov_mapdl.h app/main/ov_update.h app/main/ov_newver.h app/main/utc.h app/main/ov_net.h app/main/ov_netkeep.h app/main/ov_netkeep_esp.h app/main/ov_wifi.h app/main/ov_form.h app/main/ov_czech.h app/main/ov_conn.h | $(BUILD)
+$(BUILD)/test_ov_radio: test/app/test_ov_radio.c test/app/fake_wifi.h $(RADIO_SRCS) app/main/ov_scan.h app/main/wifi_aid.h app/main/ov_mapnet.h app/main/ov_upload.h app/main/ov_upload_page.inc app/main/ov_mapdl.h app/main/ov_update.h app/main/ov_newver.h app/main/utc.h app/main/ov_net.h app/main/ov_netkeep.h app/main/ov_netkeep_esp.h app/main/ov_wifi.h app/main/ov_form.h app/main/ov_czech.h app/main/ov_conn.h app/main/ride.h app/main/route.h | $(BUILD)
 	@for h in $(WIFI_FAKE_H); do mkdir -p $(WIFI_FAKE)/$$(dirname $$h); echo '#include "fake_wifi.h"' > $(WIFI_FAKE)/$$h; done
-	$(CC) -I$(WIFI_FAKE) -Iapp/main $(CFLAGS) -Wno-format-truncation -Itest/app -o $@ test/app/test_ov_radio.c $(RADIO_SRCS)
+	$(CC) -I$(WIFI_FAKE) -Iapp/main $(CFLAGS) -Wno-format-truncation -Itest/app -Wl,--wrap=fopen,--wrap=stat,--wrap=unlink,--wrap=rename -o $@ test/app/test_ov_radio.c $(RADIO_SRCS)
 
 # the task of the idle link with real threads (also in tsan); it includes ov_netkeep_esp.c. The stand-in headers are those of test_ov_radio.
 NETKEEP_MT := test/app/test_ov_netkeep_mt.c app/main/ov_net.c app/main/ov_netkeep.c app/main/ov_wifi.c
@@ -368,7 +381,7 @@ $(BUILD)/test_ov_calib: test/app/test_ov_calib.c app/main/ov_calib.c app/main/ov
 $(BUILD)/test_ov_form: test/app/test_ov_form.c app/main/ov_form.c app/main/ov_form.h app/main/ov_czech.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_form.c app/main/ov_form.c
 
-$(BUILD)/test_ov_upload: test/app/test_ov_upload.c app/main/ov_upload_name.c app/main/ov_upload_name.h app/main/ov_upload_page.inc | $(BUILD)
+$(BUILD)/test_ov_upload: test/app/test_ov_upload.c app/main/ov_upload_name.c app/main/ov_upload_name.h app/main/ov_upload.h app/main/ov_upload_page.inc | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_upload.c app/main/ov_upload_name.c
 
 $(BUILD)/test_ov_update: test/app/test_ov_update.c app/main/ov_update.c app/main/ov_update.h app/main/ov_mapdl.c app/main/ov_sha256.c app/main/ov_mapfiles.c | $(BUILD)

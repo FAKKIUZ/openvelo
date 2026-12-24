@@ -344,7 +344,7 @@ bool ov_pages_key(uint8_t key, uint8_t evt)
     if (evt == KEY_EVT_CLICK && key == KEY_NEXT_PAGE && !s_dlg) {   /* left key: back */
         if (s_st[s_depth - 1].build == mflow_build) mflow_back();
         else if (s_st[s_depth - 1].build == uflow_build) uflow_back_async(NULL);
-        else pop();
+        else async_pop(NULL);   /* as the arrow: the page below shows what arrived meanwhile */
     }
     return true;
 }
@@ -1127,6 +1127,7 @@ static void route_del(int i)
 
 static void route_detail_build(lv_obj_t *root, int idx);
 static void route_choose_build(lv_obj_t *root, int idx);
+static void routes_build(lv_obj_t *root, int mode);
 
 static void snap_close(void);
 static void route_open_detail_async(void *u) { push(route_detail_build, (int)(intptr_t)u, NULL, snap_close); }
@@ -1144,14 +1145,34 @@ static void route_tap_select(int i) { lv_async_call(route_pick_async, (void *)(i
 
 /* receiving from the phone: its own network, a QR to join, then a web page for routes, names and Wi-Fi ---------- */
 static lv_obj_t *s_rx_qr, *s_rx_text, *s_rx_steps;
-static bool s_rx_qr_set;
+static bool s_rx_qr_set, s_rx_done, s_rx_bad;   /* bad: the last route sent alone cannot be read */
+static uint8_t s_rx_sends;   /* sends of the phone already dealt with */
 static char s_rx_loaded[40];
+static void receive_done_async(void *u);
+
+/* the route that arrived becomes the chosen one; if it cannot be read the one chosen before stays */
+static bool use_received(const char *name)
+{
+    app_cfg_t *c = config_get();
+    if (route_load(name, false) != ESP_OK) {
+        route_load(c->route, c->route_reverse);
+        return false;
+    }
+    snprintf(c->route, sizeof c->route, "%s", name);
+    c->route_reverse = false;
+    config_save();
+    return true;
+}
 
 static void receive_tick(void)
 {
     if (!s_rx_qr || !s_rx_text || !s_rx_steps) return;
     ov_upload_info_t info;
     ov_upload_info(&info);
+    if (s_rx_done) {   /* a tick after the last file: the phone has had its answer when the network goes */
+        s_rx_done = false;
+        lv_async_call(receive_done_async, (void *)(intptr_t)(info.of == 1));
+    }
     if (info.ready && !s_rx_qr_set) {
         char join[80];   /* the phone camera joins the network from this code */
         snprintf(join, sizeof join, "WIFI:T:WPA;S:%s;P:%s;;", info.ssid, info.password);
@@ -1159,14 +1180,23 @@ static void receive_tick(void)
         lv_obj_remove_flag(s_rx_qr, LV_OBJ_FLAG_HIDDEN);
         s_rx_qr_set = true;
     }
-    if (info.received[0] && strcmp(info.received, s_rx_loaded) != 0) {   /* a new file becomes the active route */
+    if (info.received[0] && strcmp(info.received, s_rx_loaded) != 0) {
         snprintf(s_rx_loaded, sizeof s_rx_loaded, "%s", info.received);
         s_fresh_below = true;
-        if (route_load(info.received, false) != ESP_OK) snprintf(info.message, sizeof info.message, "File salvato, ma non leggibile");
     }
+    if (info.sends != s_rx_sends) {   /* a route sent alone becomes the active one; during a ride the rider decides */
+        s_rx_sends = info.sends;
+        s_rx_bad = false;
+        if (ride_mode() != RIDE_IDLE) s_rx_done = true;
+        else if (info.of == 1) s_rx_bad = !use_received(info.received);
+    }
+    if (s_rx_bad && !strcmp(info.message, "Percorso ricevuto"))   /* until there is other news */
+        snprintf(info.message, sizeof info.message, "File salvato, ma non leggibile");
     lv_label_set_text_fmt(s_rx_steps, ov_tr("1. Collega il telefono alla rete\n\xC2\xAB%s\xC2\xBB\n2. Inquadra il codice"), info.ssid);
-    lv_label_set_text_fmt(s_rx_text, ov_tr("Password: %s\npoi apri %s\n%s%s%s"), info.password,
-                          OV_UPLOAD_URL, ov_tr(info.message), s_rx_loaded[0] ? "\n" : "", s_rx_loaded);
+    char last[28] = "";   /* one line: there is no room for a fifth */
+    if (s_rx_loaded[0]) snprintf(last, sizeof last, "\n%.23s%s", s_rx_loaded, strlen(s_rx_loaded) > 23 ? "..." : "");
+    lv_label_set_text_fmt(s_rx_text, ov_tr("Password: %s\npoi apri %s\n%s%s"), info.password,
+                          OV_UPLOAD_URL, ov_tr(info.message), last);
 }
 
 /* Wi-Fi switch (Settings > Connections): off = the functions that need the radio do not start, the rider is told why */
@@ -1192,23 +1222,38 @@ static void receive_build(lv_obj_t *root, int arg)   /* arg 1: opened to downloa
     lv_qrcode_set_size(s_rx_qr, 130);
     lv_obj_set_style_border_color(s_rx_qr, lv_color_white(), 0);
     lv_obj_set_style_border_width(s_rx_qr, 5, 0);
-    lv_obj_set_pos(s_rx_qr, (LCD_H_RES - 140) / 2, TITLE_H + 52);
+    lv_obj_set_pos(s_rx_qr, (LCD_H_RES - 140) / 2, TITLE_H + 47);
     s_rx_steps = lbl(root, &lv_font_montserrat_12, &theme_st_muted);
     lv_obj_set_pos(s_rx_steps, 10, TITLE_H + 2);
     lv_obj_set_width(s_rx_steps, LCD_H_RES - 20);
     lv_obj_set_style_text_align(s_rx_steps, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_add_flag(s_rx_qr, LV_OBJ_FLAG_HIDDEN);
     s_rx_text = lbl(root, &lv_font_montserrat_14, &theme_st_text);
-    lv_obj_set_pos(s_rx_text, 10, TITLE_H + 196);
+    lv_obj_set_pos(s_rx_text, 10, TITLE_H + 187);
     lv_obj_set_width(s_rx_text, LCD_H_RES - 20);
     lv_label_set_long_mode(s_rx_text, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(s_rx_text, LV_TEXT_ALIGN_CENTER, 0);
     ov_upload_start();
+    ov_upload_info_t info;
+    ov_upload_info(&info);
+    s_rx_sends = info.sends;   /* left from the visit before, if its network is still closing */
+    s_rx_done = s_rx_bad = false;
     receive_tick();
 }
 
 static void receive_async(void *u) { if (!wifi_gate()) return; push(receive_build, (int)(intptr_t)u, receive_tick, receive_close); }
 static void receive_cb(lv_event_t *e) { lv_async_call(receive_async, lv_event_get_user_data(e)); }
+
+/* received during a ride: back to the list, and with one route alone on to its page, where "Applica" is */
+static void receive_done_async(void *u)
+{
+    if (s_depth < 2 || s_st[s_depth - 1].build != receive_build || s_st[s_depth - 2].build != routes_build) return;
+    pop();
+    s_fresh_below = false;
+    rebuild_top();
+    for (int i = 0; u && i < s_nroutes; i++)
+        if (!strcmp(s_routes[i], s_rx_loaded)) { route_open_detail_async((void *)(intptr_t)i); break; }
+}
 
 static bool s_in_ride;   /* routes opened from the pause page: detail applies instead of starting */
 
@@ -1346,7 +1391,7 @@ static void routes_build(lv_obj_t *root, int mode)   /* 0 browse, 1 choose for a
     s_ud_n = 0;
     routes_close();
     title_bar(root, mode ? "Scegli percorso" : "Percorsi");
-    lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H - (mode == 0 ? PIN_H : 0));
+    lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H - (select ? 0 : PIN_H));
     int total;
     s_nroutes = route_list(s_routes, MAX_ROUTES, &total);
     if (route_loaded() && config_get()->route[0]) {   /* the route in use is always listed: a ride (Storico > Usa percorso) is not
@@ -1361,8 +1406,8 @@ static void routes_build(lv_obj_t *root, int mode)   /* 0 browse, 1 choose for a
             s_nroutes++;
         }
     }
-    if (mode == 0) pinned_button(root, B_MAIN, &ov_icon_phone_22, "Ricevi dal telefono", receive_cb, NULL);
-    else if (select) {
+    if (!select) pinned_button(root, B_MAIN, &ov_icon_phone_22, "Ricevi dal telefono", receive_cb, NULL);
+    else {
         lv_obj_t *card = swipe_row(list, ROW_H, route_tap_select, NULL, 999, NULL);   /* 999 = none */
         card_text(card, "Nessun percorso", NULL, NULL);
     }

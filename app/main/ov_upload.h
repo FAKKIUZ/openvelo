@@ -5,6 +5,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #define OV_UPLOAD_URL "http://192.168.4.1"
 
@@ -14,6 +15,10 @@ typedef struct {
     char message[64];        /* what is happening, to show */
     char received[40];       /* last stored file name, "" = none yet */
     bool ready;              /* network and server are up */
+    uint8_t of;              /* routes the phone sends together, 1 = one alone */
+    uint8_t stored;          /* how many of those are stored */
+    uint8_t sends;           /* goes up when a send is over and something of it is stored */
+    bool more;               /* others of the same send are still to come */
 } ov_upload_info_t;
 
 /* Names typed on the phone page: the rider's and one per bike (by position in the bike list). An empty text
@@ -37,3 +42,7 @@ void ov_upload_start(void);
 bool ov_upload_take_profile(ov_upload_profile_t *out);
 void ov_upload_stop(void);
 void ov_upload_info(ov_upload_info_t *out);
+/* route `i` of the `n` sent together is over, stored or not; numbers that make no sense count as one alone */
+void ov_upload_count(ov_upload_info_t *s, long i, long n, bool ok);
+/* the phone has left the network: a send with routes still to come is over */
+void ov_upload_left(ov_upload_info_t *s);

@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <string.h>
 #include <strings.h>
+#include "ov_upload.h"
 #include "ov_upload_name.h"
 
 static int hex(int c)
@@ -83,4 +84,20 @@ void ov_ride_label(const char *name, char *out, size_t size)
     for (int i = 0; stamp && i < 15; i++) if (i != 8 && (name[i] < '0' || name[i] > '9')) stamp = false;
     if (stamp) snprintf(out, size, "%.2s/%.2s/%.4s %.2s:%.2s", name + 6, name + 4, name, name + 9, name + 11);
     else snprintf(out, size, "%s", name);
+}
+
+void ov_upload_count(ov_upload_info_t *s, long i, long n, bool ok)
+{
+    if (n < 1 || n > UINT8_MAX || i < 1 || i > n) i = n = 1;
+    if (i == 1) s->stored = 0;
+    s->of = (uint8_t)n;
+    if (ok) s->stored++;
+    s->more = i < n;
+    if (!s->more && s->stored) s->sends++;
+}
+
+void ov_upload_left(ov_upload_info_t *s)
+{
+    if (s->more && s->stored) s->sends++;
+    s->more = false;
 }

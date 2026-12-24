@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include "ov_upload.h"
 #include "ov_upload_name.h"
 #include "ov_upload_page.inc"
 
@@ -19,8 +20,40 @@ static int count(const char *s, char c)
     return n;
 }
 
+/* routes sent one after the other: the send is over with the last one, if anything of it is stored */
+static void sends(void)
+{
+    ov_upload_info_t s = { 0 };
+    ov_upload_count(&s, 0, 0, true);                 /* no numbers: one alone */
+    assert(s.of == 1 && s.stored == 1 && s.sends == 1);
+    ov_upload_count(&s, 1, 1, false);
+    assert(s.stored == 0 && s.sends == 1);
+    ov_upload_count(&s, 1, 3, true);
+    ov_upload_count(&s, 2, 3, true);
+    assert(s.of == 3 && s.stored == 2 && s.sends == 1);
+    ov_upload_count(&s, 3, 3, false);                /* the last one is bad: over all the same */
+    assert(s.stored == 2 && s.sends == 2);
+    ov_upload_count(&s, 1, 2, true);                 /* stopped half way, then another send */
+    ov_upload_count(&s, 1, 2, false);
+    ov_upload_count(&s, 2, 2, false);
+    assert(s.stored == 0 && s.sends == 2);
+    ov_upload_count(&s, 5, 2, true);
+    ov_upload_count(&s, 1, 999, true);
+    assert(s.of == 1 && s.stored == 1 && s.sends == 4);
+    ov_upload_left(&s);                              /* nothing was to come */
+    assert(s.sends == 4);
+    ov_upload_count(&s, 1, 3, true);                 /* the phone goes away with two to come: over, once */
+    ov_upload_left(&s);
+    ov_upload_left(&s);
+    assert(s.sends == 5 && s.stored == 1 && !s.more);
+    ov_upload_count(&s, 1, 3, false);                /* it goes away with nothing stored */
+    ov_upload_left(&s);
+    assert(s.sends == 5);
+}
+
 int main(void)
 {
+    sends();
     char fb[32];
     ov_upload_name("%C3%A8.gpx", fb, sizeof fb, "route");   /* nothing left: the fallback given */
     assert(strcmp(fb, "route") == 0);

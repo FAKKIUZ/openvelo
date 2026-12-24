@@ -23,6 +23,7 @@
 #include "ov_net.h"
 #include "ov_upload_name.h"
 #include "ov_wifi.h"
+#include "ride.h"
 #include "route.h"
 #include "tracklog.h"
 
@@ -217,15 +218,14 @@ static esp_err_t wifi_post(httpd_req_t *req)
     return answer(req, "Rete ricevuta: guarda il dispositivo", "Network received: look at the device");
 }
 
-static esp_err_t upload_post(httpd_req_t *req)
+static esp_err_t route_store(httpd_req_t *req, const char *query)
 {
     if (!req->content_len || req->content_len > MAX_FILE)
         return refuse(req, "413 Too Large", "File troppo grande (max 4 MB)", "File too large (max 4 MB)");
     if (!ov_store_dir(OV_ROUTES_DIR))
         return refuse(req, "500 Internal Server Error",
                       "Memoria del dispositivo non scrivibile", "The device storage cannot be written");
-    char query[288] = "", sent[200] = "", stamp[16] = "", base[ROUTE_NAME_MAX - 8];
-    httpd_req_get_url_query_str(req, query, sizeof query);
+    char sent[200] = "", stamp[16] = "", base[ROUTE_NAME_MAX - 8];
     httpd_query_key_value(query, "name", sent, sizeof sent);
     ov_upload_name(sent, base, sizeof base, phone_text("percorso", "route"));
     if (httpd_query_key_value(query, "t", stamp, sizeof stamp) == ESP_OK) ov_clock_from_phone(strtoul(stamp, NULL, 10));
@@ -257,6 +257,25 @@ static esp_err_t upload_post(httpd_req_t *req)
     taskEXIT_CRITICAL(&s_mux);
     message("Percorso ricevuto");
     return answer(req, "Percorso ricevuto dal dispositivo", "Route received by the device");
+}
+
+/* the page sends several routes one after the other, each with its place: i=2&n=5 */
+static esp_err_t upload_post(httpd_req_t *req)
+{
+    char query[288] = "", i[8] = "", n[8] = "", t[sizeof s_info.message];
+    httpd_req_get_url_query_str(req, query, sizeof query);
+    httpd_query_key_value(query, "i", i, sizeof i);
+    httpd_query_key_value(query, "n", n, sizeof n);
+    esp_err_t err = route_store(req, query);
+    taskENTER_CRITICAL(&s_mux);
+    ov_upload_count(&s_info, strtol(i, NULL, 10), strtol(n, NULL, 10), err == ESP_OK);
+    int stored = s_info.stored, of = s_info.of;
+    taskEXIT_CRITICAL(&s_mux);
+    if (of > 1) {
+        snprintf(t, sizeof t, ov_tr("Percorsi ricevuti: %d di %d"), stored, of);
+        message(t);
+    }
+    return err;
 }
 
 /* a map file for the card: openvelo/maps/<name>, only the three kinds the firmware reads */
@@ -299,6 +318,8 @@ static bool map_dest(const char *name, char *path, size_t size)
 
 static esp_err_t map_post(httpd_req_t *req)
 {
+    if (ride_mode() != RIDE_IDLE)   /* paused: a long write next to the open ride file */
+        return refuse(req, "409 Conflict", "Finisci prima la corsa", "Finish the ride first");
     char query[128] = "", name[64] = "";
     httpd_req_get_url_query_str(req, query, sizeof query);
     httpd_query_key_value(query, "name", name, sizeof name);
@@ -407,6 +428,11 @@ static esp_err_t ride_get(httpd_req_t *req)
 /* a phone joins or leaves the network: said on the screen */
 static void phone_event(bool joined)
 {
+    if (!joined) {
+        taskENTER_CRITICAL(&s_mux);
+        ov_upload_left(&s_info);
+        taskEXIT_CRITICAL(&s_mux);
+    }
     if (!s_leaving) message(joined ? "Dispositivo connesso" : "In attesa del telefono");
 }
 
