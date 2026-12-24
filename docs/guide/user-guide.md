@@ -109,9 +109,14 @@ Settings > System > Update > Check for updates. See [install.md](install.md). Op
 
 ## Storage
 
-**Prepare it once, after installing:** Settings > System > **Prepare the storage** (up to version 0.2.0 it is in Italian in every language: **Prepara la memoria**), confirm, then restart. Until then nothing is kept: rides are not recorded to a file, and the language, the settings and the Wi-Fi networks are lost at the next restart. The row disappears once the storage is prepared. *(this sequence is not yet tried on the device)*
+**Prepare it once, after installing.** Until then nothing is kept: rides are not recorded to a file, and the language, the settings and the Wi-Fi networks are lost at the next restart. *(not yet tried on the device)*
 
-If the device says "An openvelo folder already exists", there is an `openvelo` folder without a valid `LAYOUT` file: it was created from a computer, or that file is missing or damaged. OpenVelo does not use or change the folder. **Do not delete it: it may hold your rides.** Rename it over USB (Settings > System > USB drive), eject the disk, restart, prepare the storage, then copy your files into the new folder, all except the old `LAYOUT`. *(not yet tried on the device)*
+- **From the next version** the first start asks for it, right after the language: tap **Prepare**. If it fails you can tap **Go on without saving** and prepare it later in Settings > System > **Prepare the storage**. What you set before preparing is kept. Wi-Fi networks and new bikes cannot be added, and the climb page cannot be changed, until then. No restart is needed.
+- **Up to version 0.2.0:** Settings > System > **Prepara la memoria** (in Italian in every language), confirm, then restart. Settings changed before may be lost.
+
+The row in System disappears once the storage is prepared.
+
+If the device says "An openvelo folder already exists", or from the next version if the first start does not ask and the message "Storage not ready" appears, there may be an `openvelo` folder without a valid `LAYOUT` file: it was created from a computer, or that file is missing or damaged. OpenVelo does not use or change the folder. **Do not delete it: it may hold your rides.** Rename it over USB (Settings > System > USB drive), eject the disk, restart, prepare the storage, then copy your files into the new folder, all except the old `LAYOUT`. *(not yet tried on the device)*
 
 OpenVelo writes only inside `openvelo/` on the eMMC. It never formats or deletes anything outside it. Eject the USB disk from your computer before unplugging the cable.
 
