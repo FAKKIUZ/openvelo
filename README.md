@@ -22,7 +22,7 @@ An independent, open-source firmware for the **GEOID CC700 Pro** bike computer.
 - **ClimbPro-style climbs**: profile, gradient and remaining ascent while you ride.
 - **Recording** to standard FIT files, ride history with a map, statistics and laps, bikes, activities, ANT+ sensors, heart-rate and power zones.
 - **Phone notifications** over Bluetooth: iPhone without any app, Android with the companion app [OpenVelo Notify](android/README.md) (APK in the [Releases](https://github.com/FAKKIUZ/openvelo/releases)).
-- **Phone transfer** over Wi-Fi (routes in, rides out), day and night themes, Italian, English, Spanish, French, German and Russian.
+- **Phone transfer** over Wi-Fi (routes in, rides out), day and night themes, Italian, English, Spanish, French, German, Czech and Russian.
 - **Updates from the device**: signed releases from this repository, checked and installed only when you ask.
 - **Your data stays yours**: OpenVelo writes only inside the `openvelo/` folder on the device's eMMC, and the original firmware can be put back.
 
@@ -76,7 +76,7 @@ OpenVelo 0.2.x is early software. Be aware of these before you install it:
 - Tested on **one unit** and one install procedure. Other hardware revisions and original-firmware versions are untested ([compat](compat/compat.json) lists them as `untested`).
 - Several features have been tried only in the simulator, or only briefly on a device. Do not rely on any of them for something important.
 - Wi-Fi can be unstable: the device has little free internal RAM. The phone transfer page is in Italian or English only.
-- English, Spanish, French, German and Russian texts are drafts and need review.
+- English, Spanish, French, German, Czech and Russian texts are drafts and need review.
 - Sensors, power calibration and sound are not fully verified on a device. Strava is not supported.
 - Bluetooth is used for phone notifications only, not for sensors. It has been tried with one iPhone and one Android phone, not during a ride. The Android app is not in a store: Play Protect blocks its install until you turn it off for a moment.
 - Rejoin, the arrival popup and changing route during a ride have not been tried on the road yet.

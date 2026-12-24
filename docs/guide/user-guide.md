@@ -118,7 +118,7 @@ OpenVelo writes only inside `openvelo/` on the eMMC. It never formats or deletes
 ## Known limits
 
 - Wi-Fi can be unstable; internal RAM is the bottleneck.
-- Some translations are unreviewed (English, Spanish, French, German, Russian).
+- Some translations are unreviewed (English, Spanish, French, German, Czech, Russian).
 - The sensors list is simple; two sensors of the same kind may mix up *(known)*.
 - Rejoin cannot cross from one map region to another.
 - After a USB reset the screen stays black until you press a key. If the unit does not start at all, see "The unit does not start" in [restore.md](restore.md).
