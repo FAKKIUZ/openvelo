@@ -16,6 +16,9 @@ import server  # noqa: E402
 BINARY, ROUTE = sys.argv[1:3]
 
 
+MENU = [["k", 2], ["k", 1], ["k", 1], ["k", 2]]          # mini menu, then Riprendi, Stop, Home
+
+
 def click(x, y):
     return [["p", x, y, 1], ["p", x, y, 0]]
 
@@ -37,7 +40,8 @@ class Preview(unittest.TestCase):
         self.assertEqual(self.go(["k", 1], ["k", 1], ["k", 2]), "Mappa")
 
     def test_pointer_menu_item_and_swipe(self):
-        self.assertEqual(self.go(*click(220, 12)), "Menu")
+        self.assertEqual(self.go(["k", 2]), "Mini menu")                # drawn once before the tap: it has no layout yet
+        self.assertEqual(self.go(*click(60, 30), ["p", 60, 30, 0]), "Menu")   # Home; it waits for one more released read
         self.assertEqual(self.go(*click(120, 26 + 4 + 3 * 36 + 17)), "Salita")
         swipe = [["p", 200 - i * 20, 150, 1] for i in range(8)] + [["p", 60, 150, 0]]
         self.assertEqual(self.go(*swipe), "Corsa")
@@ -61,7 +65,7 @@ class Preview(unittest.TestCase):
         return self.corner()
 
     def test_theme_manual_and_automatic(self):
-        day, night = b"\xff\xff", b"\x00\x00"
+        day, night = b"\xbe\xf7", b"\xa3\x10"          # F2F4F7 and 101418 of ov_theme.c, RGB565 little endian
         self.assertEqual(self.settle(), day)            # 10:00
         self.sim.step([["h", 1200]])
         self.assertEqual(self.settle(), night)
@@ -82,7 +86,7 @@ class Preview(unittest.TestCase):
         for _ in range(20):
             seen.append(self.corner(["s", 60, 1])[1] >> 3)
         self.assertEqual(seen, sorted(seen, reverse=True))
-        self.assertEqual(seen[-1], 0)
+        self.assertEqual(seen[-1], 0x10 >> 3)           # 101418
         self.assertGreater(len(set(seen)), 4)
 
     def test_whole_ride_on_every_page(self):
@@ -110,7 +114,7 @@ class Preview(unittest.TestCase):
             sim.save_pages(pages, 9)
             self.assertEqual(sim.step([])[0], "P9")
             self.assertEqual([sim.step([["k", 1]])[0] for _ in range(2)], ["Salita", "P0"])
-            self.assertEqual(sim.step(click(220, 12) + [["k", 1]] * 15 + [["k", 2]])[0], "P0")   # menu wraps
+            self.assertEqual(sim.step(MENU + [["k", 1]] * 15 + [["k", 2]])[0], "P0")   # menu wraps
             sim.save_pages([page("Solo mappa", widget(0, "map", 0, 6))], 0)
             self.assertEqual(sim.step([["z", 1]])[0], "Solo mappa")
             self.assertEqual(len(sim.pages()), 1)

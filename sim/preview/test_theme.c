@@ -49,11 +49,13 @@ int main(void)
 
     const ov_palette_t *p[2] = { &ov_palette_day, &ov_palette_night };
     for (int i = 0; i < 2; i++) {
-        const uint32_t fg[] = { p[i]->text, p[i]->muted, p[i]->speed, p[i]->nav, p[i]->sensor, p[i]->warn };
-        for (int k = 0; k < 6; k++) {
+        const uint32_t fg[] = { p[i]->text, p[i]->muted, p[i]->speed, p[i]->sensor, p[i]->warn };
+        for (int k = 0; k < 5; k++) {
             OK(contrast(fg[k], p[i]->bg) >= 4.5);
             OK(contrast(fg[k], p[i]->surface) >= 4.5);
         }
+        OK(contrast(p[i]->nav, p[i]->bg) >= 3.0);        /* only icons and the route line, never text */
+        OK(contrast(p[i]->nav, p[i]->surface) >= 3.0);
         OK(contrast(p[i]->on_accent, p[i]->speed) >= 4.5);
     }
     /* climb profile: five bands, each colour distinct from its neighbour and visible on the page background */
@@ -64,6 +66,6 @@ int main(void)
         for (int k = 0; k < 5; k++) OK(contrast(p[i]->grade[k], p[i]->bg) >= 2.0);
         for (int k = 1; k < 5; k++) OK(p[i]->grade[k] != p[i]->grade[k - 1]);
     }
-    if (!fails) puts("PASS: sun times, theme choice, palette contrast >= 4.5:1");
+    if (!fails) puts("PASS: sun times, theme choice, palette contrast (text 4.5:1, icons 3:1)");
     return fails != 0;
 }
