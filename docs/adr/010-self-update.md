@@ -47,7 +47,7 @@ Semantic, starting at `0.1.0`: patch for fixes only, minor when there is at leas
 - `tools/update_qemu/run.sh` (not in `make check`, about 10 minutes): the unmodified writer on an emulated ESP32-S3. Self-install and restart; a different image over itself, with every byte outside `ota_0` unchanged; missing header and damaged body both start `ota_1`.
 - Limits of the emulator: it does not implement the full system reset the writer uses first (the run goes through the fallback, a reset of the CPUs), and after a warm reset it serves stale cached flash, so a different version is started from power off. No PSRAM, no display, no card, IDF's bootloader and not the vendor's.
 - On the CC700 Pro, 2026-12-17: test build 0.1.0 written to `ota_0` from the computer (read back equal). Test Release v0.1.1 on the public repository (since deleted): the device found it, showed the notes, downloaded, installed, restarted by itself and showed 0.1.1; `ota_0` read back byte-equal to the Release image (measured, 2209376 bytes). Not read back after the install: `ota_1` and `otadata` (the install code does not touch them; shown only in QEMU). Not tried: power cut during the write.
-- On the same unit, with the published Releases: 0.1.0 to 0.1.1 on 2026-12-18 and 0.1.1 to 0.2.0 on 2026-12-22 (reported by the owner; `ota_0` not read back after the second one).
+- On the same unit, with the published Releases: 0.1.0 to 0.1.1 on 2026-12-18, 0.1.1 to 0.2.0 on 2026-12-22 and 0.2.0 to 0.3.0 on 2026-12-24 (reported by the owner; `ota_0` not read back after the last two).
 
 ## Alternatives rejected
 - **Standard OTA into the inactive slot:** overwrites the original firmware.
