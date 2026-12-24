@@ -19,9 +19,9 @@ Values are in `firmware/components/ui_engine/src/ov_theme.c`.
 | `nav` | route, destination, climb, GNSS fix |
 | `sensor` | body and bike sensors |
 | `warn` | alerts |
-| `grade[4]` | climb profile: < 3 %, < 6 %, < 9 %, steeper |
+| `grade[5]` | climb profile: < 3 %, < 6 %, < 9 %, < 12 %, steeper |
 
-Text and accent roles keep at least 4.5:1 contrast on `bg` and `surface` (`sim/preview/test_theme.c`). Contrast computed from RGB values says nothing about a transflective panel in sunlight: to be judged on hardware.
+Text and accent roles keep at least 4.5:1 contrast on `bg` and `surface`; `nav`, used only for icons and the route line, at least 3:1 (`sim/preview/test_theme.c`). Contrast computed from RGB values says nothing about a transflective panel in sunlight: to be judged on hardware.
 
 ## Type and icons
 Large numbers use Lato Bold (SIL OFL 1.1, `tools/fonts/`), converted to numeric-only 4 bpp fonts by `tools/gen_fonts.py` (`ov_fonts.c`). Icons are rounded strokes drawn by `ov_glyph.c`. Labels use LVGL's Montserrat 14/20, which has no accented letters.
