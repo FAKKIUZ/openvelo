@@ -302,7 +302,7 @@ One application slot of 8,192,000 bytes (`0x7D0000`; layout REPORTED). Margin 2,
 |---|---|---|---|
 | Bus ceiling, 4-bit at 40 MHz / 20 MHz fallback | 20 / 10 MB/s | CALCULATED, not a throughput | H2 |
 | Real sequential and small random read, write, `fsync` latency | unknown | | H2 |
-| Capacity | about 3.6 GB | REPORTED | H1 |
+| Capacity | 7.65 GB (14,942,208 sectors of 512 bytes, one unit; upstream notes say about 3.6 GB) | measured on the device, 2026-12-07 | done |
 | Free space reserve for our writes | max(5 %, 256 MB) | PROPOSED ([file policy](emmc-file-policy.md)) | - |
 | Sample configuration, 7 files | 3,433 bytes, largest 946 | MEASURED-HOST | - |
 | Activity recording at 1 record/s | at most 64 B/s of payload | ESTIMATED | H4 |

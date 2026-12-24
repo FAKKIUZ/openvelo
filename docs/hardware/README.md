@@ -81,7 +81,7 @@ Used for development on PC and QEMU, by decision of the project lead: **ESP32-S3
 | Touch | CST328 (I2C 0x5A) |
 | Coprocessor | nRF on UART2 (GPIO41/42, 115200): keys, power, ANT+ radio, barometer/temperature, RTC |
 | GNSS | Airoha AG3352Q; baud 115200 observed on the CC700 Pro (upstream auto-probes) |
-| Storage | on-board eMMC, ~3.6 GB, FAT, SDMMC 4-bit |
+| Storage | on-board eMMC, 7.65 GB (measured on one unit), FAT, SDMMC 4-bit |
 | Vendor firmware versions seen | V1.710, V1.712, V1.905/V1.906 (different projects) |
 
 ## Open questions (needed before any install design is final)

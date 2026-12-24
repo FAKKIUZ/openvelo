@@ -3,7 +3,7 @@
 Status: **specification (T1.1)**. Binding on every future tool and on the firmware.
 **This document authorises no write to any device.** Before any operation on a device there must exist a complete, verified backup, a verified restore procedure and the owner's explicit authorisation ([device-safety-and-recovery.md](device-safety-and-recovery.md)). Until then everything in this policy is design and PC-side testing only.
 
-Facts about the eMMC (FAT volume, about 3.6 GB, shared with the original firmware, which keeps writing rides and logs to it) are **[reported]** by upstream notes and must be re-verified at gate H1.
+Facts about the eMMC (FAT volume, shared with the original firmware, which keeps writing rides and logs to it) are **[reported]** by upstream notes and must be re-verified at gate H1. The size is measured on one unit: 7.65 GB.
 
 ## 1. Goals
 1. Our files can never be confused with, or damage, the original firmware's files.
@@ -95,5 +95,6 @@ Open question **[open, check at H1]**: does the original firmware scan or react 
 |---|---|
 | Policy text | written, awaiting review |
 | Repository guard | implemented, tested on generated fixtures (`test/policy/test_guard.py`) |
-| Atomic-write, transaction and exclusivity rules | specified only; to be implemented and tested on the host (simulated FAT image) in later tasks |
+| Atomic writes of the firmware's own state files | implemented in `app/main/ov_slot.c` (temporary file, sync, rename, two copies), tested on the host (`make slot-test store-test`), not on a simulated FAT image |
+| Transaction and exclusivity rules | not checked against the code in this table |
 | FAT behaviour, dirty flag, coexistence with the original firmware | **not verified on a device** |

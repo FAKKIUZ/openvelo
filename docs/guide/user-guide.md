@@ -109,10 +109,10 @@ Settings > System > Update > Check for updates. See [install.md](install.md). Op
 
 ## Storage
 
-**Prepare it once, after installing.** Until then nothing is kept: rides are not recorded to a file, and the language, the settings and the Wi-Fi networks are lost at the next restart. *(not yet tried on the device)*
+**Prepare it once, after installing.** Until then nothing is kept: rides are not recorded to a file, and the language, the settings and the Wi-Fi networks are lost at the next restart.
 
-- **From version 0.3.0** the first start asks for it, right after the language: tap **Prepare**. If it fails you can tap **Go on without saving** and prepare it later in Settings > System > **Prepare the storage**. What you set before preparing is kept. Wi-Fi networks and new bikes cannot be added, and the climb page cannot be changed, until then. No restart is needed.
-- **Up to version 0.2.0:** Settings > System > **Prepara la memoria** (in Italian in every language), confirm, then restart. Settings changed before may be lost.
+- **From version 0.3.0** the first start asks for it, right after the language: tap **Prepare**. If it fails you can tap **Go on without saving** and prepare it later in Settings > System > **Prepare the storage**. What you set before preparing is kept. Wi-Fi networks and new bikes cannot be added, and the climb page cannot be changed, until then. No restart is needed. *(preparing at the first start was tried on one device; the case where it fails was not)*
+- **Up to version 0.2.0:** Settings > System > **Prepara la memoria** (in Italian in every language), confirm, then restart. Settings changed before may be lost. *(not yet tried on the device)*
 
 The row in System disappears once the storage is prepared.
 
