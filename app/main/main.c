@@ -507,7 +507,7 @@ void app_main(void)
         mapview_init();                                     /* vendor vector maps in MAP/ */
         route_load(config_get()->route, config_get()->route_reverse);                    /* GPX route shown on the map */
         ui_maps_changed();
-        if (!ov_store_ready()) ui_toast_icon(UI_TOAST_SDCARD, "Memoria non preparata: nulla si salva. Impostazioni > Sistema");
+        if (!ov_store_ready() && !config_first_boot()) ui_toast_icon(UI_TOAST_SDCARD, "Memoria non preparata: nulla si salva. Impostazioni > Sistema");
         float cut_km;
         if (tracklog_interrupted(&cut_km)) ui_show_recover(cut_km, recover_ride, drop_ride);
     }

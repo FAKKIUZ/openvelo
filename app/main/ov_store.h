@@ -15,8 +15,8 @@
 /* True when the card is mounted and openvelo/LAYOUT is valid. Without them nothing is written;
  * they are made only by ov_store_create(), started by the owner (emmc-file-policy.md, section 2). */
 bool ov_store_ready(void);
-/* The one place openvelo/ and LAYOUT are made, and only after the owner confirms it on the screen (Sistema >
- * Prepara la memoria). A foreign "openvelo" entry without a valid LAYOUT is never adopted. */
+/* The one place openvelo/ and LAYOUT are made, and only after the owner confirms it on the screen (first start, or
+ * Sistema > Prepara la memoria). A foreign "openvelo" entry without a valid LAYOUT is never adopted. */
 typedef enum { OV_STORE_READY, OV_STORE_CREATED, OV_STORE_FOREIGN, OV_STORE_FAILED } ov_store_create_t;
 ov_store_create_t ov_store_create(void);
 /* True when ov_store_create() has a chance: the card is mounted and has no "openvelo" entry at all. */
