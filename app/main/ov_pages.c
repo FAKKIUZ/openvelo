@@ -5143,7 +5143,7 @@ static void zone_row(lv_obj_t *list, int z, const char *name, const char *range)
     lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(dot, lv_color_hex(k_zone_rgb[z - 1]), 0);
     lv_obj_t *n = lbl(r, &lv_font_montserrat_14, &theme_st_text);
-    lv_label_set_text_fmt(n, "%d  %s", z, name);
+    lv_label_set_text_fmt(n, "%d  %s", z, ov_tr(name));
     lv_obj_set_flex_grow(n, 1);
     lv_obj_t *v = lbl(r, &lv_font_montserrat_12, &theme_st_muted);
     lv_label_set_text(v, range);
@@ -5172,7 +5172,7 @@ static void zones_hr_build(lv_obj_t *root, int arg)
 static void zones_pwr_build(lv_obj_t *root, int arg)
 {
     (void)arg;
-    static const char *k_name[PWR_ZONES] = {"Recupero", "Resistenza", "Tempo", "Soglia", "VO2", "Anaerobica", "Sprint"};
+    static const char *k_name[PWR_ZONES] = {"Recupero", "Resistenza", "Ritmo", "Soglia", "VO2", "Anaerobica", "Sprint"};
     title_bar(root, "Zone di potenza");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
     if (!health_pwr_zones_available()) {

@@ -35,4 +35,13 @@ for call in re.findall(r"\bmessage\(([^;]*)\);", upload):
 assert len(shown) > 20, "the texts of ov_upload.c were not found"
 for text_it in shown:
     assert text_it in keys, f"ov_upload.c: no translation of {text_it!r}"
+# names kept in tables and switch labels: a missing key shows Italian in every language
+SAME = {"VO2", "Wi-Fi", "Bluetooth"}   # the same everywhere
+pages, mapview = ((MAIN / f).read_text(encoding="utf-8") for f in ("ov_pages.c", "mapview.c"))
+zones = re.findall(r"k_name\[(?:HR|PWR)_ZONES\] = \{(.*?)\};", pages, re.S)
+layers = re.findall(r"k_layer_it\[L_COUNT\] = \{(.*?)\};", mapview, re.S)
+switches = re.findall(rf"\btog_row\(\w+, {S}", pages)
+assert len(zones) == 2 and len(layers) == 1 and len(switches) > 5, "the names were not found"
+for text_it in re.findall(S, " ".join(zones + layers)) + switches:
+    assert not text_it or text_it in SAME or text_it in keys, f"no translation of {text_it!r}"
 print(f"PASS: {len(rows)} translations, {len(LANGS)} languages")
