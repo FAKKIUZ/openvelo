@@ -30,7 +30,8 @@ def blue(raw, x0, x1, y0, y1):                         # pixels of the accent co
                if (lambda c: c[2] > 27 and c[0] < 8 and c[1] < 34)(g.px(raw, x, y)))
 
 
-def riding(raw): return g.px(raw, 53, 14)[0] > 20 and g.px(raw, 53, 14)[1] < 20      # the red dot of the status bar
+def riding(raw):                                       # the red dot of the status bar; it moves with the width of the time
+    return sum(1 for x in range(40, 68) if (lambda c: c[0] > 20 and c[1] < 20 and c[2] < 14)(g.px(raw, x, 14))) >= 4
 def bar(raw): return blue(raw, 20, 26, 176, 202) > 10                              # the left end of the progress bar
 def message(raw): return blue(raw, 100, 140, 105, 145) > 30                        # the "i" over the text
 
