@@ -185,13 +185,14 @@ static void pages_store(const ov_profile_t *p)
 void config_load(void)
 {
     config_defaults(&s_cfg);
+    s_first_boot = false;
     s_pages_of[0] = 0;   /* s_cfg.page are the factory pages until an activity's own are loaded */
     app_cfg_t tmp;
     memset(&tmp, 0, sizeof tmp);
     size_t len = ov_store_load(STORE_NAME, &tmp, sizeof tmp);
     if (!len) {
         ESP_LOGI(TAG, "no saved config, using defaults");
-        s_first_boot = ov_store_ready();   /* no card, nothing to remember: do not ask at every boot */
+        s_first_boot = ov_store_ready() || ov_store_can_create();   /* no card, nothing to remember: do not ask at every boot */
         pages_migrate(NULL);
         pages_apply(ov_profile(ov_profile_current()));
         return;
@@ -305,6 +306,18 @@ esp_err_t config_save(void)
         return ESP_FAIL;
     }
     return ESP_OK;
+}
+
+/* Until now nothing was read or written: the values in memory are the rider's, and s_cfg.page the pages of the activity
+ * in use. Without naming it in s_pages_of they would not be stored before the next start. */
+esp_err_t config_store_created(void)
+{
+    ov_profile_keep();
+    ov_bikes_keep();
+    const ov_profile_t *p = ov_profile(ov_profile_current());
+    if (p && !s_pages_of[0]) snprintf(s_pages_of, sizeof s_pages_of, "%s", p->id);
+    pages_migrate(NULL);   /* nothing older to move: without the mark the next start gives these pages to every activity */
+    return config_save();
 }
 
 bool config_sensor_add(uint8_t dev_type, uint16_t dev_num, uint8_t trans_type)

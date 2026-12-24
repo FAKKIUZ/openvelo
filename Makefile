@@ -31,8 +31,8 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: phone-page-test newver-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
+.PHONY: phone-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -46,7 +46,7 @@ slot-test: $(BUILD)/test_ov_slot
 
 # ov_store.c on a folder of the PC in place of the card
 $(BUILD)/test_ov_store: test/app/test_ov_store.c app/main/ov_store.c app/main/ov_store.h app/main/ov_slot.c app/main/ov_slot.h | $(BUILD)
-	$(CC) -Isim/app/shim $(CFLAGS) -Iapp/main -Wl,--wrap=fopen,--wrap=mkdir,--wrap=stat,--wrap=remove -o $@ test/app/test_ov_store.c app/main/ov_store.c app/main/ov_slot.c
+	$(CC) -Isim/app/shim $(CFLAGS) -Iapp/main -Wl,--wrap=fopen,--wrap=mkdir,--wrap=stat,--wrap=remove,--wrap=rmdir -o $@ test/app/test_ov_store.c app/main/ov_store.c app/main/ov_slot.c
 
 store-test: $(BUILD)/test_ov_store
 	$(BUILD)/test_ov_store $(BUILD)/store_test
@@ -141,6 +141,12 @@ $(BUILD)/test_config_load: test/app/test_config_load.c $(CFG_T) app/main/config.
 config-test: $(BUILD)/test_config_load
 	$(BUILD)/test_config_load
 
+$(BUILD)/test_first_store: test/app/test_first_store.c $(CFG_T) app/main/ov_profile.c app/main/ov_bikes.c app/main/ov_profile.h app/main/config.h app/main/ov_actpages.h | $(BUILD)
+	$(CC) $(CFLAGS) -Wno-type-limits -Itest/app/stub -Iapp/main -Isim/shim -Isim/app/shim -o $@ test/app/test_first_store.c $(CFG_T) app/main/ov_profile.c app/main/ov_bikes.c
+
+first-store-test: $(BUILD)/test_first_store
+	$(BUILD)/test_first_store
+
 $(BUILD)/test_ov_climbpage: test/app/test_ov_climbpage.c app/main/ov_climbpage.c app/main/ov_climbpage.h app/main/ov_fieldfmt.c app/main/ov_grid.c | $(BUILD)
 	$(CC) $(CFLAGS) -Itest/app/stub -Iapp/main -Isim/shim -Isim/app/shim -o $@ test/app/test_ov_climbpage.c app/main/ov_climbpage.c app/main/ov_fieldfmt.c app/main/ov_grid.c
 
@@ -214,6 +220,11 @@ phone-page-test:
 newver-page-test:
 	sh sim/app/build.sh
 	python3 -B sim/app/newver_page_test.py
+
+# preparing the storage keeps what was set before it, in the firmware simulator (about a minute; needs the same as phone-page-test)
+first-run-page-test:
+	sh sim/app/build.sh
+	python3 -B sim/app/first_run_page_test.py
 
 # the keys while a map or an update downloads, and what the page says before, in the firmware simulator (under a minute; needs the same as phone-page-test)
 download-key-test:

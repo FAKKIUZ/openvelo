@@ -17,6 +17,7 @@ typedef struct {
     uint16_t kg10;     /* weight, 0.1 kg */
 } ov_bike_t;
 
+void ov_bikes_keep(void);                 /* the store was just made: the list in memory becomes the stored one */
 int ov_bikes_count(void);
 const ov_bike_t *ov_bike(int i);          /* NULL outside the list */
 int ov_bikes_find(int id);                /* index of the bike with this id, the first one when none has it */

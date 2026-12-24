@@ -19,6 +19,8 @@ bool ov_store_ready(void);
  * Prepara la memoria). A foreign "openvelo" entry without a valid LAYOUT is never adopted. */
 typedef enum { OV_STORE_READY, OV_STORE_CREATED, OV_STORE_FOREIGN, OV_STORE_FAILED } ov_store_create_t;
 ov_store_create_t ov_store_create(void);
+/* True when ov_store_create() has a chance: the card is mounted and has no "openvelo" entry at all. */
+bool ov_store_can_create(void);
 /* mkdir of one of the directories above; false when the store is not ready or the directory cannot be made. */
 bool ov_store_dir(const char *dir);
 

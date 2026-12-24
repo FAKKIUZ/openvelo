@@ -4733,11 +4733,30 @@ static void usb_do(int unused)
 static void usb_async(void *u) { (void)u; confirm("Disco USB", "La memoria diventa visibile al computer.\nPer tornare all'uso normale riavvia il dispositivo.", "Collega", false, usb_do, 0); }
 static void usb_cb(lv_event_t *e) { (void)e; lv_async_call(usb_async, NULL); }
 
+/* Makes openvelo/ and stores what the rider set until now, which was only in memory. *saved: all of it was stored */
+static ov_store_create_t store_make(bool *saved)
+{
+    int64_t t0 = esp_timer_get_time();
+    *saved = true;
+    ov_store_create_t r = ov_store_create();
+    if (r != OV_STORE_CREATED) return r;
+    config_store_created();
+    if (ov_nav_mode() != OV_NAV_STREET) ov_nav_set_mode(ov_nav_mode());   /* the starting values need no file */
+    if (!ov_townsign_enabled()) ov_townsign_enable(false);
+    *saved = !ov_store_take_failed();   /* told by the caller */
+    ESP_LOGI("ov_pages", "storage prepared in %d ms", (int)((esp_timer_get_time() - t0) / 1000));
+    return r;
+}
+
 static void store_do(int unused)
 {
     (void)unused;
-    switch (ov_store_create()) {
-    case OV_STORE_CREATED: ui_toast_icon(UI_TOAST_OK, "Memoria preparata"); break;
+    bool saved;
+    switch (store_make(&saved)) {
+    case OV_STORE_CREATED:
+        if (saved) ui_toast_icon(UI_TOAST_OK, "Memoria preparata");
+        else ui_toast_icon(UI_TOAST_WARN, "Non riesco a salvare");
+        break;
     case OV_STORE_READY: ui_toast_icon(UI_TOAST_OK, "Già pronta"); break;
     case OV_STORE_FOREIGN: ui_toast_icon(UI_TOAST_WARN, "Esiste già una cartella openvelo"); break;
     default: ui_toast_icon(UI_TOAST_WARN, "Memoria non scrivibile"); break;

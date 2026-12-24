@@ -16,7 +16,7 @@ typedef struct {
 #define KG10_DEFAULT  100
 
 static blob_t s_b;
-static bool s_loaded;
+static bool s_loaded, s_seeded;
 static bool s_draft;   /* the last bike is new and not saved yet: kept in RAM only */
 
 static uint8_t free_id(void)
@@ -43,10 +43,15 @@ static void defaults(void)
 static void load(void)
 {
     if (s_loaded) return;
-    if (!ov_store_ready()) { defaults(); return; }   /* card not there yet: ask again later */
+    if (!ov_store_ready()) {   /* card not there yet: ask again later, keep what is in memory */
+        if (!s_seeded) defaults();
+        s_seeded = true;
+        return;
+    }
     s_loaded = true;
     blob_t t;
     size_t n = ov_store_load("bikes", &t, sizeof t);
+    if (!n && s_seeded) return;   /* the store was made after the start: whoever asks first, what is in memory stays */
     if (n == sizeof t && t.version == VERSION && t.count >= 1 && t.count <= OV_BIKES_MAX) {
         s_b = t;
         for (int i = 0; i < s_b.count; i++) {
@@ -70,6 +75,8 @@ static bool save(void)
     return ov_store_save("bikes", &t, sizeof t);
 }
 
+void ov_bikes_keep(void) { load(); save(); }
+
 int ov_bikes_count(void) { load(); return s_b.count; }
 const ov_bike_t *ov_bike(int i) { load(); return i >= 0 && i < s_b.count ? &s_b.bike[i] : NULL; }
 int ov_bikes_find(int id)
@@ -83,7 +90,7 @@ int ov_bikes_add(void)
 {
     load();
     ov_bikes_discard();   /* one draft at a time */
-    if (!ov_store_ready()) return -1;   /* without the card the list is rebuilt from the default at every call */
+    if (!ov_store_ready()) return -1;   /* without the card a new bike would be gone at the next start */
     if (s_b.count >= OV_BIKES_MAX) return -1;
     ov_bike_t b = { .id = free_id(), .wheel_mm = WHEEL_DEFAULT, .kg10 = KG10_DEFAULT };
     for (int k = s_b.count + 1; ; k++) {

@@ -39,4 +39,5 @@ void ov_profile_set_type(int index, int type);          /* the kind of route the
 void ov_profile_set_icon(int index, int icon);
 void ov_profile_set_color(int index, int color);
 void ov_profile_set_values(int index, bool pause_on, uint8_t pause10, uint16_t lap_m);
+void ov_profile_keep(void);                  /* the store was just made: the list in memory becomes the stored one */
 void ov_profile_reload(void);                /* after the settings were loaded */

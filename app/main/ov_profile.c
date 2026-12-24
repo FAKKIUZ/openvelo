@@ -54,6 +54,7 @@ static void load(void)
     s_loaded = true;
     blob_t t;
     size_t n = ov_store_load("activities", &t, sizeof t);
+    if (!n && s_seeded) return;   /* the store was made after the start: whoever asks first, what is in memory stays */
     if (n != sizeof t || t.version != VERSION || t.count < 1 || t.count > OV_PROFILES_MAX) { defaults(); return; }
     s_b = t;
     for (int i = 0; i < s_b.count; i++) {
@@ -69,6 +70,19 @@ static void load(void)
 }
 
 static void save(void) { ov_store_save("activities", &s_b, sizeof s_b); }
+
+static void store_current(void)
+{
+    ov_store_save("activity", s_b.p[s_current].id, strlen(s_b.p[s_current].id));
+}
+
+void ov_profile_keep(void)
+{
+    load();
+    if (s_current < 0 || s_current >= s_b.count) s_current = 0;
+    save();
+    store_current();
+}
 
 void ov_profile_reload(void)
 {
@@ -99,11 +113,6 @@ int ov_profile_current(void)
         if (strcmp(id, s_b.p[i].id) == 0) s_current = i;
     }
     return s_current;
-}
-
-static void store_current(void)
-{
-    ov_store_save("activity", s_b.p[s_current].id, strlen(s_b.p[s_current].id));
 }
 
 void ov_profile_select(int index)

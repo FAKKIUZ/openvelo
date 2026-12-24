@@ -27,5 +27,5 @@ for s in $SRC; do
     cc $FLAGS $INC -include stdio.h -include stdlib.h -include esp_heap_caps.h -w -c $s -o $o
     OBJS="$OBJS $o"
 done
-WRAP="-Wl,--wrap=fopen,--wrap=opendir,--wrap=stat,--wrap=mkdir,--wrap=rename,--wrap=remove,--wrap=unlink"
+WRAP="-Wl,--wrap=fopen,--wrap=opendir,--wrap=stat,--wrap=mkdir,--wrap=rename,--wrap=remove,--wrap=rmdir,--wrap=unlink"
 cc $EXTRA -pthread $WRAP $OBJS $O/liblvgl.a -lm -lz -o $O/sim_app

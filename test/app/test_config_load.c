@@ -16,6 +16,7 @@ static unsigned char s_blob[1024];
 static size_t s_len;
 
 bool ov_store_ready(void) { return true; }
+bool ov_store_can_create(void) { return false; }
 size_t ov_store_load(const char *name, void *data, size_t size)
 {
     if (strcmp(name, "settings") || !s_len || s_len > size) return 0;
@@ -37,9 +38,11 @@ int ov_profile_count(void) { return 1; }
 const ov_profile_t *ov_profile(int i) { return i ? NULL : &k_profile; }
 int ov_profile_current(void) { return 0; }
 void ov_profile_reload(void) {}
+void ov_profile_keep(void) {}
 void ov_profile_set_values(int i, bool on, uint8_t pause10, uint16_t lap_m) { (void)i; (void)on; (void)pause10; (void)lap_m; }
 const ov_bike_t *ov_bike(int i) { (void)i; return NULL; }
 int ov_bikes_find(int id) { (void)id; return 0; }
+void ov_bikes_keep(void) {}
 void ant_set_wheel_mm(uint16_t mm) { (void)mm; }
 
 /* what a rider changed, as version `version` stored it in `len` bytes: the bytes of the newer fields are 0 */

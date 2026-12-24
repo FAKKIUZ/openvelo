@@ -165,7 +165,8 @@ app_cfg_t *config_get(void);
 int32_t config_tz_s(uint32_t utc);      /* local time = utc + this, summer time included */
 void config_defaults(app_cfg_t *c);
 void config_load(void);                 /* eMMC -> config_get(); defaults if absent/invalid */
-bool config_first_boot(void);          /* config_load found a usable card with no settings on it */
+bool config_first_boot(void);          /* config_load found a card with no settings on it, prepared or that can be */
+esp_err_t config_store_created(void);  /* just after ov_store_create(): what was set until now is kept */
 esp_err_t config_save(void);           /* also stores the current activity's values */
 void config_bike_apply(void);   /* the current activity's bike: wheel and weight */
 void config_activity_apply(int activity);   /* the stored values of this activity become the ones in use */

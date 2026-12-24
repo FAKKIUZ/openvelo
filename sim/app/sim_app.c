@@ -71,6 +71,7 @@ int __real_stat(const char *, struct stat *);
 int __real_mkdir(const char *, mode_t);
 int __real_rename(const char *, const char *);
 int __real_remove(const char *);
+int __real_rmdir(const char *);
 int __real_unlink(const char *);
 FILE *__wrap_fopen(const char *p, const char *m) { char b[1024]; return __real_fopen(map_path(p, b), m); }
 DIR *__wrap_opendir(const char *p) { char b[1024]; return __real_opendir(map_path(p, b)); }
@@ -78,6 +79,7 @@ int __wrap_stat(const char *p, struct stat *s) { char b[1024]; return __real_sta
 int __wrap_mkdir(const char *p, mode_t m) { char b[1024]; return __real_mkdir(map_path(p, b), m); }
 int __wrap_rename(const char *a, const char *z) { char b[1024], c[1024]; return __real_rename(map_path(a, b), map_path(z, c)); }
 int __wrap_remove(const char *p) { char b[1024]; return __real_remove(map_path(p, b)); }
+int __wrap_rmdir(const char *p) { char b[1024]; return __real_rmdir(map_path(p, b)); }
 int __wrap_unlink(const char *p) { char b[1024]; return __real_unlink(map_path(p, b)); }
 
 /* ---- FreeRTOS ------------------------------------------------------------- */

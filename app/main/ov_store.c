@@ -4,6 +4,7 @@
 #include <string.h>
 #include <errno.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -24,6 +25,21 @@ bool ov_store_ready(void)
     return got && !strcmp(line, LAYOUT_LINE);
 }
 
+bool ov_store_can_create(void)
+{
+    struct stat st;
+    return sdcard_info()->mounted && stat(OV_ROOT, &st) != 0 && errno == ENOENT;
+}
+
+/* Takes back what a failed ov_store_create() made a moment ago: left there, the next try would find a foreign folder.
+ * rmdir() only removes an empty one. */
+static ov_store_create_t create_undo(bool file_made)
+{
+    if (file_made) remove(OV_ROOT "/LAYOUT");
+    rmdir(OV_ROOT);
+    return OV_STORE_FAILED;
+}
+
 ov_store_create_t ov_store_create(void)
 {
     if (!sdcard_info()->mounted) return OV_STORE_FAILED;
@@ -32,10 +48,10 @@ ov_store_create_t ov_store_create(void)
     if (stat(OV_ROOT, &st) == 0) return OV_STORE_FOREIGN;   /* there, but not ours */
     if (mkdir(OV_ROOT, 0775) != 0) return OV_STORE_FAILED;
     FILE *f = fopen(OV_ROOT "/LAYOUT", "wx");
-    if (!f) return OV_STORE_FAILED;
+    if (!f) return create_undo(false);
     bool ok = fputs(LAYOUT_LINE "\n", f) >= 0;
     ok = fclose(f) == 0 && ok;
-    return ok && ov_store_ready() ? OV_STORE_CREATED : OV_STORE_FAILED;
+    return ok && ov_store_ready() ? OV_STORE_CREATED : create_undo(true);
 }
 
 bool ov_store_dir(const char *dir)
