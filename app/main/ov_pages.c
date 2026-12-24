@@ -3153,6 +3153,13 @@ static lv_obj_t *val_row(lv_obj_t *parent, const char *title, const char *sub, c
     return r;
 }
 
+/* A title (line 0) or a subtitle (line 1) already in the language in use: as it is. Translated again, the German "Tempo"
+ * (speed) would become "Zeit", because "Tempo" is also an Italian text. */
+static void row_as_is(lv_obj_t *row, int line, const char *text)
+{
+    (lv_label_set_text)(lv_obj_get_child(lv_obj_get_child(row, 0), line), text);
+}
+
 static lv_obj_t *tog_row(lv_obj_t *parent, const char *title, bool on, lv_event_cb_t cb, void *ud)
 {
     lv_obj_t *r = plain(parent);
@@ -3641,15 +3648,17 @@ static void pages_changed(int page)
 static void page_en_cb(lv_event_t *e)
 {
     int page = (int)(intptr_t)lv_event_get_user_data(e);
-    edit_page(page)->enabled = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED) ? 1 : 0;
+    edit_page(page)->enabled = !edit_page(page)->enabled;
     pages_changed(page);
+    lv_async_call(async_rebuild, NULL);   /* the undo arrow follows */
 }
 
-#define EDIT_BAR_H 44   /* strip under the page with its controls */
+#define EDIT_BAR_H 44   /* strip under the page with its controls, four areas in a row */
+#define EDIT_KEY_W 60
 static datapage_t s_dp_edit;
 static int s_pick_cat = -1;   /* category chip chosen in the field picker */
 
-static page_cfg_t s_undo;   /* the page as the editor found it: "Annulla" puts it back */
+static page_cfg_t s_undo;   /* the page as the editor found it: the undo arrow puts it back */
 static int s_sel;           /* the widget the "Riquadro" screen is about */
 /* what the field picker chooses for: a widget's data (idx >= 0) or a new widget on the free cell (col,row) */
 static struct { int page, idx, col, row; } s_pick;
@@ -3670,27 +3679,43 @@ static void edit_cell_cb(datapage_t *dp, int cell, void *ctx)
         int k = -1 - cell;
         s_pick.page = page; s_pick.idx = -1; s_pick.col = k % GRID_COLS; s_pick.row = k / GRID_COLS;
         lv_async_call(field_pick_async, NULL);
+    } else if (edit_page(page)->w[cell].field == FIELD_NONE) {   /* the "+" of a model: straight to the data too */
+        s_pick.page = page; s_pick.idx = cell;
+        lv_async_call(field_pick_async, NULL);
     } else {
         s_sel = cell;
         lv_async_call(riq_open_async, ctx);
     }
 }
 
-/* a small round control in the strip under the page */
-static lv_obj_t *float_btn(lv_obj_t *parent, int x_from_right, int w, lv_event_cb_t cb, void *ud)
+/* the strip under the page */
+static lv_obj_t *edit_bar(lv_obj_t *root)
 {
-    lv_obj_t *b = plain(parent);
-    lv_obj_set_size(b, w, 32);
-    if (x_from_right < 0) lv_obj_set_pos(b, 8, PAGE_H - EDIT_BAR_H + 6);
-    else lv_obj_align(b, LV_ALIGN_BOTTOM_RIGHT, -x_from_right, -6);
-    lv_obj_add_style(b, &theme_st_panel, 0);
-    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(b, R_CTRL, 0);
-    lv_obj_set_style_border_width(b, 1, 0);
-    lv_obj_set_style_border_color(b, theme_colors()->line, 0);
+    lv_obj_t *bar = plain(root);
+    lv_obj_set_pos(bar, 0, PAGE_H - EDIT_BAR_H);
+    lv_obj_set_size(bar, LCD_H_RES, EDIT_BAR_H);
+    lv_obj_add_style(bar, &theme_st_panel, 0);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(bar, 1, 0);
+    lv_obj_set_style_border_side(bar, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_set_style_border_color(bar, theme_colors()->line, 0);
+    return bar;
+}
+
+/* one area of the strip: all of it takes the tap; no cb: dimmed */
+static lv_obj_t *edit_key(lv_obj_t *bar, int slot, const lv_image_dsc_t *ic, lv_event_cb_t cb, void *ud)
+{
+    lv_obj_t *b = plain(bar);
+    lv_obj_set_pos(b, slot * EDIT_KEY_W, 0);
+    lv_obj_set_size(b, EDIT_KEY_W, EDIT_BAR_H - 1);
+    if (ic) lv_obj_center(img(b, ic, theme_colors()->fg));
     if (cb) {
         lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
+        lv_obj_set_style_bg_color(b, theme_colors()->line, LV_STATE_PRESSED);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_STATE_PRESSED);
+    } else {
+        lv_obj_set_style_opa(b, LV_OPA_40, 0);
     }
     return b;
 }
@@ -3719,34 +3744,29 @@ static void page_edit_build(lv_obj_t *root, int page)
     datapage_build(&s_dp_edit, root, p, 0, 0, LCD_H_RES, PAGE_H - EDIT_BAR_H);
     datapage_refresh(&s_dp_edit);
 
-    lv_obj_t *back = float_btn(root, -1, 32, back_cb, NULL);
-    img(back, &ov_icon_back_22, theme_colors()->fg);
-    lv_obj_center(lv_obj_get_child(back, 0));
+    void *ud = (void *)(intptr_t)page;
+    lv_obj_t *bar = edit_bar(root);
+    edit_key(bar, 0, &ov_icon_back_22, back_cb, NULL);
+    edit_key(bar, 1, &ov_icon_undo_32, page_same(p, &s_undo) ? NULL : undo_cb, ud);
 
-    lv_obj_t *pill = float_btn(root, 8, 52, NULL, NULL);
-    lv_obj_t *sw = lv_switch_create(pill);
-    lv_obj_set_size(sw, 40, 22);
-    lv_obj_set_style_bg_color(sw, theme_colors()->accent, LV_PART_INDICATOR | LV_STATE_CHECKED);
-    if (p->enabled) lv_obj_add_state(sw, LV_STATE_CHECKED);
-    lv_obj_add_event_cb(sw, page_en_cb, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)page);
-    lv_obj_center(sw);
-
-    lv_obj_t *lay = float_btn(root, 66, 32, models_open_cb, (void *)(intptr_t)page);
-    for (int i = 0; i < 4; i++) {   /* four little squares: the models */
-        lv_obj_t *q = plain(lay);
-        lv_obj_set_size(q, 7, 7);
-        lv_obj_set_pos(q, 7 + (i % 2) * 10, 7 + (i / 2) * 10);
+    lv_obj_t *q4 = plain(edit_key(bar, 2, NULL, models_open_cb, ud));   /* four little squares: the models */
+    lv_obj_set_size(q4, 22, 22);
+    lv_obj_center(q4);
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *q = plain(q4);
+        lv_obj_set_size(q, 9, 9);
+        lv_obj_set_pos(q, (i % 2) * 13, (i / 2) * 13);
         lv_obj_set_style_radius(q, 2, 0);
         lv_obj_set_style_bg_color(q, theme_colors()->accent, 0);
         lv_obj_set_style_bg_opa(q, LV_OPA_COVER, 0);
     }
 
-    bool changed = !page_same(p, &s_undo);
-    lv_obj_t *un = float_btn(root, 104, 62, changed ? undo_cb : NULL, (void *)(intptr_t)page);
-    lv_obj_t *ul = lbl(un, &lv_font_montserrat_12, &theme_st_text);
-    lv_label_set_text(ul, "Annulla");
-    lv_obj_center(ul);
-    if (!changed) lv_obj_set_style_opa(un, LV_OPA_40, 0);
+    lv_obj_t *sw = lv_switch_create(edit_key(bar, 3, NULL, page_en_cb, ud));
+    lv_obj_set_size(sw, 40, 22);
+    lv_obj_remove_flag(sw, LV_OBJ_FLAG_CLICKABLE);   /* the area around it takes the tap */
+    lv_obj_set_style_bg_color(sw, theme_colors()->accent, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    if (p->enabled) lv_obj_add_state(sw, LV_STATE_CHECKED);
+    lv_obj_center(sw);
 }
 
 /* ---- one widget: its data, its format, move, delete ---- */
@@ -3811,7 +3831,7 @@ static void riq_build(lv_obj_t *root, int page)
     if (s_sel < 0 || s_sel >= p->n) return;
     const grid_widget_t *g = &p->w[s_sel];
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
-    val_row(list, "Dato", field_name(g->field), "", riq_data_cb, (void *)(intptr_t)page);
+    row_as_is(val_row(list, "Dato", "", "", riq_data_cb, (void *)(intptr_t)page), 1, field_name(g->field));
 
     lv_label_set_text(lbl(list, &lv_font_montserrat_12, &theme_st_muted), "Formato");
     lv_obj_t *row = plain(list);
@@ -3840,8 +3860,8 @@ static void riq_build(lv_obj_t *root, int page)
     lv_obj_set_size(btns, LV_PCT(100), BTN_H);
     lv_obj_set_flex_flow(btns, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(btns, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_width(ov_button(btns, B_SOFT, NULL, "Sposta", BTN_H, riq_move_cb, (void *)(intptr_t)page), 104);
-    lv_obj_set_width(ov_button(btns, B_RED, &ov_icon_trash_22, "Elimina", BTN_H, riq_delete_cb, (void *)(intptr_t)page), 104);
+    lv_obj_set_width(ov_button(btns, B_SOFT, NULL, "Sposta", BTN_H, riq_move_cb, (void *)(intptr_t)page), 106);
+    lv_obj_set_width(ov_button(btns, B_RED, NULL, "Elimina", BTN_H, riq_delete_cb, (void *)(intptr_t)page), 106);   /* no icon: the longest words need the room */
 }
 
 /* ---- move: the page without the widget, the cells where it fits lit; a tap on one puts it there ---- */
@@ -3889,12 +3909,11 @@ static void move_build(lv_obj_t *root, int page)
         lv_obj_set_style_bg_color(hl, theme_colors()->accent, 0);
         lv_obj_set_style_bg_opa(hl, LV_OPA_20, 0);
     }
-    lv_label_set_text(lbl(root, &lv_font_montserrat_12, &theme_st_text), "Tocca dove metterlo");
-    lv_obj_set_pos(lv_obj_get_child(root, -1), 12, PAGE_H - EDIT_BAR_H + 16);
-    lv_obj_t *no = float_btn(root, 8, 70, back_cb, NULL);
-    lv_obj_t *nl = lbl(no, &lv_font_montserrat_12, &theme_st_text);
-    lv_label_set_text(nl, "Annulla");
-    lv_obj_center(nl);
+    lv_obj_t *bar = edit_bar(root);
+    edit_key(bar, 0, &ov_icon_back_22, back_cb, NULL);
+    lv_obj_t *hint = lbl(bar, &lv_font_montserrat_12, &theme_st_text);
+    lv_label_set_text(hint, "Tocca dove metterlo");
+    lv_obj_align(hint, LV_ALIGN_LEFT_MID, EDIT_KEY_W, 0);
 }
 
 static void pages_set_async_page(void *u) { s_undo = *edit_page((int)(intptr_t)u); push(page_edit_build, (int)(intptr_t)u, NULL, page_edit_close); }
@@ -3915,7 +3934,8 @@ static void pages_set_build(lv_obj_t *root, int arg)
         const char *sub;
         if (!p->enabled) sub = "Spenta";
         else { page_fields_text(p, fb, sizeof fb); sub = fb; }
-        val_row(list, page_name(i, nb, sizeof nb), sub, cells ? cnt : "", page_open_cb, (void *)(intptr_t)i);
+        lv_obj_t *r = val_row(list, page_name(i, nb, sizeof nb), sub, cells ? cnt : "", page_open_cb, (void *)(intptr_t)i);
+        if (p->enabled) row_as_is(r, 1, fb);
     }
     if (ov_profile_count() > 1) val_row(list, "Copia da...", "Da un'altra attivit\xC3\xA0", "", pages_copy_open_cb, NULL);
     info(root, "Le pagine dati valgono solo per questa attivit\xC3\xA0.");
@@ -4086,10 +4106,29 @@ static void models_build(lv_obj_t *root, int page)
     }
 }
 
+/* the widget is gone, its cells are free: back to the page, past the screen of that widget if it is open */
+static void field_gone_async(void *u)
+{
+    (void)u;
+    pop();
+    if (s_depth && s_st[s_depth - 1].build == riq_build) pop();
+}
+
+static void field_remove(void)
+{
+    grid_remove(edit_page(s_pick.page), s_pick.idx);
+    pages_changed(s_pick.page);
+    s_pick_cat = -1;
+    lv_async_call(field_gone_async, NULL);
+}
+
+static void field_remove_cb(lv_event_t *e) { (void)e; field_remove(); }
+
 /* field choice: one screen, the categories as chips on top and the fields of the chosen one below */
 static void field_set_cb(lv_event_t *e)
 {
     int id = (int)(intptr_t)lv_event_get_user_data(e);
+    if (id == FIELD_NONE && s_pick.idx >= 0) { field_remove(); return; }
     page_cfg_t *pg = edit_page(s_pick.page);
     page_cfg_t t = *pg;   /* worked on aside: nothing changes when it does not fit */
     int idx = s_pick.idx;
@@ -4130,14 +4169,21 @@ static void field_pick_build(lv_obj_t *root, int arg)
     int page = s_pick.page;
     field_id_t cur = s_pick.idx >= 0 ? edit_page(page)->w[s_pick.idx].field : FIELD_NONE;
     field_id_t ids[AGG_COUNT + 8];
-    if (s_pick_cat < 0) {   /* start on the category of the current field */
+    if (s_pick_cat < 0) {   /* start on the category of the current field, on the first one for an empty place */
         s_pick_cat = 0;
-        for (int c = 0; c < field_category_count(); c++) {
+        for (int c = 0; cur != FIELD_NONE && c < field_category_count(); c++) {
             int n = field_category_items(c, ids, sizeof ids / sizeof ids[0]);
             for (int i = 0; i < n; i++) if (ids[i] == cur) s_pick_cat = c;
         }
     }
     title_bar(root, "Dato");
+    if (s_pick.idx >= 0 && cur == FIELD_NONE) {   /* the empty place of a model: it can go without being filled first */
+        lv_obj_t *del = plain(lv_obj_get_child(root, 0));
+        lv_obj_set_size(del, 44, TITLE_H);
+        lv_obj_add_flag(del, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_center(img(del, &ov_icon_trash_22, theme_status(TS_RED)));
+        lv_obj_add_event_cb(del, field_remove_cb, LV_EVENT_CLICKED, NULL);
+    }
 
     lv_obj_t *chips = plain(root);
     lv_obj_set_pos(chips, 0, TITLE_H);
@@ -4163,14 +4209,17 @@ static void field_pick_build(lv_obj_t *root, int arg)
         lv_obj_t *l = lv_label_create(ch);
         lv_obj_set_style_text_font(l, ui_font(&lv_font_montserrat_12), 0);
         lv_obj_set_style_text_color(l, on ? lv_color_white() : theme_colors()->fg, 0);
-        lv_label_set_text(l, field_category_name(c));
+        (lv_label_set_text)(l, field_category_name(c));   /* already translated, see row_as_is() */
         lv_obj_add_event_cb(ch, field_cat_cb, LV_EVENT_CLICKED, (void *)(intptr_t)c);
     }
+    lv_obj_update_layout(chips);
+    lv_obj_scroll_to_view(lv_obj_get_child(chips, s_pick_cat), LV_ANIM_OFF);   /* the chosen one is never out of sight */
 
     lv_obj_t *list = list_area(root, TITLE_H + 36, PAGE_H - TITLE_H - 36);
     int n = field_category_items(s_pick_cat, ids, sizeof ids / sizeof ids[0]);
     for (int i = 0; i < n; i++) {
-        lv_obj_t *r = val_row(list, field_name(ids[i]), NULL, "", field_set_cb, (void *)(intptr_t)ids[i]);
+        lv_obj_t *r = val_row(list, "", NULL, "", field_set_cb, (void *)(intptr_t)ids[i]);
+        row_as_is(r, 0, field_name(ids[i]));
         lv_obj_t *chev = lv_obj_get_child(r, -1);
         if (ids[i] == cur) {   /* the chevron becomes a mark on the current one */
             lv_obj_delete(chev);

@@ -6,7 +6,7 @@
 #define R_NAV 14     /* navigation row (Settings) */
 #define R_BTN 14     /* button, pages and popups */
 #define R_BOX 14     /* framed box or card inside a page */
-#define R_CTRL 16    /* square control button (edit bar, key) */
+#define R_CTRL 16    /* square control button (key) */
 #define R_TILE 10    /* square icon tile */
 #define PAD_H 12     /* horizontal padding of a row or box */
 #define PAD_H_S 10   /* tighter horizontal padding (navigation rows, Home rows) */

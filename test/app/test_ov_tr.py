@@ -44,4 +44,32 @@ switches = re.findall(rf"\btog_row\(\w+, {S}", pages)
 assert len(zones) == 2 and len(layers) == 1 and len(switches) > 5, "the names were not found"
 for text_it in re.findall(S, " ".join(zones + layers)) + switches:
     assert not text_it or text_it in SAME or text_it in keys, f"no translation of {text_it!r}"
+# names from l10n_*.inc are already translated; a label of ov_pages.c translates what it gets, taking it for Italian.
+# A name that is also an Italian key would change meaning: German "Tempo" (speed) became "Zeit" (time).
+KNOWN = {("DE", "Tempo")}   # shown as it is, see row_as_is() in ov_pages.c
+clash = set()
+for i, lang in enumerate(LANGS, 1):
+    table = {unescape(r[0]): unescape(r[i]) for r in rows}
+    names = (MAIN / f"l10n_{'it' if lang == 'EN' else lang.lower()}.inc").read_text(encoding="utf-8")
+    for key, v in re.findall(rf"^T\({S}, {S}\)$", names, re.M):
+        v = unescape(key if lang == "EN" else v)   # the keys are the English names
+        if table.get(v, v) != v:
+            clash.add((lang, v))
+assert clash == KNOWN, f"names that would be translated twice: {sorted(clash ^ KNOWN)}"
+
+
+def calls(src, name):   # the arguments of every call; "(name)(" is the one that does not translate
+    for m in re.finditer(rf"\b{name}\(", src):
+        depth, end = 1, m.end()
+        while depth:
+            depth += {"(": 1, ")": -1}.get(src[end], 0)
+            end += 1
+        yield src[m.end():end - 1]
+
+
+for name in ("lv_label_set_text", "val_row", "card_text"):
+    found = list(calls(pages, name))
+    assert len(found) > 1, f"no calls of {name}"
+    for args in found:
+        assert not re.search(r"\bfield_(category_)?name\(", args), f"translated twice: {name}({args})"
 print(f"PASS: {len(rows)} translations, {len(LANGS)} languages")
