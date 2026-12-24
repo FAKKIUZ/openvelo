@@ -8,6 +8,7 @@
 #include "ov_net.h"
 
 #define ROUNDS 20000
+#define MOST   (ROUNDS * 100)
 static atomic_int s_inside, s_overlaps, s_turns;
 
 static void *task(void *arg)
@@ -51,7 +52,8 @@ static void *keeper(void *arg)
 static void *taker(void *arg)
 {
     ov_net_user_t who = *(const ov_net_user_t *)arg;
-    for (int i = 0; i < ROUNDS; i++) {
+    /* at least ROUNDS; then until the idle link was taken over once, which chance may put off */
+    for (int i = 0; i < ROUNDS || (i < MOST && !atomic_load(&s_taken)); i++) {
         if (!ov_net_claim(who)) continue;
         if (ov_net_keeping()) atomic_fetch_add(&s_taken, 1);
         if (i % 3) while (ov_net_keeping()) sched_yield();
