@@ -20,6 +20,8 @@ int main(void)
     assert(strcmp(get("name=a&b0=Gravel", "b1", 32, &f), "") == 0 && !f);
     assert(strcmp(get("xname=a&name=b", "name", 32, &f), "b") == 0 && f);          /* key must match whole */
     assert(strcmp(get("name=Ren%C3%A9", "name", 32, &f), "Ren\xC3\xA9") == 0 && f); /* Latin-1 letter kept */
+    assert(strcmp(get("name=Ji%C5%99%C3%AD+%C4%8Capek", "name", 32, &f), "Jiří Čapek") == 0 && f);        /* Czech too */
+    assert(strcmp(get("name=%C5%81ukasz%C4", "name", 32, &f), "ukasz") == 0 && f);                       /* not in the font, broken */
     assert(strcmp(get("name=%E4%B8%AD%20a", "name", 32, &f), "a") == 0 && f);        /* other scripts dropped */
     assert(strcmp(get("name=a%00b%0Ac", "name", 32, &f), "abc") == 0 && f);          /* controls dropped */
     assert(strcmp(get("name=%C3", "name", 32, &f), "") == 0 && !f);                   /* broken UTF-8 */

@@ -1,6 +1,7 @@
 /* openvelo: see ov_form.h. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <string.h>
 #include "ov_form.h"
+#include "ov_czech.h"
 
 static int hex(int c)
 {
@@ -45,6 +46,8 @@ bool ov_form_get(const char *body, const char *key, char *out, size_t size)
         if (c >= 0x20 && c < 0x7F) len = 1;
         else if (c == 0xC2 && i + 1 < n && (unsigned char)raw[i + 1] >= 0xA1 && (unsigned char)raw[i + 1] <= 0xBF) len = 2;
         else if (c == 0xC3 && i + 1 < n && (unsigned char)raw[i + 1] >= 0x80 && (unsigned char)raw[i + 1] <= 0xBF) len = 2;
+        else if ((c == 0xC4 || c == 0xC5) && i + 1 < n && ((unsigned char)raw[i + 1] & 0xC0) == 0x80 &&
+                 ov_czech((uint32_t)(c & 0x1F) << 6 | ((unsigned char)raw[i + 1] & 0x3F))) len = 2;
         if (!len) { i++; continue; }   /* anything else is dropped: control bytes, other scripts, broken UTF-8 */
         if (o + len + 1 > size) break;
         memcpy(out + o, raw + i, len);

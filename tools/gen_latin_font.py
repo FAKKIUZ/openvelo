@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 SIZES = (12, 14, 18, 20, 28)
 FIRST, LAST = 0xA0, 0xFF
-EXTRA = [ord(c) for c in "ČčĎďĚěŇňŘřŠšŤťŮůŽž"]   # Czech, ascending; ov_notify.c has the same list (test_l10n.py)
+EXTRA = [ord(c) for c in "ČčĎďĚěŇňŘřŠšŤťŮůŽž"]   # Czech, ascending; ov_czech.h has the same list (test_l10n.py)
 
 ASCENT = {12: 12, 14: 13, 18: 17, 20: 18, 28: 25}   # rows above the baseline in a line of the Montserrat fonts: higher ones are cut
 

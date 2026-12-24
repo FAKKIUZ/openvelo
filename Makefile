@@ -171,7 +171,7 @@ $(BUILD)/test_ov_totcache: test/app/test_ov_totcache.c app/main/ov_totcache.c ap
 totcache-test: $(BUILD)/test_ov_totcache
 	$(BUILD)/test_ov_totcache
 
-$(BUILD)/test_ov_notify: test/app/test_ov_notify.c app/main/ov_notify.c app/main/ov_notify.h | $(BUILD)
+$(BUILD)/test_ov_notify: test/app/test_ov_notify.c app/main/ov_notify.c app/main/ov_notify.h app/main/ov_czech.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_notify.c app/main/ov_notify.c
 
 notify-test: $(BUILD)/test_ov_notify
@@ -359,13 +359,13 @@ $(BUILD)/test_ov_mapdl_esp: test/app/test_ov_mapdl_esp.c app/main/ov_mapdl_esp.c
 $(BUILD)/test_ov_wifi: test/app/test_ov_wifi.c app/main/ov_wifi.c app/main/ov_wifi.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_wifi.c app/main/ov_wifi.c
 
-$(BUILD)/test_ov_t9: test/app/test_ov_t9.c app/main/ov_t9.c app/main/ov_t9.h | $(BUILD)
+$(BUILD)/test_ov_t9: test/app/test_ov_t9.c app/main/ov_t9.c app/main/ov_t9.h app/main/ov_czech.h app/main/l10n.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_t9.c app/main/ov_t9.c
 
 $(BUILD)/test_ov_calib: test/app/test_ov_calib.c app/main/ov_calib.c app/main/ov_calib.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_calib.c app/main/ov_calib.c
 
-$(BUILD)/test_ov_form: test/app/test_ov_form.c app/main/ov_form.c app/main/ov_form.h | $(BUILD)
+$(BUILD)/test_ov_form: test/app/test_ov_form.c app/main/ov_form.c app/main/ov_form.h app/main/ov_czech.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_form.c app/main/ov_form.c
 
 $(BUILD)/test_ov_upload: test/app/test_ov_upload.c app/main/ov_upload_name.c app/main/ov_upload_name.h app/main/ov_upload_page.inc | $(BUILD)

@@ -38,11 +38,11 @@ for code, t in tables.items():
             plain = re.sub(rb"\\x([0-9A-Fa-f]{2})", lambda m: bytes([int(m[1], 16)]), v.encode()).decode()
             assert all(ord(c) <= 0xFF or (code == "cs" and c in CZECH) for c in plain), f"{code}: no glyph in {v!r}"
 
-# the Czech letters of the generator are those of the fonts and of the notification filter
+# the Czech letters of the generator are those of the fonts and of ov_czech.h, which cleans notifications and names
 czech = [ord(c) for c in CZECH]
 assert czech and czech == sorted(set(czech)), "EXTRA: not ascending"
-body = re.search(r"static bool czech\(.*?\{ (.*?) \};", (MAIN / "ov_notify.c").read_text(encoding="utf-8"), re.S).group(1)
-assert [int(x, 16) for x in re.findall(r"0x\w+", body)] == czech, "ov_notify.c: not the Czech letters of the fonts"
+body = re.search(r"static inline bool ov_czech\(.*?\{ (.*?) \};", (MAIN / "ov_czech.h").read_text(encoding="utf-8"), re.S).group(1)
+assert [int(x, 16) for x in re.findall(r"0x\w+", body)] == czech, "ov_czech.h: not the Czech letters of the fonts"
 fonts = sorted(MAIN.glob("font_latin_*.c"))
 assert fonts, "no fonts"
 for f in fonts:

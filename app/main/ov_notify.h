@@ -25,7 +25,7 @@ typedef struct ov_notify_s {
 #define OV_NOTIFY_F_CALL   0x01
 #define OV_NOTIFY_F_SILENT 0x02   /* no beep (Android app asks for it) */
 
-/* Turns UTF-8 `src` into text the fonts can draw: ASCII, Latin-1 and basic Cyrillic stay; typographic quotes,
+/* Turns UTF-8 `src` into text the fonts can draw: ASCII, Latin-1, Czech and basic Cyrillic stay; typographic quotes,
  * dashes, the ellipsis and the euro sign become ASCII; emoji, invisible and direction marks, control characters and
  * invalid bytes are dropped; runs of blanks become one space; no leading or trailing space. At most `max_chars`
  * characters and `cap`-1 bytes; a longer text is cut on a character boundary and ends with "...".

@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 /* Looks for `key` in a URL-encoded body ("a=1&name=Mario%20R") and writes its value to `out`, decoded and cleaned:
- * only printable ASCII and the Latin-1 letters the screen font has (UTF-8 U+00A1..U+00FF) are kept, spaces are
+ * only printable ASCII and the letters the screen font has (UTF-8 U+00A1..U+00FF, Czech) are kept, spaces are
  * trimmed, the text is cut at `size`-1 bytes on a character boundary. Returns true when the key is there and
  * the cleaned text is not empty. `out` is always a valid string. */
 bool ov_form_get(const char *body, const char *key, char *out, size_t size);

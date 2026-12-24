@@ -2379,7 +2379,8 @@ static void kb_show(void)
     static const char *const k_low[10] = { "spazio", ".,?!", "abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz" };
     static const char *const k_up[10]  = { "spazio", ".,?!", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ" };
     size_t tl = strlen(s_kb.text);
-    if (ov_t9_pending(&s_kb, lv_tick_get()) && tl) tl--;   /* the character still changing is not decided yet */
+    if (ov_t9_pending(&s_kb, lv_tick_get()))               /* the character still changing is not decided yet */
+        while (tl && ((unsigned char)s_kb.text[--tl] & 0xC0) == 0x80) {}
     bool cap = s_kb.mode == OV_T9_UPPER || (s_kb.mode == OV_T9_ABC_FIRST && (tl == 0 || s_kb.text[tl - 1] == ' '));
     for (int i = 0; i < 10; i++) {
         if (!s_kb_let[i]) continue;
@@ -2467,7 +2468,7 @@ static void kb_save_async(void *u)
     case KB_SSID:   /* then the password, on the same page */
         if (!text[0]) { ui_toast_icon(UI_TOAST_INFO, "Scrivi il nome della rete"); return; }
         snprintf(s_kb_ssid, sizeof s_kb_ssid, "%.32s", text);
-        ov_t9_init(&s_kb, "", OV_T9_MAX, true, OV_T9_LOWER);
+        ov_t9_init(&s_kb, "", OV_T9_MAX, true, l10n_current(), OV_T9_LOWER);
         s_st[s_depth - 1].arg = KB_PASS | pops << 16;
         rebuild_top();
         return;
@@ -2599,7 +2600,7 @@ static void kb_open_async(void *u)
             mode = OV_T9_LOWER;
         }
     }
-    ov_t9_init(&s_kb, now, max, ascii, mode);
+    ov_t9_init(&s_kb, now, max, ascii, l10n_current(), mode);
     push(kb_build, arg, NULL, kb_close);
 }
 static void kb_open_cb(lv_event_t *e) { lv_async_call(kb_open_async, lv_event_get_user_data(e)); }
