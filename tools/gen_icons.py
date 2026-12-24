@@ -15,7 +15,7 @@ from PIL import Image
 # Interface icons are SVG files in assets/ui-icons/ (two-tone, currentColor); name -> file. Only the alpha is kept.
 UI_FILES = {
     "gps": "satellite", "sens": "broadcast", "bt": "bluetooth", "wifi": "wifi-high", "wifi_low": "wifi-low", "wifi_mid": "wifi-medium", "wifi_off": "wifi-off", "back": "chevron-left", "chev": "chevron-right",
-    "phone": "device-phone", "play": "play", "pause": "pause", "stop": "square", "trash": "trash", "route": "route",
+    "phone": "device-phone", "phone_wifi": "device-phone-wifi", "play": "play", "pause": "pause", "stop": "square", "trash": "trash", "route": "route",
     "routeoff": "route-off", "goal": "target", "clock": "history", "lock": "lock", "unlock": "unlock", "map": "map",
     "flag": "flag-triangle-end", "heart": "heart", "speaker": "volume-high", "mute": "volume-off", "mount": "mountain", "globe": "globe",
     "sun": "sun", "brightness": "brightness", "moon": "moon", "themeauto": "dark-mode", "power": "power", "user": "user",
@@ -31,7 +31,7 @@ ICONS = [("usb", 48), ("refresh", 22), ("nav", 14), ("pause", 48), ("gps", 14), 
          ("road", 96), ("gravel", 96), ("mtb", 96), ("trek", 96),
          ("goal", 17), ("clock", 17), ("gear", 17), ("road", 30), ("gravel", 30), ("mtb", 30),
          ("trek", 30), ("lock", 14), ("lock", 17), ("unlock", 30),
-         ("pause", 17), ("map", 17), ("map", 30), ("gps", 22), ("bike", 17), ("gravel", 17), ("flag", 17), ("bt", 17), ("wifi", 17), ("phone", 17), ("heart", 17), ("speaker", 17), ("speaker", 22), ("mute", 22), ("mount", 17), ("globe", 17), ("brightness", 17), ("brightness", 22), ("sun", 22), ("moon", 22), ("themeauto", 22), ("lock", 22), ("wifi", 22), ("power", 22), ("power", 17), ("user", 17), ("batt", 17), ("bell", 17),
+         ("pause", 17), ("map", 17), ("map", 30), ("gps", 22), ("bike", 17), ("gravel", 17), ("flag", 17), ("bt", 17), ("wifi", 17), ("phone_wifi", 17), ("heart", 17), ("speaker", 17), ("speaker", 22), ("mute", 22), ("mount", 17), ("globe", 17), ("brightness", 17), ("brightness", 22), ("sun", 22), ("moon", 22), ("themeauto", 22), ("lock", 22), ("wifi", 22), ("power", 22), ("power", 17), ("user", 17), ("batt", 17), ("bell", 17),
          ("trash", 32), ("undo", 32), ("check", 32), ("warn", 32), ("info", 32), ("sdcard", 32), ("flag", 32), ("warn", 22),
          ("plus", 22), ("minus", 22), ("bolt", 14), ("bolt_halo", 14), ("backspace", 22), ("check", 17), ("pin", 22), ("pinoff", 22), ("route", 22), ("sens", 22),
          ("arrow_fill", 30), ("arrow_stroke", 30), ("arrow_halo", 30),

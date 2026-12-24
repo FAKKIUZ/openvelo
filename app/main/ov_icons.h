@@ -50,7 +50,7 @@ extern const lv_image_dsc_t ov_icon_gravel_17;
 extern const lv_image_dsc_t ov_icon_flag_17;
 extern const lv_image_dsc_t ov_icon_bt_17;
 extern const lv_image_dsc_t ov_icon_wifi_17;
-extern const lv_image_dsc_t ov_icon_phone_17;
+extern const lv_image_dsc_t ov_icon_phone_wifi_17;
 extern const lv_image_dsc_t ov_icon_heart_17;
 extern const lv_image_dsc_t ov_icon_speaker_17;
 extern const lv_image_dsc_t ov_icon_speaker_22;

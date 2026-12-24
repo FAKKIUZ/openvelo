@@ -5618,7 +5618,7 @@ static void settings_build(lv_obj_t *root, int arg)
     nav_row(list, &ov_icon_brightness_17, DISC_SCREEN, "Schermo", NULL, screen_set_cb, NULL, NULL);
     nav_row(list, &ov_icon_speaker_17, DISC_AUDIO, "Suoni", NULL, sound_cb, NULL, NULL);
     nav_row(list, &ov_icon_globe_17, DISC_LANG, "Lingua e regione", NULL, lang_set_cb, NULL, NULL);
-    nav_row(list, &ov_icon_phone_17, DISC_SERVICES, "Connessioni", NULL, services_cb, NULL, NULL);
+    nav_row(list, &ov_icon_phone_wifi_17, DISC_SERVICES, "Connessioni", NULL, services_cb, NULL, NULL);
     nav_row(list, &ov_icon_keys_17, DISC_KEYS, "Pulsanti", NULL, keys_cb, NULL, NULL);
     nav_row(list, &ov_icon_gear_17, DISC_SYSTEM, "Sistema", NULL, system_set_cb, NULL, NULL);
 }
