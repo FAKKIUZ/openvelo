@@ -97,6 +97,16 @@ static void queue_cases(void)
     n = mk(20); ov_notify_push(&n); ov_notify_push(&n);
     ov_notify_clear();
     assert(ov_notify_count() == 0 && !ov_notify_pop(NULL));
+    /* a name that comes late: only to the entries of that app, wherever they are in the ring */
+    n = mk(30); ov_notify_push(&n);
+    n = mk(31); snprintf(n.app, sizeof n.app, "app2"); ov_notify_push(&n);
+    n = mk(32); ov_notify_push(&n);
+    ov_notify_set_name("app", "Calendario");
+    ov_notify_set_name("none", "x");
+    assert(ov_notify_pop(&n) && n.id == 30 && !strcmp(n.name, "Calendario") && !strcmp(n.app, "app"));
+    assert(ov_notify_pop(&n) && n.id == 31 && !n.name[0]);
+    assert(ov_notify_pop(&n) && n.id == 32 && !strcmp(n.name, "Calendario"));
+    ov_notify_set_name("app", "x"); assert(ov_notify_count() == 0);
     ov_notify_push(NULL);
     assert(ov_notify_count() == 0);
 }

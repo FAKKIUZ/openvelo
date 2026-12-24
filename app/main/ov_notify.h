@@ -16,7 +16,8 @@
 
 typedef struct ov_notify_s {
     uint32_t id;
-    char app[OV_NOTIFY_APP_MAX];
+    char app[OV_NOTIFY_APP_MAX];     /* iPhone: the id of the app; Android: its name */
+    char name[OV_NOTIFY_APP_MAX];    /* iPhone: the name of the app, cleaned; empty: not known (yet) */
     char title[OV_NOTIFY_TITLE_MAX];
     char text[OV_NOTIFY_TEXT_MAX];
     uint8_t flags;            /* OV_NOTIFY_F_*; 0 for ANCS */
@@ -39,6 +40,8 @@ bool ov_notify_make(ov_notify_t *n, uint32_t id, const char *app, const char *ti
 void ov_notify_push(const ov_notify_t *n);
 /* Drops the entries with this id (an updated or withdrawn notification). Returns how many. */
 unsigned ov_notify_remove(uint32_t id);
+/* The name of an app came after its notifications: gives it to those still in the queue. Both texts cleaned. */
+void ov_notify_set_name(const char *app, const char *name);
 /* Oldest first; the slot is wiped. False when empty. */
 bool ov_notify_pop(ov_notify_t *out);
 unsigned ov_notify_count(void);

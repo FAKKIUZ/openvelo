@@ -99,6 +99,9 @@ void ui_show_lap(uint32_t n);   /* strip after a manual lap */
  * bottom of the screen for 6 s; a tap closes it. The text is cleaned already (ov_notify) and never stored. */
 struct ov_notify_s;
 void ui_notify_push(const struct ov_notify_s *n);
+/* The name of an iPhone app, as the phone sent it, that came after its notifications: those in the queue and the open band
+ * take it. `app` is the id, as in ov_notify_t. From any task. */
+void ui_notify_app_name(const char *app, const char *name);
 /* One record from the Android app (ov_notify_wire.h), applied under the LVGL lock like ui_notify_push. Malformed: dropped.
  * Returns true when the record was valid and taken (false: malformed, or notifications off). */
 bool ui_notify_wire(const uint8_t *rec, size_t len);

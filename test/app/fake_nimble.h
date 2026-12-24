@@ -23,6 +23,7 @@ static inline size_t heap_caps_get_largest_free_block(unsigned c) { (void)c; ret
 bool ov_store_ready(void);
 bool ov_store_dir(const char *dir);
 void ui_notify_push(const ov_notify_t *n);
+void ui_notify_app_name(const char *app, const char *name);
 bool ui_notify_wire(const uint8_t *rec, size_t len);
 void ui_show_pair(uint32_t code, void (*answer)(bool match));
 void ui_pair_close(void);

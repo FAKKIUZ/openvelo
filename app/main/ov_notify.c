@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "ov_notify.h"
 #include "ov_czech.h"
+#include <stdio.h>
 #include <string.h>
 
 #define WORK 400   /* cleaned text before the cut; the input is cut at WORK bytes */
@@ -150,6 +151,14 @@ unsigned ov_notify_remove(uint32_t id)
     s_head = 0;
     s_count = k;
     return gone;
+}
+
+void ov_notify_set_name(const char *app, const char *name)
+{
+    for (unsigned i = 0; i < s_count; i++) {
+        ov_notify_t *e = &s_q[(s_head + i) % OV_NOTIFY_QUEUE];
+        if (!strcmp(e->app, app)) snprintf(e->name, sizeof e->name, "%s", name);
+    }
 }
 
 unsigned ov_notify_count(void) { return s_count; }

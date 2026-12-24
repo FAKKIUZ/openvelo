@@ -413,7 +413,7 @@ static void command(char *line, lv_display_t *d)
     }
     else if (line[0] == 'u' && n == 1) { if (a) ov_net_claim(OV_NET_TIME); else ov_net_release(OV_NET_TIME); }   /* u1 a function uses the Wi-Fi, u0 no more */
     else if (line[0] == 'b' && n == 1 && a >= 0 && a <= 100) ui_set_battery((uint8_t)a, 3300);
-    else if (line[0] == 'n' && n == 1) {   /* a phone notification: 0 short, 1 long with accents, 2 title only, 3 Cyrillic + Latin-1, 7 iPhone call */
+    else if (line[0] == 'n' && n == 1) {   /* a phone notification: 0 short, 1 long with accents, 2 title only, 3 Cyrillic + Latin-1, 7 iPhone call, 8 iPhone calendar, 9 the name of that app comes */
         static const char *const title[] = { "Marta", "Gruppo Bici Bergamo", "Promemoria", "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82" };
         static const char *const text[] = { "Ci vediamo alle 9?", "Domani giro lungo: partenza alle 7.30 dal parcheggio, portate acqua e una camera d'aria. Pi\xC3\xB9 tardi il percorso.", "", "\xD0\x9A\xD0\xB0\xD0\xBA \xD0\xB4\xD0\xB5\xD0\xBB\xD0\xB0? Caff\xC3\xA8 pi\xC3\xB9 tardi" };
         static const char *const app[] = { "net.whatsapp.WhatsApp", "com.apple.MobileSMS", "com.apple.mobilemail", "ph.telegra.Telegraph" };
@@ -436,6 +436,13 @@ static void command(char *line, lv_display_t *d)
             snprintf(m.title, sizeof m.title, "Marta");
             snprintf(m.text, sizeof m.text, "Chiamata in arrivo");
             ui_notify_push(&m);
+        } else if (a == 8) {   /* an app whose name the iPhone has not said yet */
+            snprintf(m.app, sizeof m.app, "com.apple.mobilecal");
+            snprintf(m.title, sizeof m.title, "Riunione");
+            snprintf(m.text, sizeof m.text, "Oggi alle 15");
+            ui_notify_push(&m);
+        } else if (a == 9) {
+            ui_notify_app_name("com.apple.mobilecal", "Calendario");
         } else if (a == 5) {   /* pairing code of a phone */
             ui_show_pair(123456, sim_pair_answer);
         } else if (a == 6) {   /* a ride question: a pairing code asked now is refused */

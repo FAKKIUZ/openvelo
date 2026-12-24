@@ -250,14 +250,16 @@ static void ancs_reset(void)
 /* A piece of the Data Source. Not inlined: its texts must not be on the stack while ancs_pump() is in NimBLE. */
 static __attribute__((noinline)) void ancs_take(const uint8_t *p, size_t len)
 {
-    ov_ancs_msg_t m;
+    ov_ancs_msg_t m = { 0 };
     ov_ancs_got_t got = ov_ancs_data(&s.ancs, p, len, &m);
+    m.app[OV_NOTIFY_APP_MAX - 1] = 0;   /* a long id is cut, with no "..." */
     if (got == OV_ANCS_NAME) {
+        ui_notify_app_name(m.app, m.name);
         printf("NOTIF name of %s: %u bytes\n", m.app, (unsigned)strlen(m.name));
     } else if (got == OV_ANCS_NOTIF) {
         ov_notify_t n;
-        m.app[OV_NOTIFY_APP_MAX - 1] = 0;   /* a long id is cut, with no "..." */
         bool ok = ov_notify_make(&n, m.uid, m.app, m.title, m.msg);
+        ov_notify_clean(n.name, sizeof n.name, m.name, sizeof n.name - 1);
         if (ok) ui_notify_push(&n);
         /* The text is never printed: only the app and the lengths. */
         printf("NOTIF app=%s title=%u text=%u %s queue=%u\n", n.app, (unsigned)strlen(n.title), (unsigned)strlen(n.text),

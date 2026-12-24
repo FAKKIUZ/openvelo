@@ -995,11 +995,14 @@ static void goal_line(void)
 static lv_obj_t *s_notif;
 static uint32_t s_notif_until;
 static int s_notif_gap;
+static lv_obj_t *s_notif_app;                  /* line with the app name in the open band, NULL if there is none */
+static char s_notif_id[OV_NOTIFY_APP_MAX];     /* its app */
+static char s_notif_name[OV_NOTIFY_APP_MAX];   /* the name that came while the band is open */
 
 static void notif_close_async(void *u)
 {
     (void)u;
-    if (s_notif) { lv_obj_delete(s_notif); s_notif = NULL; }
+    if (s_notif) { lv_obj_delete(s_notif); s_notif = s_notif_app = NULL; }
     s_notif_gap = 1;
 }
 static void notif_tap_cb(lv_event_t *e)
@@ -1008,8 +1011,8 @@ static void notif_tap_cb(lv_event_t *e)
     lv_async_call(notif_close_async, NULL);   /* the band deletes itself: not from inside its own event */
 }
 
-/* ANCS sends the bundle id ("net.whatsapp.WhatsApp"); Android sends a readable name. Known ids get a proper name,
- * any other dotted id shows its last part with a capital. */
+/* ANCS sends the bundle id ("net.whatsapp.WhatsApp"); Android sends a readable name. When the iPhone has not said the name
+ * of the app (ov_notify_t.name) known ids get a proper name, any other dotted id shows its last part with a capital. */
 static const struct { const char *id, *name; } k_apps[] = {
     {"com.apple.MobileSMS", "Messaggi"}, {"com.apple.mobilephone", "Telefono"}, {"com.apple.mobilemail", "Mail"},
     {"com.apple.facetime", "FaceTime"}, {"net.whatsapp.WhatsApp", "WhatsApp"}, {"ph.telegra.Telegraph", "Telegram"},
@@ -1065,12 +1068,15 @@ static void notif_show(const ov_notify_t *n)
     lv_obj_add_event_cb(s_notif, notif_tap_cb, LV_EVENT_CLICKED, NULL);
     int w = LCD_H_RES - 2 * GAP_XS - 2 * PAD_H - 2;
     bool title_only = config_get()->notif_title_only;
+    snprintf(s_notif_id, sizeof s_notif_id, "%s", n->app);
+    s_notif_name[0] = 0;
     if (n->app[0]) {   /* small line on top: which app it comes from */
         lv_obj_t *a = label(s_notif, &lv_font_montserrat_12, ac);
         lv_label_set_long_mode(a, LV_LABEL_LONG_DOT);
         lv_obj_set_size(a, w, lv_font_get_line_height(&lv_font_montserrat_12));
         char nb[OV_NOTIFY_APP_MAX];
-        lv_label_set_text(a, notif_app_name(n->app, nb, sizeof nb));
+        lv_label_set_text(a, n->name[0] ? n->name : notif_app_name(n->app, nb, sizeof nb));
+        s_notif_app = a;
     }
     /* title only: a message with no title shows its text on one line instead, so the band is never empty */
     const char *head = n->title[0] ? n->title : (title_only ? n->text : "");
@@ -1095,6 +1101,28 @@ void ui_notify_push(const ov_notify_t *n)
 {
     ui_lock();
     if (!config_get()->notif_off && !ui_charge_screen_active()) ov_notify_push(n);   /* off, or the unit only looks off ("In carica"): nothing is kept */
+    ui_unlock();
+}
+
+/* in the LVGL task: drawing in the task of the radio overflowed its stack once (docs/NOTIFICHE.md) */
+static void notif_name_async(void *u)
+{
+    (void)u;
+    if (s_notif_app && s_notif_name[0]) lv_label_set_text(s_notif_app, s_notif_name);
+}
+
+void ui_notify_app_name(const char *app, const char *name)
+{
+    char id[OV_NOTIFY_APP_MAX], nm[OV_NOTIFY_APP_MAX];
+    ov_notify_clean(id, sizeof id, app, sizeof id - 1);
+    ov_notify_clean(nm, sizeof nm, name, sizeof nm - 1);
+    if (!id[0] || !nm[0]) return;   /* a name with no letter of our fonts: the one we make from the id stays */
+    ui_lock();
+    ov_notify_set_name(id, nm);
+    if (s_notif_app && !strcmp(s_notif_id, id)) {
+        memcpy(s_notif_name, nm, sizeof s_notif_name);
+        lv_async_call(notif_name_async, NULL);
+    }
     ui_unlock();
 }
 

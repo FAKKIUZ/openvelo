@@ -16,8 +16,11 @@ bool ov_store_ready(void) { return s_ready; }
 bool ov_store_dir(const char *d) { (void)d; return s_card; }
 size_t ov_slot_load(const char *a, const char *b, void *d, size_t n) { (void)a; (void)b; if (s_file_len > n) return 0; memcpy(d, s_file, s_file_len); return s_file_len; }
 bool ov_slot_save(const char *a, const char *b, const void *d, size_t n) { (void)a; (void)b; assert(n <= sizeof s_file); bool bad = s_fail_at && --s_fail_at == 0; if (bad && !s_late) { s_prev_len = 0; return false; } memcpy(s_prev, s_file, s_file_len); s_prev_len = s_file_len; memcpy(s_file, d, n); s_file_len = n; return !bad; }
-static int s_shown;
-void ui_notify_push(const ov_notify_t *n) { (void)n; s_shown++; }
+static int s_shown, s_named;
+static char s_shown_name[OV_NOTIFY_APP_MAX];   /* of the last notification */
+void ui_notify_push(const ov_notify_t *n) { memcpy(s_shown_name, n->name, sizeof s_shown_name); s_shown++; }
+void ui_notify_app_name(const char *a, const char *n) { assert(!strcmp(a, "a") && !strcmp(n, "App")); s_named++; }
+size_t ov_notify_clean(char *d, size_t cap, const char *s, size_t max) { (void)max; return (size_t)snprintf(d, cap, "%s", s); }
 bool ui_notify_wire(const uint8_t *r, size_t n) { (void)r; (void)n; return true; }
 void ui_show_pair(uint32_t c, void (*a)(bool)) { (void)c; (void)a; }
 void ui_pair_close(void) {}
@@ -218,17 +221,18 @@ static void names(void)
 {
     for (int i = 0; i < 2; i++) {
         join(1); restored(); s.h_ns = 20; s.h_ds = 22;
-        int asked = s_attr_asked, shown = s_shown;
+        int asked = s_attr_asked, shown = s_shown, came = s_named;
         s_mtu = 6;
         notified(1); wrote(0); answer(1, 0, 17);
         assert(s_shown == shown + 1 && s_attr_asked == asked + 1);
         s_mtu = 185;
         notified(2); wrote(0); answer(2, 0, 17);
         assert(s_shown == shown + 2 && s_attr_asked == asked + 3 && s_asked_uid == 'a');
+        assert(!s_shown_name[0] && s_named == came);
         wrote(0); name_answer();
-        assert(!s.ancs.busy && !s_ancs_timer.on && s_shown == shown + 2);
+        assert(s_named == came + 1 && !s.ancs.busy && !s_ancs_timer.on && s_shown == shown + 2);
         notified(3); wrote(0); answer(3, 0, 17);
-        assert(s_shown == shown + 3 && s_attr_asked == asked + 4 && !s.ancs.busy);
+        assert(s_shown == shown + 3 && !strcmp(s_shown_name, "App") && s_named == came + 1 && s_attr_asked == asked + 4 && !s.ancs.busy);
         leave();
     }
 }
