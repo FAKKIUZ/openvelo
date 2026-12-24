@@ -58,6 +58,7 @@ static inline void ble_npl_eventq_put(struct ble_npl_eventq *q, struct ble_npl_e
 static inline int ble_npl_callout_init(struct ble_npl_callout *c, struct ble_npl_eventq *q, void (*fn)(struct ble_npl_event *), void *a) { (void)q; (void)a; c->ev.fn = fn; c->on = false; return 0; }
 static inline uint32_t ble_npl_time_ms_to_ticks32(uint32_t ms) { return ms; }
 static inline int ble_npl_callout_reset(struct ble_npl_callout *c, uint32_t t) { c->left = t; c->on = true; return 0; }
+static inline bool ble_npl_callout_is_active(struct ble_npl_callout *c) { return c->on; }
 static inline void ble_npl_callout_stop(struct ble_npl_callout *c) { c->on = false; }
 static inline int nimble_port_init(void) { return 0; }
 static inline void nimble_port_run(void) {}

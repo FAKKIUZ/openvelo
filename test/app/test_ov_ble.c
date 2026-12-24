@@ -16,7 +16,8 @@ bool ov_store_ready(void) { return s_ready; }
 bool ov_store_dir(const char *d) { (void)d; return s_card; }
 size_t ov_slot_load(const char *a, const char *b, void *d, size_t n) { (void)a; (void)b; if (s_file_len > n) return 0; memcpy(d, s_file, s_file_len); return s_file_len; }
 bool ov_slot_save(const char *a, const char *b, const void *d, size_t n) { (void)a; (void)b; assert(n <= sizeof s_file); bool bad = s_fail_at && --s_fail_at == 0; if (bad && !s_late) { s_prev_len = 0; return false; } memcpy(s_prev, s_file, s_file_len); s_prev_len = s_file_len; memcpy(s_file, d, n); s_file_len = n; return !bad; }
-void ui_notify_push(const ov_notify_t *n) { (void)n; }
+static int s_shown;
+void ui_notify_push(const ov_notify_t *n) { (void)n; s_shown++; }
 bool ui_notify_wire(const uint8_t *r, size_t n) { (void)r; (void)n; return true; }
 void ui_show_pair(uint32_t c, void (*a)(bool)) { (void)c; (void)a; }
 void ui_pair_close(void) {}
@@ -78,8 +79,11 @@ int ble_gap_conn_find(uint16_t c, struct ble_gap_conn_desc *o) { (void)c; if (!s
 int ble_gap_adv_start(uint8_t o, const ble_addr_t *d, int32_t ms, const struct ble_gap_adv_params *p, int (*cb)(struct ble_gap_event *, void *), void *a)
 { (void)o; (void)d; (void)ms; (void)p; (void)cb; (void)a; s_adv++; s_adv_on = true; return 0; }
 int ble_gap_adv_stop(void) { s_adv_on = false; return 0; }
+static int s_write_rc, s_asked_uid;   /* last request to the Control Point */
+static ble_gatt_attr_fn *s_wrote;
+static void *s_wrote_arg;
 int ble_gattc_write_flat(uint16_t c, uint16_t h, const void *d, uint16_t n, ble_gatt_attr_fn *cb, void *a)
-{ (void)c; (void)h; (void)d; (void)n; (void)cb; (void)a; s_attr_asked++; return 0; }
+{ (void)c; (void)h; (void)n; if (s_write_rc) return s_write_rc; s_asked_uid = ((const uint8_t *)d)[1]; s_wrote = cb; s_wrote_arg = a; s_attr_asked++; return 0; }
 int ble_sm_inject_io(uint16_t c, struct ble_sm_io *io) { (void)c; (void)io; return 0; }
 static void leave(void)
 {
@@ -163,10 +167,43 @@ static void pass(uint32_t ms)
     if (s_trust_timer.on && s_trust_timer.left <= ms) { s_trust_timer.on = false; s_trust_timer.ev.fn(&s_trust_timer.ev); settle(); }
     else if (s_trust_timer.on) s_trust_timer.left -= ms;
 }
-static void notification(void)
+static void notified(uint8_t uid)
 {
-    struct os_mbuf m = { .data = { 0, 0, 0, 0, 1 }, .len = 8 };
+    struct os_mbuf m = { .data = { 0, 0, 0, 0, uid }, .len = 8 };
     gap_event(&(struct ble_gap_event){ .type = BLE_GAP_EVENT_NOTIFY_RX, .notify_rx = { &m, 20 } }, NULL);
+}
+static void notification(void) { notified(1); }
+static void wrote(uint16_t status) { s_wrote(1, &(struct ble_gatt_error){ status }, NULL, s_wrote_arg); }
+static void answer(uint8_t uid, int from, int to)   /* bytes from..to of the answer (17 in all) */
+{
+    const uint8_t r[17] = { 0, uid, 0, 0, 0, 0, 1, 0, 'a', 1, 1, 0, 't', 3, 1, 0, 'x' };
+    struct os_mbuf m = { .len = (uint16_t)(to - from) };
+    memcpy(m.data, r + from, m.len);
+    gap_event(&(struct ble_gap_event){ .type = BLE_GAP_EVENT_NOTIFY_RX, .notify_rx = { &m, 22 } }, NULL);
+}
+static void silence(void) { assert(s_ancs_timer.on && s_ancs_timer.left == ANCS_MS); s_ancs_timer.on = false; s_ancs_timer.ev.fn(&s_ancs_timer.ev); }
+
+/* the phone is connected: one request at a time, whatever happens to it */
+static void requests(void)
+{
+    int asked = s_attr_asked;
+    s.h_ns = 20; s.h_ds = 22;
+    notified(1); notified(2); notified(3); notified(4); notified(5);
+    assert(s_attr_asked == asked + 1 && s_asked_uid == 1);
+    wrote(0); answer(1, 0, 9); assert(s_shown == 0);
+    answer(1, 9, 17); assert(s_shown == 1 && s_asked_uid == 2);       /* the answer was not lost, the next one goes */
+    s_ancs_timer.ev.fn(&s_ancs_timer.ev); assert(s_asked_uid == 2);   /* the time of the first ended just as its answer came: not for this one */
+    wrote(0xA2); assert(s_asked_uid == 3);                            /* gone from the phone */
+    silence(); assert(s_asked_uid == 4);
+    answer(4, 0, 17); assert(s_shown == 2 && s_asked_uid == 4);
+    wrote(0); assert(s_asked_uid == 5);
+    void *old = s_wrote_arg;
+    s_write_rc = BLE_HS_EBUSY; wrote(0xA2); notified(6); s_write_rc = 0;   /* not sent: nothing stays blocked */
+    assert(!s.ancs.busy && !s_ancs_timer.on);
+    notified(7); assert(s_asked_uid == 7);
+    notified(8); leave();
+    assert(!s_ancs_timer.on && !s.ancs.busy && !s.ancs.count && s_attr_asked == asked + 6);
+    s_wrote_arg = old; wrote(7); assert(s_attr_asked == asked + 6);   /* results that come after the phone left */
 }
 
 int main(void)
@@ -183,7 +220,8 @@ int main(void)
     pass(10 * TRUST_MS); assert(s_up);              /* a trusted phone is never cut */
     leave(); assert(grey());
     join(PHONE); restored(); assert(s_up && !grey());
-    leave();
+    int before = s_attr_asked;
+    requests(); s_attr_asked = before;
 
     /* no code: refused, the phone stays in RAM and on the card, nothing is read */
     join(THIEF); s.h_ns = 20;

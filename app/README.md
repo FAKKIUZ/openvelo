@@ -36,7 +36,7 @@ written. Follow the [install guide](../docs/guide/install.md), after a [verified
 | `tracklog.c`, `fit.c`, `fitread.c`, `history.c`, `ov_totals.c`, `ov_recover.c` | recording, FIT files, history, totals, interrupted rides |
 | `ant.c`, `nrf_link.c`, `gps.c`, `touch.c`, `lcd.c`, `sdcard.c` | hardware |
 | `ov_wifi.c`, `ov_upload.c`, `ov_mapnet.c`, `ov_mapdl.c` | Wi-Fi, phone transfer page, downloads |
-| `ov_ble.c`, `ov_notify.c`, `ov_notify_wire.c`, `ov_blebond.c` | Bluetooth phone notifications |
+| `ov_ble.c`, `ov_ancs.c`, `ov_notify.c`, `ov_notify_wire.c`, `ov_blebond.c` | Bluetooth phone notifications |
 | `ov_update*.c` | signed updates ([ADR 010](../docs/adr/010-self-update.md)) |
 | `config.c`, `ov_store.c`, `ov_slot.c` | settings and how they are saved |
 | `l10n*`, `ov_tr.*` | languages (Italian text is the key in `ov_tr.inc`) |

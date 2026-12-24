@@ -32,7 +32,7 @@ up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
 .PHONY: phone-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -199,14 +199,20 @@ $(BUILD)/test_ov_blebond: test/app/test_ov_blebond.c app/main/ov_blebond.c app/m
 blebond-test: $(BUILD)/test_ov_blebond
 	$(BUILD)/test_ov_blebond
 
+$(BUILD)/test_ov_ancs: test/app/test_ov_ancs.c app/main/ov_ancs.c app/main/ov_ancs.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_ancs.c app/main/ov_ancs.c
+
+ancs-test: $(BUILD)/test_ov_ancs
+	$(BUILD)/test_ov_ancs
+
 # ov_ble.c against a fake NimBLE: a copy of the file, next to stand-ins for every header it asks the ESP-IDF for
 BLE_FAKE := $(BUILD)/blefake
 BLE_FAKE_H := nimble/nimble_port.h nimble/nimble_port_freertos.h host/ble_hs.h host/util/util.h services/gap/ble_svc_gap.h \
               services/gatt/ble_svc_gatt.h store/config/ble_store_config.h freertos/FreeRTOS.h freertos/task.h esp_heap_caps.h ui.h ov_store.h
-$(BUILD)/test_ov_ble: test/app/test_ov_ble.c test/app/fake_nimble.h app/main/ov_ble.c app/main/ov_ble.h app/main/ov_blebond.c app/main/ov_blebond.h app/main/ov_conn.c app/main/ov_conn.h | $(BUILD)
+$(BUILD)/test_ov_ble: test/app/test_ov_ble.c test/app/fake_nimble.h app/main/ov_ble.c app/main/ov_ble.h app/main/ov_blebond.c app/main/ov_blebond.h app/main/ov_ancs.c app/main/ov_ancs.h app/main/ov_conn.c app/main/ov_conn.h | $(BUILD)
 	@for h in $(BLE_FAKE_H); do mkdir -p $(BLE_FAKE)/$$(dirname $$h); echo '#include "fake_nimble.h"' > $(BLE_FAKE)/$$h; done
 	cp app/main/ov_ble.c $(BLE_FAKE)/ov_ble_copy.c
-	$(CC) $(CFLAGS) -DOV_BLE -I$(BLE_FAKE) -Itest/app -Iapp/main -o $@ test/app/test_ov_ble.c app/main/ov_blebond.c app/main/ov_conn.c
+	$(CC) $(CFLAGS) -DOV_BLE -I$(BLE_FAKE) -Itest/app -Iapp/main -o $@ test/app/test_ov_ble.c app/main/ov_blebond.c app/main/ov_ancs.c app/main/ov_conn.c
 
 ble-test: $(BUILD)/test_ov_ble
 	$(BUILD)/test_ov_ble
