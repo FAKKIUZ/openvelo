@@ -1,7 +1,8 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/theme.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (colours of the design canvas 09/12/2026, accent colour, accent style, status colours); see UPSTREAM.md. */
+ * Modified by openvelo (colours of the design canvas 09/12/2026, accent colour, accent style, status colours, zone colours); see UPSTREAM.md. */
 #include "theme.h"
+#include "ov_theme.h"
 
 lv_style_t theme_st_bg, theme_st_text, theme_st_muted, theme_st_panel, theme_st_line, theme_st_accent;
 
@@ -89,4 +90,19 @@ lv_color_t theme_status(theme_status_t s)
 lv_color_t theme_status_fg(theme_status_t s)
 {
     return s == TS_AMBER ? lv_color_hex(0x14181D) : lv_color_white();
+}
+
+lv_color_t theme_zone(int zone)
+{
+    bool light = s_id == THEME_LIGHT;
+    const uint32_t *grade = (light ? &ov_palette_day : &ov_palette_night)->grade;
+    switch (zone) {
+    case 2:  return s_c->accent;
+    case 3:  return lv_color_hex(grade[0]);
+    case 4:  return lv_color_hex(grade[1]);
+    case 5:  return lv_color_hex(grade[3]);   /* grade[2], orange, is too close to red for a zone */
+    case 6:  return lv_color_hex(grade[4]);
+    case 7:  return lv_color_hex(light ? 0xD6409F : 0xFF7AC2);
+    default: return lv_color_hex(light ? 0x6B7580 : 0x8A94A0);
+    }
 }

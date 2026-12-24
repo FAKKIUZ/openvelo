@@ -2035,7 +2035,6 @@ static void zone_rec(const fit_rec_t *r, void *ctx)
 
 static void ride_zones_build(lv_obj_t *root, int idx)
 {
-    static const uint32_t col[HR_ZONES] = { 0x8A94A0, 0x4D94FF, 0x2E9E57, 0xE0A30F, 0xE5484D };
     title_bar(root, "Zone cardio");
     info(root, "Tempo in ogni zona, calcolato dal cuore registrato nella corsa. Le zone si scelgono in Impostazioni > Zone.");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
@@ -2066,7 +2065,7 @@ static void ride_zones_build(lv_obj_t *root, int idx)
             lv_obj_t *f = plain(bar);
             lv_obj_set_size(f, 6 + (int)((uint64_t)122 * z.ms[k] / max), 16);
             lv_obj_set_style_radius(f, 5, 0);
-            lv_obj_set_style_bg_color(f, lv_color_hex(col[k - 1]), 0);
+            lv_obj_set_style_bg_color(f, theme_zone(k), 0);
             lv_obj_set_style_bg_opa(f, LV_OPA_COVER, 0);
         }
         uint32_t s = z.ms[k] / 1000;
@@ -5257,8 +5256,6 @@ static void screen_set_build(lv_obj_t *root, int arg)
 }
 
 /* training zones ---------------------------------------------------------------- */
-static const uint32_t k_zone_rgb[7] = {0x8A94A0, 0x4D94FF, 0x2E9E57, 0xE0A30F, 0xE5484D, 0x9B6BE0, 0xD6409F};
-
 static void zone_row(lv_obj_t *list, int z, const char *name, const char *range)
 {
     lv_obj_t *r = plain(list);
@@ -5272,7 +5269,7 @@ static void zone_row(lv_obj_t *list, int z, const char *name, const char *range)
     lv_obj_set_size(dot, 10, 10);
     lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(dot, lv_color_hex(k_zone_rgb[z - 1]), 0);
+    lv_obj_set_style_bg_color(dot, theme_zone(z), 0);
     lv_obj_t *n = lbl(r, &lv_font_montserrat_14, &theme_st_text);
     lv_label_set_text_fmt(n, "%d  %s", z, ov_tr(name));
     lv_obj_set_flex_grow(n, 1);

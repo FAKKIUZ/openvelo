@@ -45,3 +45,8 @@ lv_color_t theme_palette(lv_palette_t p);
 typedef enum { TS_RED, TS_AMBER, TS_GREEN } theme_status_t;
 lv_color_t theme_status(theme_status_t s);       /* fill colour */
 lv_color_t theme_status_fg(theme_status_t s);    /* text / icon on that fill */
+
+/* Training zone 1..7 (heart rate uses 1..5). Zones 3-6 are the green, yellow, red and purple of the gradients
+ * (grade[] in ov_theme.c). A fill only, always next to the number or name of the zone. */
+#define THEME_ZONES 7
+lv_color_t theme_zone(int zone);
