@@ -67,13 +67,15 @@ def render(name, size):
     return big.resize((size, size), Image.LANCZOS).tobytes()
 
 
-# Boot logo: the only mask that is not square; (width, height) of tools/logo.svg (tracked) on screen
+# Boot logo; (width, height) of tools/logo.svg (tracked) on screen
 LOGO = (170, 66)
+# Christmas boot screen: (mask, tracked file in tools/, width, height); the three hat masks lie on each other
+XMAS = [("xmas_hat_halo", "xmas-hat-halo", 50, 38), ("xmas_hat_red", "xmas-hat-red", 50, 38), ("xmas_hat_white", "xmas-hat-white", 50, 38)]
+XMAS += [("xmas_flake_%d" % s, "xmas-flake", s, s) for s in (14, 17, 22, 30)]
 
 
-def render_logo():
-    w, h = LOGO
-    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo.svg")
+def render_tracked(name, w, h):
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".svg")
     with tempfile.TemporaryDirectory() as d:
         dst = os.path.join(d, "i.png")
         subprocess.run(["inkscape", src, "-o", dst, "-w", str(w * 4), "-h", str(h * 4)], check=True,
@@ -90,7 +92,8 @@ def main():
          ' * Own icons as 8-bit alpha masks in flash. Tint with lv_obj_set_style_image_recolor(). */',
          "#pragma once", '#include "lvgl.h"', ""]
     masks = [("ov_icon_%s_%d" % (n, s), s, s, render(n, s)) for n, s in ICONS]
-    masks.append(("ov_icon_logo",) + LOGO + (render_logo(),))
+    masks.append(("ov_icon_logo",) + LOGO + (render_tracked("logo", *LOGO),))
+    masks += [("ov_icon_" + n, w, ht, render_tracked(f, w, ht)) for n, f, w, ht in XMAS]
     for sym, w, ht, data in masks:
         rows = ",\n".join("    " + ",".join("0x%02x" % b for b in data[i:i + 16]) for i in range(0, len(data), 16))
         c.append("static const uint8_t %s_px[%d] = {\n%s\n};" % (sym, len(data), rows))

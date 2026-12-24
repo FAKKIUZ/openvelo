@@ -43,6 +43,8 @@
 #include "ov_pages.h"
 #include "ov_back.h"
 #include "ov_power.h"
+#include "ov_season.h"
+#include "utc.h"
 #include "route.h"
 #include "ov_ui_priv.h"
 #include "ride.h"
@@ -1253,6 +1255,7 @@ static void autolock_cb(lv_timer_t *t)
 static lv_obj_t *s_boot;
 static lv_timer_t *s_boot_timer;
 static uint32_t s_boot_since;
+static bool s_boot_xmas;             /* the Christmas drawings are on */
 static volatile bool s_boot_ready;   /* ui_boot_ready() */
 
 void ui_boot_ready(void) { s_boot_ready = true; }
@@ -1265,8 +1268,54 @@ static void close_boot(void)
     ov_totals_hurry(false);
 }
 
+static void boot_mask(const lv_image_dsc_t *src, int x, int y, uint32_t color, lv_opa_t opa)
+{
+    lv_obj_t *o = lv_image_create(s_boot);
+    lv_image_set_src(o, src);
+    lv_obj_set_style_image_recolor(o, lv_color_hex(color), 0);
+    lv_obj_set_style_image_recolor_opa(o, LV_OPA_COVER, 0);
+    lv_obj_set_style_image_opa(o, opa, 0);
+    lv_obj_set_pos(o, x, y);
+}
+
+/* At Christmas: a hat on the last letter of the logo and still snow around it. The date comes from the nRF, maybe after
+ * the logo is up: asked again at every step of the boot timer until it is known. */
+static void boot_xmas(void)
+{
+    static const struct { const lv_image_dsc_t *src; uint8_t x, opa; uint16_t y; } flakes[] = {   /* x, y: centre */
+        { &ov_icon_xmas_flake_22,  38,  230,  42 }, { &ov_icon_xmas_flake_30, 196,  242,  64 }, { &ov_icon_xmas_flake_17, 112, 153,  30 },
+        { &ov_icon_xmas_flake_14,  74,  140,  88 }, { &ov_icon_xmas_flake_14, 150,  128, 100 }, { &ov_icon_xmas_flake_14,  24, 128, 112 },
+        { &ov_icon_xmas_flake_17,  48,  166, 232 }, { &ov_icon_xmas_flake_30, 120,  230, 262 }, { &ov_icon_xmas_flake_17, 200, 153, 236 },
+        { &ov_icon_xmas_flake_22, 178,  191, 292 }, { &ov_icon_xmas_flake_22,  38,  204, 288 }, { &ov_icon_xmas_flake_14,  92, 115, 216 },
+    };
+    static const struct { uint8_t x; uint16_t y; } dots[] = {
+        { 70, 24 }, { 160, 36 }, { 222, 24 }, { 14, 72 }, { 92, 62 }, { 136, 70 }, { 222, 112 }, { 18, 204 },
+        { 150, 220 }, { 76, 262 }, { 222, 268 }, { 100, 300 }, { 148, 304 }, { 60, 206 }, { 176, 210 },
+    };
+    uint32_t utc;
+    if (s_boot_xmas || !utc_now(&utc) || !ov_season_christmas((int64_t)utc + config_tz_s(utc))) return;
+    s_boot_xmas = true;
+    for (size_t i = 0; i < sizeof flakes / sizeof *flakes; i++) {
+        int r = flakes[i].src->header.w / 2;
+        boot_mask(flakes[i].src, flakes[i].x - r, flakes[i].y - r, 0xCFE3F5, flakes[i].opa);
+    }
+    for (size_t i = 0; i < sizeof dots / sizeof *dots; i++) {
+        lv_obj_t *o = lv_obj_create(s_boot);
+        lv_obj_remove_style_all(o);
+        lv_obj_set_size(o, 3, 3);
+        lv_obj_set_pos(o, dots[i].x - 1, dots[i].y - 1);
+        lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(o, lv_color_hex(0xCFE3F5), 0);
+        lv_obj_set_style_bg_opa(o, LV_OPA_70, 0);
+    }
+    boot_mask(&ov_icon_xmas_hat_halo, 168, 121, 0x000000, LV_OPA_COVER);   /* a black edge parts the white rim from the letter */
+    boot_mask(&ov_icon_xmas_hat_red, 168, 121, 0xE0202C, LV_OPA_COVER);
+    boot_mask(&ov_icon_xmas_hat_white, 168, 121, 0xFFFFFF, LV_OPA_COVER);
+}
+
 static void boot_done_cb(lv_timer_t *t)
 {
+    boot_xmas();
     uint32_t ms = lv_tick_elaps(s_boot_since);
     if (ms >= BOOT_MAX_MS || (ms >= BOOT_MS && s_boot_ready && ov_totals_done())) close_boot();
 }
@@ -1283,6 +1332,8 @@ static void show_boot(void)
     lv_obj_set_style_image_recolor(logo, lv_color_white(), 0);
     lv_obj_set_style_image_recolor_opa(logo, LV_OPA_COVER, 0);
     lv_obj_center(logo);
+    s_boot_xmas = false;
+    boot_xmas();
     s_boot_since = lv_tick_get();
     s_boot_timer = lv_timer_create(boot_done_cb, 100, NULL);
     ov_totals_hurry(true);
