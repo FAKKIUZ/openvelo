@@ -68,6 +68,10 @@ class Sim:
         self.step(["p %d %d 0" % (x, y)])
         self.wait(25)                                  # shorter waits made taps land on the wrong screen
 
+    def english(self):                                 # first start: the list opens on Italiano, English is above
+        self.drag(120, 100, 120, 300)
+        self.tap(120, 228)
+
     def drag(self, x1, y1, x2, y2):
         self.step(["p %d %d 1" % (x1, y1)])
         for i in range(1, 9):
@@ -128,7 +132,7 @@ def main(out):
     s = Sim(out)
     s.cmd("t 1")                                       # day theme
     s.wait(50)                                         # boot screen
-    s.tap(120, 173)                                    # English
+    s.english()
     s.shot("first-start-language")
     s.tap(120, 282)                                    # Next: your data
     s.tap(120, 282)                                    # Next: Home
@@ -150,7 +154,7 @@ def main(out):
     s = Sim(out)                                       # a ride on the demo route, 18 km/h
     s.cmd("t 1")
     s.wait(50)
-    s.tap(120, 173)
+    s.english()
     s.tap(120, 282)
     s.tap(120, 282)
     s.cmd("v 18")
@@ -170,7 +174,7 @@ def main(out):
     s = Sim(out, "salita.gpx")                         # the climb page, on a route with a climb
     s.cmd("t 1")
     s.wait(50)
-    s.tap(120, 173)
+    s.english()
     s.tap(120, 282)
     s.tap(120, 282)
     s.cmd("v 30")

@@ -3536,6 +3536,17 @@ static void turns_picker_build(lv_obj_t *list)
     }
 }
 
+/* languages as listed: alphabetical by their own name, Cyrillic last (the enum order is stored in the config) */
+static const uint8_t k_lang_order[] = { LANG_CS, LANG_DE, LANG_EN, LANG_ES, LANG_FR, LANG_IT, LANG_RU };
+_Static_assert(sizeof k_lang_order == LANG_COUNT, "every language in the lists");
+
+/* a long list opens with the chosen row on the screen */
+static void show_row(lv_obj_t *list, lv_obj_t *row)
+{
+    lv_obj_update_layout(list);
+    lv_obj_scroll_to_view(row, LV_ANIM_OFF);
+}
+
 static void picker_build(lv_obj_t *root, int kind)
 {
     const picker_t *d = &k_picker[kind];
@@ -3545,10 +3556,13 @@ static void picker_build(lv_obj_t *root, int kind)
     if (kind == PK_DIST) info(root, "Con le miglia la quota \xC3\xA8 in piedi.");
     if (kind == PK_THEME) info(root, "Automatico segue il sole: chiaro di giorno, scuro di notte.");
     int cur = pk_get(kind);
+    lv_obj_t *chosen = NULL;
     for (int i = 0; i < d->n; i++) {
-        lv_obj_t *r = val_row(list, kind == PK_LANG ? l10n_name((language_t)i) : d->name[i], d->sub[i], "", pick_cb, (void *)(intptr_t)(kind << 8 | i));
+        int v = kind == PK_LANG ? k_lang_order[i] : i;
+        lv_obj_t *r = val_row(list, kind == PK_LANG ? l10n_name((language_t)v) : d->name[v], d->sub[v], "", pick_cb, (void *)(intptr_t)(kind << 8 | v));
         lv_obj_t *chev = lv_obj_get_child(r, -1);
-        if (i == cur) {   /* the chevron becomes a mark on the chosen row */
+        if (v == cur) {   /* the chevron becomes a mark on the chosen row */
+            chosen = r;
             lv_obj_delete(chev);
             lv_obj_t *dot = plain(r);
             lv_obj_set_size(dot, 14, 14);
@@ -3559,6 +3573,7 @@ static void picker_build(lv_obj_t *root, int kind)
             lv_obj_add_flag(chev, LV_OBJ_FLAG_HIDDEN);
         }
     }
+    if (kind == PK_LANG && chosen) show_row(list, chosen);
 }
 
 static void pick_open_async(void *u) { push(picker_build, (int)(intptr_t)u, NULL, page_closed); }
@@ -4504,13 +4519,14 @@ static void first_lang_build(lv_obj_t *root, int arg)
     first_title(root, "Lingua");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H - PIN_H);
     note(list, "Benvenuto. Scegli la lingua.");
-    static const uint8_t order[] = { LANG_IT, LANG_EN, LANG_ES, LANG_FR, LANG_DE, LANG_CS, LANG_RU };   /* Italiano first, as in the design */
-    _Static_assert(sizeof order == LANG_COUNT, "every language at first run");
+    lv_obj_t *chosen = NULL;
     for (int i = 0; i < LANG_COUNT; i++) {
-        int v = order[i];
-        row_mark(val_row(list, l10n_name((language_t)v), NULL, "", first_lang_cb, (void *)(intptr_t)v),
-                 v == pk_get(PK_LANG));
+        int v = k_lang_order[i];
+        lv_obj_t *r = val_row(list, l10n_name((language_t)v), NULL, "", first_lang_cb, (void *)(intptr_t)v);
+        row_mark(r, v == pk_get(PK_LANG));
+        if (v == pk_get(PK_LANG)) chosen = r;
     }
+    if (chosen) show_row(list, chosen);
     pinned_button(root, B_MAIN, NULL, "Avanti", first_next_cb, NULL);
 }
 

@@ -25,7 +25,8 @@ class Sim(p.Sim):
 
     def home(self):
         self.start()
-        for x, y in ((120, 173), (120, 282), (120, 282)):  # English, Next, Next
+        self.english()
+        for x, y in ((120, 282), (120, 282)):          # Next, Next
             self.tap(x, y)
 
     def restart(self):
@@ -69,8 +70,8 @@ def waits(s):
     s.start()
     s.cmd(NEW)
     s.never("first start")
-    for x, y in ((120, 173), (120, 282)):
-        s.tap(x, y)
+    s.english()
+    s.tap(120, 282)
     s.never("your data")
     s.press(120, 282)                                  # Next: Home
     s.until("the window on Home", window)

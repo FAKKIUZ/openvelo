@@ -59,7 +59,8 @@ def updates_on(raw):                                   # the third row has a swi
 def open_connections(s):
     s.cmd("t 1")
     s.wait(50)                                         # boot screen
-    for x, y in ((120, 173), (120, 282), (120, 282)):  # English, Next, Next
+    s.english()
+    for x, y in ((120, 282), (120, 282)):              # Next, Next
         s.tap(x, y)
     s.drag(120, 280, 120, 60)
     s.tap(120, 260)                                    # Settings

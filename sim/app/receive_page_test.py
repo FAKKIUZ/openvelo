@@ -34,7 +34,8 @@ def paused(raw): return p.red(raw, 64, 114) > 20 and button(raw) and not listing
 def ride(s):                                           # a ride, stopped and paused, on the list of the routes
     s.cmd("t 1")
     s.wait(50)                                         # boot screen
-    for x, y in ((120, 173), (120, 282), (120, 282)):  # English, Next, Next
+    s.english()
+    for x, y in ((120, 282), (120, 282)):              # Next, Next
         s.tap(x, y)
     s.cmd("v 0")
     s.cmd(RIDE)
@@ -113,7 +114,8 @@ def resumed_half_way(s):
 def no_ride(s):
     s.cmd("t 1")
     s.wait(50)
-    for x, y in ((120, 173), (120, 282), (120, 282)):
+    s.english()
+    for x, y in ((120, 282), (120, 282)):
         s.tap(x, y)
     s.drag(120, 280, 120, 60)
     s.tap(120, 95)                                     # Routes
