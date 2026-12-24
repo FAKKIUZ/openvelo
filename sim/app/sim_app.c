@@ -147,7 +147,7 @@ static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 const char *esp_err_to_name(esp_err_t e) { return e == ESP_OK ? "ESP_OK" : "error"; }
 const esp_app_desc_t *esp_app_get_description(void)
 {
-    static const esp_app_desc_t d = { "0.2.0", "openvelo", __DATE__, __TIME__, "PC" };
+    static const esp_app_desc_t d = { "0.3.0", "openvelo", __DATE__, __TIME__, "PC" };
     return &d;
 }
 
@@ -449,7 +449,7 @@ static void command(char *line, lv_display_t *d)
             ui_show_end_ride_popup();
         }
     }
-    else if (line[0] == 'a' && n == 3) {   /* a 0 3 0: the daily check has found this version */
+    else if (line[0] == 'a' && n == 3) {   /* a 0 4 0: the daily check has found this version */
         char v[OV_NEWVER_LEN];
         snprintf(v, sizeof v, "%d.%d.%d", a, b, c);
         ov_newver_found(v, 0);

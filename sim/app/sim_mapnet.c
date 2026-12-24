@@ -48,7 +48,7 @@ bool ov_mapnet_update_newer(void)
 const ov_update_t *ov_mapnet_update(void)
 {
     static const ov_update_t u = {
-        .version = "0.2.0",
+        .version = "0.4.0",
         .file = { .size = 2202009 },
         .notes_it = "- Nomi dei paesi sulla mappa\n- Mappa pi\xC3\xB9 veloce da trascinare\n- Correzioni alle svolte",
         .notes_en = "- Town names on the map\n- Faster map dragging\n- Turn fixes",

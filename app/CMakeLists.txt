@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-set(PROJECT_VER "0.2.0")
+set(PROJECT_VER "0.3.0")
 
 # Target device: -DBOARD=c606 (default), c606pro, cc700pro or c706. Picks the extra
 # sdkconfig defaults (flash size, PSRAM mode, partition table, board choice)
