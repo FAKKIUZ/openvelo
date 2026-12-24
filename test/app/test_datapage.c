@@ -1,0 +1,87 @@
+/* The cells of a data page as LVGL objects: clock without seconds, missing data, name of the next point.
+ * Values and names are made up here; the geometry is tested in test_ov_cell.c. SPDX-License-Identifier: GPL-3.0-or-later */
+#include <stdio.h>
+#include <string.h>
+#include "datapage.h"
+#include "fields.h"
+#include "l10n.h"
+#include "ov_ride.h"
+#include "theme.h"
+#include "ui_fonts.h"
+
+static const char *s_hr = "145", *s_point = "";
+const char *field_name(field_id_t id) { return id == FIELD_TIME_OF_DAY ? "Orario" : id == FIELD_NEXT_POINT ? "Prossimo punto" : "FC"; }
+const char *field_unit(field_id_t id) { return id == FIELD_TIME_OF_DAY ? "" : id == FIELD_NEXT_POINT ? "km" : "bpm"; }
+void field_value(field_id_t id, char *buf, size_t n)
+{
+    snprintf(buf, n, "%s", id == FIELD_TIME_OF_DAY ? "14:31:05" : id == FIELD_NEXT_POINT ? "1.25" : s_hr);
+}
+bool ov_ride_next_point(const char **name, float *metres) { *name = s_point; *metres = 1250; return true; }
+lv_obj_t *ov_ride_climbprof_create(lv_obj_t *parent, int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; return lv_obj_create(parent); }
+void ov_ride_climbprof_update(lv_obj_t *o) { (void)o; }
+
+static int s_bad;
+#define CHECK(c) do { if (!(c)) { s_bad++; printf("line %d: %s\n", __LINE__, #c); } } while (0)
+static bool shows(lv_obj_t *label, const char *text) { return !strcmp(lv_label_get_text(label), text); }
+static bool hidden(lv_obj_t *o) { return lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN); }
+static bool same(lv_color_t a, lv_color_t b) { return lv_color_eq(a, b); }
+static uint8_t s_px[240 * 32 * 2];
+static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) { (void)a; (void)px; lv_display_flush_ready(d); }
+
+int main(void)
+{
+    lv_init();
+    ui_fonts_init();
+    lv_display_t *d = lv_display_create(240, 320);
+    lv_display_set_color_format(d, LV_COLOR_FORMAT_RGB565);
+    lv_display_set_buffers(d, s_px, NULL, sizeof s_px, LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_flush_cb(d, flush);
+    theme_init(THEME_LIGHT);
+    l10n_set(LANG_IT);
+
+    static const page_cfg_t pg = { 1, 4, { { FIELD_TIME_OF_DAY, 0, 0, GRID_1x1 }, { FIELD_STAT(STAT_HR, AGG_CUR), 1, 0, GRID_1x1 },
+                                          { FIELD_TIME_OF_DAY, 0, 1, GRID_2x1 }, { FIELD_NEXT_POINT, 0, 2, GRID_2x1 } } };
+    static datapage_t dp;
+    datapage_build(&dp, lv_screen_active(), &pg, 0, 28, 240, 292);
+    lv_refr_now(d);
+
+    /* the clock: seconds only in the wide cell */
+    CHECK(shows(dp.cell[0].val, "14:31"));
+    CHECK(shows(dp.cell[2].val, "14:31:05"));
+
+    /* a sensor is lost and comes back, in both themes: muted, no unit, the same font */
+    lv_obj_t *val = dp.cell[1].val, *unit = dp.cell[1].unit;
+    for (int t = 0; t < 2; t++) {
+        theme_set(t ? THEME_DARK : THEME_LIGHT);
+        const lv_font_t *font = dp.cell[1].font;
+        CHECK(shows(val, "145") && !hidden(unit) && same(lv_obj_get_style_text_color(val, 0), theme_colors()->fg));
+        s_hr = "--";
+        datapage_refresh(&dp);
+        CHECK(shows(val, "--") && hidden(unit) && same(lv_obj_get_style_text_color(val, 0), theme_colors()->muted));
+        CHECK(dp.cell[1].font == font);
+        s_hr = "145";
+        datapage_refresh(&dp);
+        CHECK(shows(val, "145") && !hidden(unit) && same(lv_obj_get_style_text_color(val, 0), theme_colors()->fg));
+    }
+
+    /* the next point: its name follows, a long one stays on one line and is not laid out again at every refresh */
+    lv_obj_t *name = dp.cell[3].name;
+    CHECK(shows(name, "Prossimo punto"));
+    s_point = "Fontana";
+    datapage_refresh(&dp);
+    CHECK(shows(name, "Fontana"));
+    s_point = "Prossimo punto di ristoro con fontana e tettoia per la pioggia";
+    datapage_refresh(&dp);
+    lv_refr_now(d);
+    CHECK(strstr(lv_label_get_text(name), "...") && !strncmp(lv_label_get_text(name), "Prossimo punto di", 17));
+    CHECK(lv_obj_get_height(name) == lv_font_get_line_height(ui_font(&lv_font_montserrat_12)));
+    lv_label_set_text(dp.cell[3].val, "kept");
+    datapage_refresh(&dp);
+    CHECK(shows(dp.cell[3].val, "kept"));
+    s_point = "Bar";
+    datapage_refresh(&dp);
+    CHECK(shows(name, "Bar") && shows(dp.cell[3].val, "1.25"));
+
+    if (!s_bad) printf("test_datapage: ok\n");
+    return s_bad != 0;
+}

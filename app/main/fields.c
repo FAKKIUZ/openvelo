@@ -66,7 +66,7 @@ static const struct { field_id_t id; const char *name, *unit; } k_other[] = {
     { FIELD_CLIMB_IN,     "Climb in",     "km" },
     { FIELD_CLIMB_LEFT,   "Climb left",   "km" },
     { FIELD_CLIMB_UP,     "Climb up",     "m" },
-    { FIELD_CLIMB_GRADE,  "Climb grade",  "%" },
+    { FIELD_CLIMB_GRADE,  "Grade 100 m",  "%" },
     { FIELD_CLIMB_AVG,    "Climb avg",    "%" },
     { FIELD_CLIMB_NUM,    "Climb no.",    "" },
     { FIELD_CLIMB_CAT,    "Climb cat.",   "" },
@@ -113,6 +113,7 @@ void fields_init(void)
 
 const char *field_name(field_id_t id)
 {
+    if (id == FIELD_CLIMB_GRADE && !strcmp(units_label("m"), "ft")) return tr("Grade 330 ft");   /* openvelo: 100 m = 328 ft */
     return id < FIELD_COUNT ? s_name[id] : "?";
 }
 

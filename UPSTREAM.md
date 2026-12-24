@@ -31,10 +31,10 @@ Policy: [docs/adr/003-upstream-code-policy.md](docs/adr/003-upstream-code-policy
 
 ## Changes in `app/` (11/12/2026)
 `fit.c`/`fit.h`: `fit_raw()`. `tracklog.c`/`tracklog.h`: interrupted ride recovery (reader in our own `ov_recover.c`), summer time, activity name in the sport message. `fitread.c`/`fitread.h`: reads the sport message name; temperature, grade, average altitude, moving time and work from session/lap/records; `fitread_file_laps()` gives every lap. `fields.c`/`fields.h`: data field `FIELD_GOAL` (`ov_goal.c`). `ui.c`, `ui_port.c`, `main.c`: buzzer calls (`ov_beep.c`).
-`datapage.c`: flat grid and bold digits of our design.
+`datapage.c`: flat grid and bold digits of our design; name, value and unit placed by our `ov_cell.c` (unit beside the name, short names, "--" muted without a unit).
 
 ## Changes in `app/` (15/12/2026)
-`fields.c`/`fields.h`: the climb fields `FIELD_CLIMB_*` (data from `ov_climb_info`), `FIELD_CLIMB_PROFILE` (the cell draws the climb). `datapage.c`/`datapage.h`: the cell of `FIELD_CLIMB_PROFILE` (`ov_ride_climbprof_create`). `ui.c`: the climb page is a data page made of cells (`ov_climbpage.c`).
+`fields.c`/`fields.h`: the climb fields `FIELD_CLIMB_*` (data from `ov_climb_info`; "Grade 100 m" is the average of the next 100 m), `FIELD_CLIMB_PROFILE` (the cell draws the climb). `datapage.c`/`datapage.h`: the cell of `FIELD_CLIMB_PROFILE` (`ov_ride_climbprof_create`). `ui.c`: the climb page is a data page made of cells (`ov_climbpage.c`).
 
 ## Changes in `app/` and `firmware/components/hal_esp32s3/` (18/12/2026)
 Comments only, no code: internal vendor symbol names, function addresses and Ghidra names removed from the files above that carry `Origin:` (board headers, `lcd.c`, `touch.c`, `nrf_link.*`, `gps.c`, `sdcard.c`, `backlight.c`, `health.*`, `shifting.*`, `sensor_list.c`, `ant.c`, `main.c`); references to upstream `docs/HARDWARE.md` now say so.

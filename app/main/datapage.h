@@ -28,6 +28,7 @@ struct datapage {
         lv_obj_t *box, *name, *val, *unit, *prof;   /* prof: openvelo, the climb profile of FIELD_CLIMB_PROFILE */
         int x, y, w, h;
         uint8_t col, row;   /* of a free cell */
+        uint16_t cap;       /* openvelo: hash of the name of the next point */
         const lv_font_t *font;
         char last[24];
     } cell[DATAPAGE_MAX_CELLS];

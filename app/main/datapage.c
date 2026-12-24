@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/datapage.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (LVGL 9.2 include; flat grid and bold digits of the design canvas; widgets on the 2 x 5 grid); see UPSTREAM.md. */
+ * Modified by openvelo (LVGL 9.2 include; flat grid and bold digits of the design canvas; widgets on the 2 x 5 grid; layout of a cell in ov_cell.c); see UPSTREAM.md. */
 #include <string.h>
 #include "ov_ride.h"
 #include "lvgl_compat.h"
@@ -9,15 +9,10 @@
 #include "theme.h"
 #include "ui_fonts.h"
 #include "l10n.h"
-#include "ov_fonts.h"
+#include "ov_cell.h"
 #include "ov_grid.h"
 
 #define C_HL (theme_colors()->sel)
-
-#define NAME_H 23   /* openvelo: PAD_V, the 12 px name (15 high) and 4 px of air before the value */
-#define PAD_V 4    /* free space under the value, as above the name */
-#define PAD_H 6    /* and at the two sides */
-#define VAL_PAD 10 /* openvelo: air at the two sides of the value */
 
 static void cell_click_cb(lv_event_t *e)
 {
@@ -41,26 +36,42 @@ static lv_border_side_t cell_sides(const datapage_t *dp, int i)
     return s;
 }
 
-/* Largest font that fits the cell with the unit beside it. Numbers use the bold digits of the canvas,
- * anything else (a compass point, "--") the text font. */
-static const lv_font_t *pick_font(int w, int h, const char *text, const char *unit)
+/* openvelo: the caption of a cell; for the next point, the name of the point */
+static const char *field_caption(field_id_t f)
 {
-    bool digits = *text && strspn(text, "-./0123456789:") == strlen(text) && strcmp(text, "--");
-    static const lv_font_t *const num[] = { &ov_font_num_112, &ov_font_num_72, &ov_font_num_54, &ov_font_num_36,
-                                            &ov_font_num_28, &ov_font_num_22 };
-    static const lv_font_t *const txt[] = { &lv_font_montserrat_48, &lv_font_montserrat_28,
-                                            &lv_font_montserrat_20, &lv_font_montserrat_14 };
-    int n = digits ? 6 : 4;
-    lv_point_t u = { 0, 0 };
-    if (*unit) lv_text_get_size(&u, unit, ui_font(&lv_font_montserrat_12), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    for (int i = 0; i < n; i++) {
-        const lv_font_t *f = digits ? num[i] : ui_font(txt[i]);
-        lv_point_t v;
-        lv_text_get_size(&v, text, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        if (digits && v.y > h / 2) continue;   /* openvelo: digits take at most half of the cell */
-        if (v.y <= h - NAME_H - PAD_V && v.x + (u.x ? u.x + 3 : 0) + 2 * VAL_PAD <= w) return f;
+    const char *name;
+    float m;
+    if (f == FIELD_NEXT_POINT && ov_ride_next_point(&name, &m) && name[0]) return name;
+    return field_name(f);
+}
+
+static uint16_t text_hash(const char *s)
+{
+    uint32_t h = 2166136261u;
+    while (*s) h = (h ^ (uint8_t)*s++) * 16777619u;
+    return (uint16_t)(h ^ h >> 16);
+}
+
+/* openvelo: puts the name, the value and the unit of a cell where ov_cell.c says */
+static void cell_apply(datapage_t *dp, int i, const char *text)
+{
+    lv_obj_t *name = dp->cell[i].name, *val = dp->cell[i].val, *unit = dp->cell[i].unit;
+    ov_cell_t c;
+    field_id_t f = dp->cfg->w[i].field;
+    const char *cap = field_caption(f);
+    ov_cell_layout(&c, l10n_current(), dp->cell[i].w, dp->cell[i].h, cap, cap == field_name(f), field_unit(f), text, dp->cell[i].font);
+    if (strcmp(lv_label_get_text(name), c.name)) lv_label_set_text(name, c.name);
+    lv_obj_set_width(name, c.name_w);
+    lv_obj_align(name, LV_ALIGN_TOP_MID, c.name_x, CELL_PAD_V);
+    if (c.font != dp->cell[i].font) {
+        dp->cell[i].font = c.font;
+        lv_obj_set_style_text_font(val, c.font, 0);
     }
-    return digits ? &ov_font_num_22 : ui_font(&lv_font_montserrat_14);
+    lv_obj_set_state(val, LV_STATE_USER_1, ov_cell_no_data(text));   /* muted */
+    lv_obj_align(val, LV_ALIGN_TOP_MID, c.val_x, c.val_y);
+    lv_obj_set_hidden(unit, !c.unit_on);
+    lv_obj_align(unit, LV_ALIGN_TOP_MID, c.unit_x, c.unit_y);
+    lv_label_set_text(val, text);
 }
 
 void datapage_delete(datapage_t *dp)
@@ -163,36 +174,25 @@ void datapage_build(datapage_t *dp, lv_obj_t *parent, const page_cfg_t *cfg, int
         lv_obj_t *n = lv_label_create(box);
         lv_obj_set_style_text_font(n, ui_font(&lv_font_montserrat_12), 0);
         lv_obj_add_style(n, &theme_st_muted, 0);
-        if (f == FIELD_NONE) lv_obj_set_style_text_opa(n, LV_OPA_50, 0);
-        lv_label_set_text(n, field_name(f));
+        lv_label_set_text(n, "");
         lv_label_set_long_mode(n, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(n, cw - 2 * PAD_H);
+        lv_obj_set_height(n, lv_font_get_line_height(ui_font(&lv_font_montserrat_12)));   /* openvelo: one line, then dots */
         lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_align(n, LV_ALIGN_TOP_MID, 0, PAD_V);
         dp->cell[i].name = n;
 
-        /* value + unit side by side, centred, bottom-aligned */
-        lv_obj_t *row = lv_obj_create(box);
-        lv_obj_remove_style_all(row);
-        lv_obj_set_pos(row, 0, NAME_H);
-        lv_obj_set_size(row, cw, ch - NAME_H - PAD_V);
-        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER);   /* bottoms in line */
-        lv_obj_set_style_pad_column(row, 2, 0);
-        lv_obj_set_clickable(row, false);
-
-        lv_obj_t *v = lv_label_create(row);
+        lv_obj_t *v = lv_label_create(box);
         lv_obj_add_style(v, &theme_st_text, 0);
+        lv_obj_add_style(v, &theme_st_muted, LV_STATE_USER_1);   /* openvelo: no data */
         lv_label_set_text(v, "");
         dp->cell[i].val = v;
 
-        lv_obj_t *u = lv_label_create(row);
+        lv_obj_t *u = lv_label_create(box);
         lv_obj_set_style_text_font(u, ui_font(&lv_font_montserrat_12), 0);
         lv_obj_add_style(u, &theme_st_muted, 0);
         lv_label_set_text(u, field_unit(f));
         dp->cell[i].unit = u;
 
-        dp->cell[i].last[0] = 0;
+        dp->cell[i].last[0] = 1;
         dp->cell[i].font = NULL;
     }
     datapage_refresh(dp);
@@ -206,25 +206,22 @@ void datapage_refresh(datapage_t *dp)
         if (!dp->cell[i].val) continue;
         field_id_t f = dp->cfg->w[i].field;
         field_value(f, buf, sizeof buf);
-        if (f == FIELD_NEXT_POINT) {   /* openvelo: the caption is the name of the point */
-            const char *name;
-            float m;
-            if (!ov_ride_next_point(&name, &m) || !name[0]) name = field_name(f);
-            if (strcmp(lv_label_get_text(dp->cell[i].name), name)) lv_label_set_text(dp->cell[i].name, name);
+        if (f == FIELD_TIME_OF_DAY && grid_fmt_cols(dp->cfg->w[i].fmt) == 1) {   /* openvelo: no seconds in a narrow cell */
+            char *sec = strrchr(buf, ':');
+            if (sec) *sec = 0;
+        }
+        if (f == FIELD_NEXT_POINT) {   /* the label may hold the name cut with dots: compare with what was asked */
+            uint16_t cap = text_hash(field_caption(f));
+            if (cap != dp->cell[i].cap) dp->cell[i].last[0] = 1;
+            dp->cell[i].cap = cap;
         }
         if (strcmp(lv_label_get_text(dp->cell[i].unit), field_unit(f))) {   /* openvelo: the units were changed in the settings */
             lv_label_set_text(dp->cell[i].unit, field_unit(f));
-            dp->cell[i].last[0] = 0;
+            dp->cell[i].last[0] = 1;
         }
         if (strcmp(buf, dp->cell[i].last) == 0) continue;
         strcpy(dp->cell[i].last, buf);
-        const lv_font_t *font = pick_font(dp->cell[i].w, dp->cell[i].h, buf, field_unit(f));
-        if (font != dp->cell[i].font) {
-            dp->cell[i].font = font;
-            lv_obj_set_style_text_font(dp->cell[i].val, font, 0);
-            lv_obj_set_style_translate_y(dp->cell[i].unit, ui_font(&lv_font_montserrat_12)->base_line - font->base_line, 0);   /* same baseline */
-        }
-        lv_label_set_text(dp->cell[i].val, buf);
+        cell_apply(dp, i, buf);
     }
 }
 

@@ -31,7 +31,7 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: models-fit-test phone-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+.PHONY: models-fit-test cell-test datapage-test phone-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
 test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test season-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
@@ -436,6 +436,21 @@ MF_LV := $(addprefix build/deps/lvgl/src/,$(MF_SIZES:%=font/lv_font_montserrat_%
 $(BUILD)/test_models_fit: $(MF_SRCS) app/main/ov_tr.inc app/main/ov_tr.h app/main/ov_grid.h app/main/ui_fonts.h app/main/l10n.h | $(BUILD)
 	$(CC) -std=gnu11 -O1 -g -Wall -DLV_CONF_SKIP $(MF_SIZES:%=-DLV_FONT_MONTSERRAT_%=1) -ffunction-sections -fdata-sections -Wl,--gc-sections -Iapp/main -isystem build/deps/lvgl -o $@ $(MF_SRCS) $(MF_LV)
 
+# Name, value and unit of the data page cells, for every field, format and language. Needs LVGL, so it runs in `make check`.
+cell-test: $(BUILD)/test_ov_cell
+	$(BUILD)/test_ov_cell
+
+CELL_SRCS := test/app/test_ov_cell.c $(addprefix app/main/,ov_cell.c ov_grid.c ov_fieldfmt.c fields.c stats.c units.c l10n.c ui_fonts.c) firmware/components/ui_engine/src/ov_fonts.c $(wildcard app/main/font_cyrillic_*.c app/main/font_latin_*.c)
+$(BUILD)/test_ov_cell: $(CELL_SRCS) $(wildcard app/main/l10n_*.inc app/main/*.h) | $(BUILD)
+	$(CC) -std=gnu11 -O1 -g -Wall -D_GNU_SOURCE -DLV_CONF_SKIP $(MF_SIZES:%=-DLV_FONT_MONTSERRAT_%=1) -ffunction-sections -fdata-sections -Wl,--gc-sections -Isim/app/shim -Isim/shim -Iapp/main -Ifirmware/components/ui_engine/src $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $@ $(CELL_SRCS) $(MF_LV) -lm
+
+# The cells of a page as LVGL objects (clock, missing data, name of the next point). Uses the simulator build, not part of `make check`.
+DP_OBJS := $(addprefix build/appsim/obj/,datapage.o ov_cell.o ov_grid.o theme.o l10n.o ui_fonts.o ov_fonts.o font_*.o)
+datapage-test: | $(BUILD)
+	sh sim/app/build.sh
+	$(CC) -std=gnu11 -O1 -g -Wall -D_GNU_SOURCE -DLV_CONF_INCLUDE_SIMPLE -Ibuild/appsim -Isim/app/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $(BUILD)/test_datapage test/app/test_datapage.c $(DP_OBJS) build/appsim/liblvgl.a -lm
+	$(BUILD)/test_datapage
+
 $(BUILD)/test_ov_tr_fit: test/app/test_ov_tr_fit.c test/app/lvstub/lvgl.h app/main/ov_tr.c app/main/ov_tr.h app/main/ov_tr.inc app/main/l10n.h | $(BUILD)
 	$(CC) $(CFLAGS) -Itest/app/lvstub -Iapp/main -o $@ test/app/test_ov_tr_fit.c app/main/ov_tr.c
 
@@ -495,7 +510,7 @@ policy: gen-check
 	python3 -B -I tools/ovconfig_check.py samples/openvelo
 	python3 -B -I tools/budget.py
 
-check: test policy mapdraw-test models-fit-test
+check: test policy mapdraw-test models-fit-test cell-test
 	$(MAKE) -s -C sim check
 
 # ThreadSanitizer on the registry concurrency test, plus a negative control: without the lock it MUST report a race,
