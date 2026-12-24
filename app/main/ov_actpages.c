@@ -1,10 +1,13 @@
 /* openvelo: the data pages of each activity, see ov_actpages.h. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <stdio.h>
 #include <string.h>
+#include "esp_log.h"
 #include "ov_actpages.h"
 #include "fields.h"
 #include "ov_fieldfmt.h"
 #include "ov_store.h"
+
+static const char *TAG = "actpages";
 
 #define VERSION 2   /* 1 = the layouts of layouts.c: not read any more, those pages start again from the factory ones */
 
@@ -63,10 +66,18 @@ void ov_actpages_factory(page_cfg_t out[CFG_PAGES])
     from_model(&out[4], true, "Mappa + 2", pm + 1, 2, FIELD_MAP);
 }
 
-bool ov_actpages_valid(const page_cfg_t in[CFG_PAGES])
+int ov_actpages_repair(page_cfg_t io[CFG_PAGES])
 {
-    for (int p = 0; p < CFG_PAGES; p++) if (!ov_pagefmt_valid(&in[p])) return false;
-    return true;
+    int lost = 0;
+    for (int p = 0; p < CFG_PAGES; p++) {
+        ov_pagefmt_convert(&io[p]);
+        if (ov_pagefmt_valid(&io[p])) continue;
+        page_cfg_t fac[CFG_PAGES];
+        ov_actpages_factory(fac);
+        io[p] = fac[p];
+        lost++;
+    }
+    return lost;
 }
 
 static bool name_of(const char *id, char *name, size_t size)
@@ -79,7 +90,9 @@ bool ov_actpages_load(const char *id, page_cfg_t out[CFG_PAGES])
     char name[32];
     blob_t b;
     if (!name_of(id, name, sizeof name)) return false;
-    if (ov_store_load(name, &b, sizeof b) != sizeof b || b.version != VERSION || !ov_actpages_valid(b.page)) return false;
+    if (ov_store_load(name, &b, sizeof b) != sizeof b || b.version != VERSION) return false;
+    int lost = ov_actpages_repair(b.page);
+    if (lost) ESP_LOGW(TAG, "%s: %d pages unusable, factory ones instead", name, lost);
     memcpy(out, b.page, sizeof b.page);
     return true;
 }

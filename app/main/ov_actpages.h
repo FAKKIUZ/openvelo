@@ -7,8 +7,9 @@
 
 /* the pages a new activity starts with */
 void ov_actpages_factory(page_cfg_t out[CFG_PAGES]);
-/* false when a page is not valid: widgets that overlap or leave the grid, a field in a format it may not take */
-bool ov_actpages_valid(const page_cfg_t in[CFG_PAGES]);
+/* Saved pages made fit for this firmware: older formats are converted (ov_pagefmt_convert), a page that still is not
+ * valid becomes the factory one, alone. Returns how many became factory pages. */
+int ov_actpages_repair(page_cfg_t io[CFG_PAGES]);
 /* false when nothing usable is stored for this activity (or the store is not ready): `out` is then untouched */
 bool ov_actpages_load(const char *id, page_cfg_t out[CFG_PAGES]);
 bool ov_actpages_save(const char *id, const page_cfg_t in[CFG_PAGES]);

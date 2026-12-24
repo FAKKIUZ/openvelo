@@ -3819,7 +3819,7 @@ static void riq_build(lv_obj_t *root, int page)
     lv_obj_set_size(row, LV_PCT(100), MINI_H + 20);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    grid_mask_t allowed = field_formats(g->field), fits = grid_fit_mask(p, s_sel, g->col, g->row);
+    grid_mask_t allowed = field_offers(g->field) | GRID_BIT(g->fmt), fits = grid_fit_mask(p, s_sel, g->col, g->row);
     for (int f = 0; f < GRID_FMT_COUNT; f++) {
         if (!(allowed & GRID_BIT(f))) continue;
         bool ok = fits & GRID_BIT(f), cur = f == g->fmt;
@@ -4104,12 +4104,13 @@ static void field_set_cb(lv_event_t *e)
     }
     bool ok = true;
     if (idx >= 0) {
+        grid_mask_t may = t.w[idx].field == id ? field_formats((field_id_t)id) : field_offers((field_id_t)id);   /* the same data again: as it is */
         t.w[idx].field = (uint8_t)id;
-        int f = grid_nearest_fmt(&t, idx, field_formats((field_id_t)id));
+        int f = grid_nearest_fmt(&t, idx, may);
         ok = f >= 0;
         if (ok) t.w[idx].fmt = (uint8_t)f;
     } else if (id != FIELD_NONE) {
-        ok = grid_add(&t, (uint8_t)id, s_pick.col, s_pick.row, field_formats((field_id_t)id), field_pref_format((field_id_t)id)) >= 0;
+        ok = grid_add(&t, (uint8_t)id, s_pick.col, s_pick.row, field_offers((field_id_t)id), field_pref_format((field_id_t)id)) >= 0;
     }
     if (!ok) { ui_toast_icon(UI_TOAST_INFO, "Non c'\xC3\xA8 posto per questo dato qui"); return; }
     *pg = t;

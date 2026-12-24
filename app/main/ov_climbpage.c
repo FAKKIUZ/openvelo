@@ -1,11 +1,14 @@
 /* openvelo: the climb page, see ov_climbpage.h. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <stdio.h>
 #include <string.h>
+#include "esp_log.h"
 #include "ov_climbpage.h"
 #include "fields.h"
 #include "ov_fieldfmt.h"
 #include "ov_profile.h"
 #include "ov_store.h"
+
+static const char *TAG = "climbpage";
 
 #define VERSION 2   /* 1 = a layout of layouts.c: not read any more */
 
@@ -39,7 +42,12 @@ bool ov_climbpage_load(const char *id, page_cfg_t *out)
     char name[32];
     blob_t b;
     if (!name_of(id, name, sizeof name)) return false;
-    if (ov_store_load(name, &b, sizeof b) != sizeof b || b.version != VERSION || !ov_climbpage_valid(&b.page)) return false;
+    if (ov_store_load(name, &b, sizeof b) != sizeof b || b.version != VERSION) return false;
+    ov_pagefmt_convert(&b.page);   /* before the check: an older format would cost the page */
+    if (!ov_climbpage_valid(&b.page)) {
+        ESP_LOGW(TAG, "%s unusable, the factory page instead", name);
+        return false;
+    }
     *out = b.page;
     return true;
 }

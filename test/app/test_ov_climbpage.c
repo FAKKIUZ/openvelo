@@ -93,6 +93,13 @@ int main(void)
     bad.w[4].fmt = GRID_2x5;                           /* the profile is not that big */
     assert(!ov_climbpage_valid(&bad));
 
+    /* the map in 1x2 of older pages is widened, the page stays */
+    {
+        struct { uint8_t version; page_cfg_t page; } v2 = { 2, { .enabled = 1, .n = 2, .w = { { FIELD_MAP, 1, 0, GRID_1x2 }, { FIELD_CLIMB_UP, 0, 2, GRID_1x1 } } } };
+        assert(ov_store_save("climb-road", &v2, sizeof v2) && ov_climbpage_load("road", &got));
+        assert(got.w[0].field == FIELD_MAP && got.w[0].fmt == GRID_2x2 && got.w[0].col == 0 && got.w[1].field == FIELD_CLIMB_UP);
+    }
+
     /* a page saved before version 2 is not read: the factory page stays */
     {
         unsigned char old[1 + 14] = { 1 };

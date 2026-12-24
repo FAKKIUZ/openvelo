@@ -6,25 +6,35 @@
 #include <string.h>
 #include "ant.h"
 #include "config.h"
+#include "fields.h"
 #include "l10n.h"
 #include "ov_bikes.h"
 #include "ov_profile.h"
 #include "ov_store.h"
 
-/* the stored settings; nothing else is ever found */
-static unsigned char s_blob[1024];
-static size_t s_len;
+/* the stored settings and the pages of the activity; nothing else is ever found */
+static unsigned char s_blob[1024], s_pages[512];
+static size_t s_len, s_pages_len;
 
 bool ov_store_ready(void) { return true; }
 bool ov_store_can_create(void) { return false; }
 size_t ov_store_load(const char *name, void *data, size_t size)
 {
+    if (!strcmp(name, "pages-road") && s_pages_len && s_pages_len <= size) {
+        memcpy(data, s_pages, s_pages_len);
+        return s_pages_len;
+    }
     if (strcmp(name, "settings") || !s_len || s_len > size) return 0;
     memcpy(data, s_blob, s_len);
     return s_len;
 }
 bool ov_store_save(const char *name, const void *data, size_t len)
 {
+    if (!strcmp(name, "pages-road")) {
+        assert(len <= sizeof s_pages);
+        memcpy(s_pages, data, len);
+        s_pages_len = len;
+    }
     if (strcmp(name, "settings")) return true;
     assert(len <= sizeof s_blob);
     memcpy(s_blob, data, len);
@@ -62,6 +72,7 @@ static void stored(unsigned version, size_t len, size_t fields_end)
     memset(s_blob, 0, sizeof s_blob);
     memcpy(s_blob, &c, fields_end);
     s_len = len;
+    s_pages_len = 0;   /* the activity has no pages of its own yet: it takes those of the settings */
 }
 
 static void kept(void)
@@ -95,6 +106,23 @@ int main(void)
     config_load();
     kept();
     assert(c->wifi_on == 0 && c->auto_update == 0);
+
+    /* a page this firmware cannot show costs that page only, not the settings */
+    for (int k = 0; k < 2; k++) {
+        stored(43, 484, offsetof(app_cfg_t, auto_update));
+        page_cfg_t pg[CFG_PAGES];
+        memcpy(pg, s_blob + offsetof(app_cfg_t, page), sizeof pg);
+        pg[0].w[0].field = FIELD_HEADING;   /* the rider's own */
+        pg[1].w[0].field = k ? FIELD_COUNT : FIELD_MAP;   /* a field of a newer firmware; the map in 1x2, once allowed */
+        pg[1].w[0].fmt = GRID_1x2;
+        memcpy(s_blob + offsetof(app_cfg_t, page), pg, sizeof pg);
+        config_load();
+        kept();
+        assert(c->version == now && c->wifi_on == 0);
+        assert(!memcmp(&c->page[0], &pg[0], sizeof pg[0]) && !memcmp(&c->page[2], &pg[2], 3 * sizeof pg[0]));
+        if (k) assert(c->page[1].w[0].field == FIELD_TIME_OF_DAY);   /* the factory page */
+        else assert(c->page[1].w[0].field == FIELD_MAP && c->page[1].w[0].fmt == GRID_2x2);
+    }
 
     stored(43, 480, offsetof(app_cfg_t, auto_update));   /* not the size of its version: defaults, never half of it */
     config_load();

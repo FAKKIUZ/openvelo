@@ -37,11 +37,17 @@ bool ov_store_save(const char *name, const void *data, size_t len)
 }
 void ov_store_remove(const char *name) { int i = find(name); if (i >= 0) s_f[i].len = 0; }
 
+static bool all_valid(const page_cfg_t in[CFG_PAGES])
+{
+    for (int p = 0; p < CFG_PAGES; p++) if (!ov_pagefmt_valid(&in[p])) return false;
+    return true;
+}
+
 int main(void)
 {
     page_cfg_t fac[CFG_PAGES], a[CFG_PAGES], b[CFG_PAGES], got[CFG_PAGES];
     ov_actpages_factory(fac);
-    assert(ov_actpages_valid(fac));
+    assert(all_valid(fac));
     assert(fac[0].enabled && !fac[3].enabled && fac[4].w[0].field == FIELD_MAP);   /* five pages, the map one last */
     assert(fac[0].n == 6 && fac[0].w[0].fmt == GRID_2x2 && fac[2].n == 10 && fac[3].n == 5 && fac[4].w[0].fmt == GRID_2x4);
 
@@ -64,20 +70,29 @@ int main(void)
     assert(!ov_actpages_load("gravel", got));
     assert(ov_actpages_load("road", got) && !memcmp(got, b, sizeof got));
 
-    /* a page that is not valid is refused, nothing is loaded from it */
+    /* a page that is not valid comes back as the factory one, alone: the others stay as the rider made them */
     page_cfg_t bad[CFG_PAGES];
     memcpy(bad, fac, sizeof bad);
     bad[2].w[1].col = 1; bad[2].w[1].row = 1; bad[2].w[1].fmt = GRID_2x1;   /* leaves the grid */
-    assert(!ov_actpages_valid(bad) && ov_actpages_save("bad", bad) && !ov_actpages_load("bad", got));
+    bad[0].w[0].field = FIELD_DISTANCE;
+    assert(!all_valid(bad) && ov_actpages_save("bad", bad) && ov_actpages_load("bad", got) && all_valid(got));
+    assert(!memcmp(&got[2], &fac[2], sizeof got[2]) && got[0].w[0].field == FIELD_DISTANCE && !memcmp(&got[4], &fac[4], sizeof got[4]));
+    memcpy(bad, fac, sizeof bad);                                            /* the map in 1x2 of older pages */
+    bad[4].n = 2;
+    bad[4].w[0] = (grid_widget_t){ FIELD_MAP, 0, 0, GRID_1x2 };
+    bad[4].w[1] = (grid_widget_t){ FIELD_DISTANCE, 0, 2, GRID_2x1 };
+    assert(ov_actpages_save("bad", bad) && ov_actpages_load("bad", got));
+    assert(got[4].n == 2 && got[4].w[0].field == FIELD_MAP && got[4].w[0].fmt == GRID_2x2 && got[4].w[1].field == FIELD_DISTANCE);
+    ov_actpages_remove("bad");
     memcpy(bad, fac, sizeof bad);
     bad[0].w[3].field = FIELD_COUNT;
-    assert(!ov_actpages_valid(bad));
+    assert(!all_valid(bad));
     memcpy(bad, fac, sizeof bad);
     bad[1].w[1].fmt = GRID_2x4;                                              /* a plain value is not that big */
-    assert(!ov_actpages_valid(bad));
+    assert(!all_valid(bad));
     memcpy(bad, fac, sizeof bad);
     bad[4].w[1].field = FIELD_MAP;                                           /* two maps */
-    assert(!ov_actpages_valid(bad));
+    assert(!all_valid(bad));
 
     /* pages saved before version 2 (a layout of layouts.c) are not read: the factory ones are used */
     {

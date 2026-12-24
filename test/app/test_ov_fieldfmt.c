@@ -1,6 +1,7 @@
 /* Host test of app/main/ov_fieldfmt.c: the formats each data field may take. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "ov_fieldfmt.h"
 
 /* the ids that exist: the first few, the statistics, then the others up to FIELD_COUNT */
@@ -24,7 +25,7 @@ int main(void)
     /* a plain value takes the small formats, the map and the profile do not */
     assert(field_formats(FIELD_STAT(STAT_SPEED, AGG_CUR)) & GRID_BIT(GRID_1x1));
     assert(!(field_formats(FIELD_STAT(STAT_SPEED, AGG_CUR)) & GRID_BIT(GRID_2x4)));
-    assert(!(field_formats(FIELD_MAP) & GRID_BIT(GRID_1x1)) && (field_formats(FIELD_MAP) & GRID_BIT(GRID_1x2)));
+    assert(!(field_formats(FIELD_MAP) & GRID_BIT(GRID_1x1)) && !(field_formats(FIELD_MAP) & GRID_BIT(GRID_1x2)));
     assert(!(field_formats(FIELD_MAP) & GRID_BIT(GRID_2x1)) && (field_formats(FIELD_MAP) & GRID_BIT(GRID_2x5)));
     assert(field_formats(FIELD_CLIMB_PROFILE) == (GRID_BIT(GRID_2x2) | GRID_BIT(GRID_2x3)));
     assert(field_formats(FIELD_NONE) == GRID_ALL);
@@ -37,7 +38,31 @@ int main(void)
     assert(ov_pagefmt_valid(&p));
     p.w[1].fmt = GRID_2x4; assert(!ov_pagefmt_valid(&p));
     p.w[1].fmt = GRID_1x1; p.w[1].field = FIELD_COUNT; assert(!ov_pagefmt_valid(&p));
-    p.w[1].field = FIELD_MAP; p.w[1].fmt = GRID_1x2; assert(!ov_pagefmt_valid(&p));   /* two maps */
+    p.w[0].fmt = GRID_2x2; p.w[1].row = 2; p.w[1].field = FIELD_MAP; p.w[1].fmt = GRID_2x2; assert(!ov_pagefmt_valid(&p));   /* two maps */
+
+    /* the editor offers a part of what a page may hold: times and texts are no larger in 2x3 than in 2x2 */
+    for (int id = 0; id < FIELD_COUNT; id++) {
+        if (!known(id)) continue;
+        grid_mask_t o = field_offers((field_id_t)id);
+        assert(o && !(o & ~field_formats((field_id_t)id)) && (o & GRID_BIT(field_pref_format((field_id_t)id))));
+    }
+    assert(field_offers(FIELD_DISTANCE) & GRID_BIT(GRID_2x3));
+    assert(!(field_offers(FIELD_SESSION_TIME) & GRID_BIT(GRID_2x3)) && !(field_offers(FIELD_HEADING) & GRID_BIT(GRID_2x3)));
+    assert(field_formats(FIELD_SESSION_TIME) & GRID_BIT(GRID_2x3));   /* one already there stays valid */
+
+    /* the map in 1x2 of older pages: 2x2 when the cells beside it are free, on either side; else an empty place */
+    for (int col = 0; col < 2; col++) {
+        grid_page_t q = { .enabled = 1, .n = 2, .w = { { FIELD_MAP, (uint8_t)col, 0, GRID_1x2 }, { FIELD_DISTANCE, 0, 2, GRID_2x1 } } };
+        assert(!ov_pagefmt_valid(&q) && ov_pagefmt_convert(&q) && ov_pagefmt_valid(&q));
+        assert(q.n == 2 && q.w[0].field == FIELD_MAP && q.w[0].fmt == GRID_2x2 && q.w[0].col == 0 && q.w[1].field == FIELD_DISTANCE);
+        assert(!ov_pagefmt_convert(&q));   /* once */
+    }
+    grid_page_t full = { .enabled = 1, .n = 2, .w = { { FIELD_MAP, 0, 0, GRID_1x2 }, { FIELD_DISTANCE, 1, 1, GRID_1x1 } } };
+    assert(ov_pagefmt_convert(&full) && ov_pagefmt_valid(&full));
+    assert(full.n == 2 && full.w[0].field == FIELD_NONE && full.w[0].fmt == GRID_1x2 && full.w[1].field == FIELD_DISTANCE);
+    grid_page_t junk;
+    memset(&junk, 0xFF, sizeof junk);
+    assert(!ov_pagefmt_convert(&junk));   /* bytes that are not a page are left alone */
 
     /* a model keeps the data that may take its places; the long text goes where a wide place is */
     uint8_t vals[10] = { FIELD_NEXT_POINT, FIELD_DISTANCE, FIELD_SESSION_TIME, FIELD_STAT(STAT_SPEED, AGG_CUR), FIELD_HEADING, FIELD_SATS, FIELD_BATTERY_PCT, FIELD_LAPS, FIELD_CALORIES, FIELD_GOAL };
@@ -51,6 +76,9 @@ int main(void)
         }
     }
     grid_page_t tb = { .enabled = 0 };
+    static const uint8_t time_first[2] = { FIELD_SESSION_TIME, FIELD_DISTANCE };
+    ov_model_apply(grid_model_index("Tre blocchi"), &tb, time_first, 2);
+    assert(tb.w[0].field == FIELD_DISTANCE && tb.w[1].field == FIELD_SESSION_TIME);   /* the 2x3 place is for the number */
     ov_model_apply(grid_model_index("Righe larghe"), &tb, vals, 10);
     assert(tb.w[0].field == FIELD_NEXT_POINT && tb.w[1].field == FIELD_DISTANCE && tb.w[4].field == FIELD_HEADING);
     ov_model_apply(grid_model_index("Tutto piccolo"), &tb, vals, 10);

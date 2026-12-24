@@ -258,6 +258,10 @@ void config_load(void)
         len = sizeof tmp;
     }
     if (tmp.language >= LANG_COUNT) tmp.language = LANG_EN;   /* a newer firmware's language: keep the other settings */
+    if (len == sizeof tmp) {   /* before valid(): one page it refuses would cost all the settings */
+        int lost = ov_actpages_repair(tmp.page);
+        if (lost) ESP_LOGW(TAG, "%d saved pages unusable, factory ones instead", lost);
+    }
     if (len == sizeof tmp && valid(&tmp)) {
         s_cfg = tmp;
         ov_profile_reload();
