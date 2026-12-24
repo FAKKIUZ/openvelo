@@ -18,14 +18,15 @@ def unescape(v):   # \xNN are UTF-8 bytes
     return re.sub(rb"\\x([0-9A-Fa-f]{2})", lambda m: bytes([int(m[1], 16)]), v.encode()).decode()
 
 
+CZECH = re.search(r'^EXTRA = .* in "(.*)"\]', (MAIN.parents[1] / "tools/gen_latin_font.py").read_text(encoding="utf-8"), re.M).group(1)
 FIELD = re.compile(r"%[-+0-9.]*(?:l|ll|z)?[diucsfx%]")
 keys = [r[0] for r in rows]
 assert len(keys) == len(set(keys)), "key twice"
 for row in rows:
     for lang, v in zip(LANGS, row[1:]):
         assert FIELD.findall(row[0]) == FIELD.findall(v), f"{lang}: fields of {row[0]!r}"
-        if lang != "RU":   # Latin-1 is all the fonts have
-            assert all(ord(c) <= 0xFF for c in unescape(v)), f"{lang}: no glyph in {v!r}"
+        if lang != "RU":   # Latin-1 is all the fonts have, and the Czech letters
+            assert all(ord(c) <= 0xFF or (lang == "CS" and c in CZECH) for c in unescape(v)), f"{lang}: no glyph in {v!r}"
 upload = (MAIN / "ov_upload.c").read_text(encoding="utf-8")
 # first argument of refuse() after the status, every literal inside message(...) (also both sides of ?:), and ov_tr("...")
 shown = re.findall(rf'refuse\(req, "[^"]*",\s*{S}', upload) + re.findall(rf"ov_tr\({S}\)", upload)

@@ -4458,7 +4458,7 @@ static void first_lang_build(lv_obj_t *root, int arg)
     first_title(root, "Lingua");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H - PIN_H);
     note(list, "Benvenuto. Scegli la lingua.");
-    static const uint8_t order[] = { LANG_IT, LANG_EN, LANG_ES, LANG_FR, LANG_DE, LANG_RU };   /* Italiano first, as in the design */
+    static const uint8_t order[] = { LANG_IT, LANG_EN, LANG_ES, LANG_FR, LANG_DE, LANG_CS, LANG_RU };   /* Italiano first, as in the design */
     _Static_assert(sizeof order == LANG_COUNT, "every language at first run");
     for (int i = 0; i < LANG_COUNT; i++) {
         int v = order[i];

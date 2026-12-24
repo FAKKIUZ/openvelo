@@ -6,6 +6,7 @@ S = r'"((?:[^"\\]|\\.)*)"'
 FIELD = re.compile(r"%[-+0-9.]*(?:l|ll|z)?[diucsfx%]")
 RU_ONLY = {"mi", "mph", "ft", "ft/h"}   # imperial units: Italian keeps the English text
 NOT_FORMAT = {"%LTHR"}                  # field label, not a printf format
+CZECH = re.search(r'^EXTRA = .* in "(.*)"\]', (MAIN.parents[1] / "tools/gen_latin_font.py").read_text(encoding="utf-8"), re.M).group(1)
 NO_GLYPH = ("\u2013", "\u2265")   # en dash, >=: not in the font; other characters are not checked
 
 
@@ -32,10 +33,23 @@ for code, t in tables.items():
     extra = RU_ONLY if code == "ru" else set()
     assert set(it) - set(t) == set(), f"missing in {code}: {sorted(set(it) - set(t))}"
     assert set(t) - set(it) == extra, f"{code} only: {sorted(set(t) - set(it))}"
-    if code != "ru":   # Latin-1 is all the fonts have
+    if code != "ru":   # Latin-1 is all the fonts have, and the Czech letters
         for v in t.values():
             plain = re.sub(rb"\\x([0-9A-Fa-f]{2})", lambda m: bytes([int(m[1], 16)]), v.encode()).decode()
-            assert all(ord(c) <= 0xFF for c in plain), f"{code}: no glyph in {v!r}"
+            assert all(ord(c) <= 0xFF or (code == "cs" and c in CZECH) for c in plain), f"{code}: no glyph in {v!r}"
+
+# the Czech letters of the generator are those of the fonts and of the notification filter
+czech = [ord(c) for c in CZECH]
+assert czech and czech == sorted(set(czech)), "EXTRA: not ascending"
+body = re.search(r"static bool czech\(.*?\{ (.*?) \};", (MAIN / "ov_notify.c").read_text(encoding="utf-8"), re.S).group(1)
+assert [int(x, 16) for x in re.findall(r"0x\w+", body)] == czech, "ov_notify.c: not the Czech letters of the fonts"
+fonts = sorted(MAIN.glob("font_latin_*.c"))
+assert fonts, "no fonts"
+for f in fonts:
+    src = f.read_text(encoding="utf-8")
+    offsets = re.search(r"unicode_list_1\[\] = \{(.*?)\}", src, re.S).group(1)
+    start = int(re.findall(r"\.range_start = (\d+)", src)[1])
+    assert [start + int(x, 16) for x in re.findall(r"0x\w+", offsets)] == czech, f"{f.name}: run tools/gen_latin_font.py"
 
 # the C tables: a language missing in the middle would compile and leave an empty entry
 l10n_c = (MAIN / "l10n.c").read_text(encoding="utf-8")

@@ -22,6 +22,15 @@ static size_t decode(const unsigned char *s, size_t n, uint32_t *cp)
     return len;
 }
 
+/* The Czech letters of the fonts above Latin-1 (EXTRA in tools/gen_latin_font.py). */
+static bool czech(uint32_t cp)
+{
+    static const uint16_t k[] = { 0x10C, 0x10D, 0x10E, 0x10F, 0x11A, 0x11B, 0x147, 0x148, 0x158, 0x159, 0x160, 0x161,
+                                  0x164, 0x165, 0x16E, 0x16F, 0x17D, 0x17E };
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) if (k[i] == cp) return true;
+    return false;
+}
+
 /* What a code point becomes: 0 drop, 1 keep as it is, 2 replace by *rep, 3 blank. */
 static int rule(uint32_t cp, const char **rep)
 {
@@ -30,7 +39,7 @@ static int rule(uint32_t cp, const char **rep)
     if (cp < 0x20 || cp == 0x7F || (cp >= 0x80 && cp < 0xA0)) return 0;
     if (cp < 0x7F) return 1;
     if (cp == 0xAD) return 0;
-    if (cp <= 0xFF) return 1;
+    if (cp <= 0xFF || czech(cp)) return 1;
     if (cp >= 0x0400 && cp <= 0x045F) return 1;                     /* the Cyrillic of the fonts */
     if ((cp >= 0x2000 && cp <= 0x200A) || cp == 0x2028 || cp == 0x2029 || cp == 0x202F || cp == 0x205F || cp == 0x3000) return 3;
     *rep = NULL;

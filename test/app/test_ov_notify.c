@@ -23,6 +23,8 @@ static void clean_cases(void)
     eq("fine\xE2\x80\xA6", 40, "fine...");
     eq("10 \xE2\x82\xAC", 40, "10 EUR");
     eq("\xC3\xA8 pi\xC3\xB9 \xC3\xA0", 40, "\xC3\xA8 pi\xC3\xB9 \xC3\xA0");   /* Latin-1 stays */
+    eq("P\xC5\x99\xC3\xADjezd \xC5\xBDi\xC5\xBEkov", 40, "P\xC5\x99\xC3\xADjezd \xC5\xBDi\xC5\xBEkov");   /* Czech stays */
+    eq("\xC5\x81" "a", 40, "a");                                /* a letter next to them that the fonts lack */
     eq("\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82", 40, "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82");   /* Cyrillic stays */
     eq("\xE4\xBD\xA0\xE5\xA5\xBD ok", 40, "ok");                 /* CJK dropped */
     eq("a\x01\x1B[0mb", 40, "a[0mb");                            /* control bytes dropped */
