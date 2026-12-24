@@ -20,6 +20,8 @@ typedef struct {
 void ov_wifi_set_init(ov_wifi_set_t *s);
 /* adds, or replaces the password of a network with the same name. false: empty name, a password that is neither
  * empty (open network) nor 8..63 characters nor 64 hex digits, or no room left. */
+bool ov_wifi_ssid_ok(const char *ssid);
+bool ov_wifi_pass_ok(const char *pass);
 bool ov_wifi_set_add(ov_wifi_set_t *s, const char *ssid, const char *pass);
 void ov_wifi_set_remove(ov_wifi_set_t *s, int i);
 bool ov_wifi_set_valid(const ov_wifi_set_t *s);

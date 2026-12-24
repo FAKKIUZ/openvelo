@@ -12,6 +12,35 @@ static const char *get(const char *body, const char *key, size_t size, bool *fou
     return out;
 }
 
+static bool whole(const char *body, const char *key, size_t size, const char *want)
+{
+    char out[80];
+    memset(out, 'x', sizeof out);
+    bool ok = ov_form_whole(body, key, out, size);
+    assert(!strcmp(out, ok ? want : ""));
+    return ok;
+}
+
+/* a password that arrives as it was typed, or not at all */
+static void whole_cases(void)
+{
+    assert(whole("ssid=Casa&pass=a%20b%2Bc%26d%3De", "pass", 65, "a b+c&d=e"));
+    assert(whole("pass=+casa%20mia+", "pass", 65, " casa mia "));                    /* spaces at the ends */
+    assert(whole("pass=10%E2%82%AC%C5%81%F0%9F%9A%B2", "pass", 65, "10€Ł🚲"));        /* what the fonts lack */
+    assert(whole("pass=", "pass", 65, "") && whole("ssid=a", "pass", 65, "") && whole("", "pass", 65, ""));
+    assert(!whole("pass=a%00bcdefgh", "pass", 65, "") && !whole("pass=a%0Ab", "pass", 65, "") && !whole("pass=a%7Fb", "pass", 65, ""));
+    assert(!whole("pass=%C2%85", "pass", 65, ""));                                   /* a control character in two bytes */
+    assert(!whole("pass=abc%C3", "pass", 65, "") && !whole("pass=%E2%82&x=1", "pass", 65, "") && !whole("pass=%C3a", "pass", 65, "") && !whole("pass=%A9", "pass", 65, ""));
+    char body[256] = "pass=", text[200];
+    for (int n = 60; n < 190; n++) {                                                 /* never cut */
+        memset(text, 'p', sizeof text);
+        text[n] = 0;
+        strcpy(body + 5, text);
+        assert(whole(body, "pass", 65, text) == (n <= 64));
+    }
+    assert(whole("ssid=%C3%A8%C3%A8", "ssid", 5, "èè") && !whole("ssid=%C3%A8%C3%A8a", "ssid", 5, ""));   /* bytes, not letters */
+}
+
 int main(void)
 {
     bool f;
@@ -32,6 +61,7 @@ int main(void)
     assert(strcmp(get("name=", "name", 32, &f), "") == 0 && !f);
     assert(strcmp(get("", "name", 32, &f), "") == 0 && !f);
     assert(strcmp(get("name=a%zz", "name", 32, &f), "a%zz") == 0 && f);
+    whole_cases();
     puts("ok ov_form");
     return 0;
 }

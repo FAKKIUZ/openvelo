@@ -349,8 +349,10 @@ esp_err_t sdcard_unmount(void)
 const sdcard_info_t *sdcard_info(void) { abort(); }
 esp_err_t esp_vfs_fat_info(const char *path, uint64_t *total, uint64_t *free_) { abort(); }
 
-/* the phone page: the server only starts and stops, no request is made */
+/* the phone page: the server starts and stops; the only request made is a network (wifi_form) */
 struct fake_server { int unused; };
+static esp_err_t (*s_wifi_post)(httpd_req_t *req);
+static const char *s_body, *s_reply;
 esp_err_t httpd_start(httpd_handle_t *out, const httpd_config_t *c)
 {
     static struct fake_server one;
@@ -374,18 +376,25 @@ esp_err_t httpd_register_uri_handler(httpd_handle_t h, const httpd_uri_t *u)
 {
     assert(h && f.server);
     if (fails()) return ESP_FAIL;
+    if (!strcmp(u->uri, "/wifi")) s_wifi_post = u->handler;
     f.pages++;
     return ESP_OK;
 }
 uint32_t esp_random(void) { return 42; }
 language_t l10n_current(void) { return LANG_IT; }
-esp_err_t httpd_resp_sendstr(httpd_req_t *r, const char *s) { abort(); }
+esp_err_t httpd_resp_sendstr(httpd_req_t *r, const char *s) { s_reply = s; return ESP_OK; }
 esp_err_t httpd_resp_sendstr_chunk(httpd_req_t *r, const char *s) { abort(); }
 esp_err_t httpd_resp_send_chunk(httpd_req_t *r, const char *s, ssize_t n) { abort(); }
 esp_err_t httpd_resp_set_type(httpd_req_t *r, const char *s) { abort(); }
 esp_err_t httpd_resp_set_status(httpd_req_t *r, const char *s) { abort(); }
 esp_err_t httpd_resp_set_hdr(httpd_req_t *r, const char *k, const char *v) { abort(); }
-int httpd_req_recv(httpd_req_t *r, char *buf, size_t n) { abort(); }
+int httpd_req_recv(httpd_req_t *r, char *buf, size_t n)      /* in pieces */
+{
+    n = n > 7 ? 7 : n;
+    memcpy(buf, s_body, n);
+    s_body += n;
+    return (int)n;
+}
 esp_err_t httpd_req_get_url_query_str(httpd_req_t *r, char *buf, size_t n) { abort(); }
 esp_err_t httpd_query_key_value(const char *q, const char *key, char *out, size_t n) { abort(); }
 void ov_clock_from_phone(uint32_t t) { abort(); }
@@ -839,6 +848,34 @@ static void phone_visit(void)
     }
 }
 
+/* sends a network as the phone page does; true: it waits for the screen, with this name and password */
+static bool wifi_form(const char *body, const char *ssid, const char *pass)
+{
+    httpd_req_t r = { .content_len = strlen(body) };
+    ov_upload_wifi_t w;
+    s_body = body;
+    s_reply = NULL;
+    assert(s_wifi_post(&r) == ESP_OK && s_reply);
+    if (!ov_upload_take_wifi(&w)) return false;
+    assert(!strcmp(w.ssid, ssid) && !strcmp(w.pass, pass) && !strcmp(s_reply, "Rete ricevuta: guarda il dispositivo") && shown("Rete ricevuta"));
+    return true;
+}
+static void wifi_forms(void)
+{
+    assert(wifi_form("ssid=Casa&pass=password", "Casa", "password"));
+    assert(wifi_form("ssid=Bar&pass=", "Bar", "") && wifi_form("ssid=Bar", "Bar", ""));
+    assert(wifi_form("ssid=+Caf%C3%A9+%E2%82%AC+&pass=+10%E2%82%AC+al+giorno+", "Café €", " 10€ al giorno "));
+    assert(!wifi_form("ssid=Casa&pass=corta", "", "") && strstr(s_reply, "Password non valida") && shown("Rete non valida"));
+    assert(!wifi_form("ssid=Casa&pass=%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC"
+                      "%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC%E2%82%AC", "", "") &&
+           strstr(s_reply, "contano di pi\xC3\xB9"));          /* 22 characters, 66 bytes */
+    char body[160] = "ssid=Casa&pass=";
+    memset(body + 15, 'p', 70);                              /* once cut to 64 and saved */
+    assert(!wifi_form(body, "", "") && strstr(s_reply, "Password non valida"));
+    assert(!wifi_form("ssid=0123456789abcdef0123456789abcdefg&pass=password", "", "") && strstr(s_reply, "Nome della rete"));
+    assert(!wifi_form("ssid=++&pass=password", "", "") && !wifi_form("pass=password", "", "") && strstr(s_reply, "Scrivi il nome"));
+}
+
 static void upload(void)
 {
     reset(0);
@@ -849,6 +886,7 @@ static void upload(void)
     run();
     all_off();
     assert(s_steps == 2 && !ready() && shown("Dispositivo connesso"));   /* leaving says nothing new */
+    wifi_forms();
     assert(!memcmp(f.own.ap.ssid, "OpenVelo", 9) && f.own.ap.ssid_len == 8 && !strcmp((char *)f.own.ap.password, "00000042"));
     assert(f.own.ap.authmode == WIFI_AUTH_WPA2_PSK && f.own.ap.max_connection == 1 && f.own.ap.channel == 6);
 

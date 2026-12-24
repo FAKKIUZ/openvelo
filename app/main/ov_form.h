@@ -8,3 +8,8 @@
  * trimmed, the text is cut at `size`-1 bytes on a character boundary. Returns true when the key is there and
  * the cleaned text is not empty. `out` is always a valid string. */
 bool ov_form_get(const char *body, const char *key, char *out, size_t size);
+
+/* The value exactly as it was typed, for what must match somewhere else (a network name, a password): any UTF-8 character,
+ * spaces at the ends too. An absent field gives an empty text and true. false, with an empty text: more than `size`-1 bytes,
+ * a control character or broken UTF-8. */
+bool ov_form_whole(const char *body, const char *key, char *out, size_t size);

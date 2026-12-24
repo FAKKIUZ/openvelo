@@ -20,7 +20,9 @@ bool ov_wifi_set_valid(const ov_wifi_set_t *s)
     return true;
 }
 
-static bool pass_ok(const char *p)
+bool ov_wifi_ssid_ok(const char *ssid) { return ssid[0] && strlen(ssid) <= 32; }
+
+bool ov_wifi_pass_ok(const char *p)
 {
     size_t n = strlen(p);
     if (n == 0) return true;                       /* open network */
@@ -30,8 +32,7 @@ static bool pass_ok(const char *p)
 
 bool ov_wifi_set_add(ov_wifi_set_t *s, const char *ssid, const char *pass)
 {
-    size_t sn = strlen(ssid);
-    if (!sn || sn > 32 || strlen(pass) > 64 || !pass_ok(pass)) return false;
+    if (!ov_wifi_ssid_ok(ssid) || !ov_wifi_pass_ok(pass)) return false;
     for (int i = 0; i < s->n; i++) {
         if (!strcmp(s->net[i].ssid, ssid)) {
             strcpy(s->net[i].pass, pass);

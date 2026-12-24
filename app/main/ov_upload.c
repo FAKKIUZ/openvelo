@@ -22,6 +22,7 @@
 #include "ov_mapdl.h"
 #include "ov_net.h"
 #include "ov_upload_name.h"
+#include "ov_wifi.h"
 #include "route.h"
 #include "tracklog.h"
 
@@ -169,6 +170,15 @@ bool ov_upload_take_wifi(ov_upload_wifi_t *out)
     return is_new;
 }
 
+/* phone keyboards add a space after a word they complete */
+static void trim(char *s)
+{
+    size_t n = strlen(s), lead = strspn(s, " ");
+    while (n > lead && s[n - 1] == ' ') n--;
+    memmove(s, s + lead, n - lead);
+    s[n - lead] = 0;
+}
+
 /* a router's name and password from the phone page, kept until the screen task takes them */
 static esp_err_t wifi_post(httpd_req_t *req)
 {
@@ -186,15 +196,25 @@ static esp_err_t wifi_post(httpd_req_t *req)
     body[got] = 0;
     ov_upload_wifi_t w;
     memset(&w, 0, sizeof w);
-    if (!ov_form_get(body, "ssid", w.ssid, sizeof w.ssid)) return answer(req, "Scrivi il nome della rete", "Enter the network name");
-    ov_form_get(body, "pass", w.pass, sizeof w.pass);   /* empty = open network */
+    bool name_ok = ov_form_whole(body, "ssid", w.ssid, sizeof w.ssid);
+    trim(w.ssid);
+    bool pass_ok = ov_form_whole(body, "pass", w.pass, sizeof w.pass) && ov_wifi_pass_ok(w.pass);   /* empty = open network */
+    memset(body, 0, sizeof body);
+    if (name_ok && !w.ssid[0]) return answer(req, "Scrivi il nome della rete", "Enter the network name");
+    if (!name_ok || !pass_ok) {
+        memset(&w, 0, sizeof w);
+        message("Rete non valida");
+        return name_ok ? answer(req, "Password non valida: da 8 a 63 caratteri. Accenti e simboli speciali contano di pi\xC3\xB9.",
+                                "Invalid password: 8 to 63 characters. Accents and special symbols count more.")
+                       : answer(req, "Nome della rete non valido", "Invalid network name");
+    }
     taskENTER_CRITICAL(&s_mux);
     s_wifi = w;
     s_wifi_new = true;
     taskEXIT_CRITICAL(&s_mux);
-    memset(body, 0, sizeof body);
     message("Rete ricevuta");
-    return answer(req, "Rete salvata sul dispositivo", "Network saved on the device");
+    /* the screen task saves it, and says there if it could not (four networks already, no storage) */
+    return answer(req, "Rete ricevuta: guarda il dispositivo", "Network received: look at the device");
 }
 
 static esp_err_t upload_post(httpd_req_t *req)

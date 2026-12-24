@@ -16,6 +16,9 @@ int main(void)
     assert(!ov_wifi_set_add(&s, "Lunga", "0123456789012345678901234567890123456789012345678901234567890123456")); /* 67 chars */
     assert(!ov_wifi_set_add(&s, "Hex", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"));   /* 64, not hex */
     assert(ov_wifi_set_add(&s, "Hex", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789ABCDEF"));
+    assert(ov_wifi_pass_ok("") && ov_wifi_pass_ok("12345678") && !ov_wifi_pass_ok("1234567"));
+    assert(ov_wifi_pass_ok("012345678901234567890123456789012345678901234567890123456789abc"));           /* 63 */
+    assert(ov_wifi_ssid_ok("0123456789abcdef0123456789abcdef") && !ov_wifi_ssid_ok("0123456789abcdef0123456789abcdefg") && !ov_wifi_ssid_ok(""));
     assert(s.n == 3);
     assert(ov_wifi_set_add(&s, "Casa", "nuovapassword") && s.n == 3 && !strcmp(s.net[0].pass, "nuovapassword"));
     assert(ov_wifi_set_add(&s, "Ufficio", "password456") && s.n == 4);

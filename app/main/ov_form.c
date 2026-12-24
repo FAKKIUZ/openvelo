@@ -24,19 +24,54 @@ static size_t decode(const char *p, char *raw, size_t size)
     return n;
 }
 
+/* where the value of `key` starts; NULL: no such field */
+static const char *find(const char *body, const char *key)
+{
+    if (!body || !key || !*key) return NULL;
+    size_t kl = strlen(key);
+    for (const char *p = body; *p; p++) {
+        if (!strncmp(p, key, kl) && p[kl] == '=') return p + kl + 1;
+        p = strchr(p, '&');
+        if (!p) break;
+    }
+    return NULL;
+}
+
+/* bytes of the character at `p`; 0: a control character or not UTF-8. The text ends with a 0, that fits nowhere inside. */
+static size_t whole_char(const unsigned char *p)
+{
+    if (p[0] >= 0x20 && p[0] < 0x7F) return 1;
+    size_t len = p[0] >= 0xC2 && p[0] <= 0xDF ? 2 : p[0] >= 0xE0 && p[0] <= 0xEF ? 3 : p[0] >= 0xF0 && p[0] <= 0xF4 ? 4 : 0;
+    for (size_t i = 1; i < len; i++) if ((p[i] & 0xC0) != 0x80) return 0;
+    if (p[0] == 0xC2 && p[1] < 0xA0) return 0;                       /* control characters too */
+    return len;
+}
+
+bool ov_form_whole(const char *body, const char *key, char *out, size_t size)
+{
+    if (!size) return false;
+    out[0] = 0;
+    const char *p = find(body, key);
+    if (!p) return true;
+    char raw[96];
+    size_t n = decode(p, raw, sizeof raw), i = 0;
+    bool ok = n < size && n + 1 < sizeof raw;
+    while (ok && i < n) {
+        size_t len = whole_char((const unsigned char *)raw + i);
+        ok = len != 0;
+        i += len;
+    }
+    if (ok) memcpy(out, raw, n + 1);
+    memset(raw, 0, sizeof raw);
+    return ok;
+}
+
 bool ov_form_get(const char *body, const char *key, char *out, size_t size)
 {
     if (!size) return false;
     out[0] = 0;
-    if (!body || !key || !*key) return false;
-    size_t kl = strlen(key);
-    const char *p = body;
-    while (*p) {
-        if (!strncmp(p, key, kl) && p[kl] == '=') { p += kl + 1; break; }
-        p = strchr(p, '&');
-        if (!p) return false;
-        p++;
-    }
+    const char *p = find(body, key);
+    if (!p) return false;
     char raw[96];
     size_t n = decode(p, raw, sizeof raw);
     size_t o = 0;
