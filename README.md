@@ -2,7 +2,7 @@
 
 An independent, open-source firmware for the **GEOID CC700 Pro** bike computer.
 
-> **Status: early release (0.2.x).** OpenVelo runs on a real CC700 Pro, but it is young software: expect rough edges.
+> **Status: early release (0.3.x).** OpenVelo runs on a real CC700 Pro, but it is young software: expect rough edges.
 > Installing it replaces the application slot of your device. **Make a verified backup first** ([guide](docs/guide/backup.md)) and know how to [go back](docs/guide/restore.md).
 > The install procedure has been used on one unit only.
 >
@@ -71,7 +71,7 @@ This project is **not affiliated with GEOID, Magene or Onelap**. Use of third-pa
 
 ## Known limits
 
-OpenVelo 0.2.x is early software. Be aware of these before you install it:
+OpenVelo 0.3.x is early software. Be aware of these before you install it:
 
 - Tested on **one unit** and one install procedure. Other hardware revisions and original-firmware versions are untested ([compat](compat/compat.json) lists them as `untested`).
 - Several features have been tried only in the simulator, or only briefly on a device. Do not rely on any of them for something important.

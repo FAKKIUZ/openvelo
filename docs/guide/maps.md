@@ -30,7 +30,7 @@ Never put files outside `openvelo/`. OpenVelo reads, but never writes, the origi
 
 ## Three ways to get maps onto the device
 
-1. **Over Wi-Fi from the device.** Settings > Map > Manage maps. Pick a region; every file is checked with SHA-256 and the download can resume. It needs a Wi-Fi network you saved in Settings > Connections > Wi-Fi networks, and time. From the next version the ride key does nothing during the download: leave the page first to start a ride. Used on a real unit; if it does not work for you, use USB.
+1. **Over Wi-Fi from the device.** Settings > Map > Manage maps. Pick a region; every file is checked with SHA-256 and the download can resume. It needs a Wi-Fi network you saved in Settings > Connections > Wi-Fi networks, and time. From version 0.3.0 the ride key does nothing during the download: leave the page first to start a ride. Used on a real unit; if it does not work for you, use USB.
 2. **From the phone.** Settings > Map > Manage maps, then "Get from phone" (the device creates a Wi-Fi network, you open the page it shows).
 3. **Over USB.** Turn on Settings > System > USB drive, connect the cable, copy the region folder into `openvelo/maps/`. **Eject the disk from the computer before unplugging.** Pulling the cable can corrupt a map.
 

@@ -80,7 +80,7 @@ If the logo does not appear, or the unit loops, follow "The unit does not start"
 
 **Prepare the storage first.** Until you do, OpenVelo saves nothing: rides, settings, language and Wi-Fi networks are lost. Preparing creates the folder `openvelo/` on the eMMC and touches nothing else. Do it before you copy maps over USB.
 
-### From the next version *(not yet tried on the device)*
+### From version 0.3.0
 
 The first start asks for everything, in this order:
 
