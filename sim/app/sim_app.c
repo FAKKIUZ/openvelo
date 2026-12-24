@@ -53,6 +53,7 @@
 #include "wifi_aid.h"
 #include "ov_scan.h"
 #include "ov_calib.h"
+#include "ov_pages.h"
 
 #define W 240
 #define H 320
@@ -268,7 +269,7 @@ static void nothing(void) {}
 
 static bool s_off;           /* "switched off": black screen until the power key is pressed */
 static char **s_argv;
-static void power_off_sim(void) { s_off = true; }
+static void power_off_sim(void) { ov_pages_save_now(); s_off = true; }   /* saves as main.c */
 
 static void key(uint8_t k, bool held)
 {

@@ -239,10 +239,9 @@ void datapage_highlight(datapage_t *dp, int cell)
 {
     for (int i = 0; i < dp->ncells; i++) {
         bool on = i == cell;
-        lv_obj_set_style_border_width(dp->cell[i].box, on ? 3 : 1, 0);
-        lv_obj_set_style_border_side(dp->cell[i].box, on ? LV_BORDER_SIDE_FULL : cell_sides(dp, i), 0);
-        if (on) lv_obj_set_style_border_color(dp->cell[i].box, C_HL, 0);
-        else lv_obj_remove_local_style_prop(dp->cell[i].box, LV_STYLE_BORDER_COLOR, 0);
+        lv_obj_set_style_outline_width(dp->cell[i].box, on ? 3 : 0, 0);   /* openvelo: an outline takes no room: the number does not move */
+        lv_obj_set_style_outline_pad(dp->cell[i].box, -3, 0);
+        lv_obj_set_style_outline_color(dp->cell[i].box, C_HL, 0);
     }
     dp->hl = cell;
 }

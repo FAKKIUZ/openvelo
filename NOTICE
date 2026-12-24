@@ -36,4 +36,5 @@ Fonts generated into the firmware by tools/gen_fonts.py and tools/gen_latin_font
     generated from it; the licence text is in app/main/DejaVu-LICENSE.txt.
 
 Interface icons: the set "andrsrxn" by Andres Raxon, from Iconify (https://iconify.design), MIT licence as shown on the
-set page. The bitmaps in app/main/ov_icons.c are generated from it by tools/gen_icons.py.
+set page. The bitmaps in app/main/ov_icons.c are generated from it by tools/gen_icons.py. The icons "edit", "resize"
+and "move" are not from the set: they were drawn for this project.

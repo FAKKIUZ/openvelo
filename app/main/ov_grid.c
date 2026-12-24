@@ -117,6 +117,18 @@ int grid_nearest_fmt(const grid_page_t *p, int idx, grid_mask_t allowed)
     return best;
 }
 
+int grid_next_fmt(const grid_page_t *p, int idx, grid_mask_t allowed)
+{
+    if (idx < 0 || idx >= p->n) return -1;
+    const grid_widget_t *g = &p->w[idx];
+    grid_mask_t ok = grid_fit_mask(p, idx, g->col, g->row) & allowed;
+    for (int k = 1; k < GRID_FMT_COUNT; k++) {
+        int f = (g->fmt + k) % GRID_FMT_COUNT;
+        if (ok & GRID_BIT(f)) return f;
+    }
+    return -1;
+}
+
 void grid_rect(const grid_widget_t *g, int w, int h, int *rx, int *ry, int *rw, int *rh)
 {
     int c0 = g->col, c1 = g->col + grid_fmt_cols(g->fmt), r0 = g->row, r1 = g->row + grid_fmt_rows(g->fmt);

@@ -23,6 +23,7 @@ UI_FILES = {
     "arrow_fill": "arrow-fill", "arrow_stroke": "arrow-stroke", "arrow_halo": "arrow-halo",
     "plus": "plus", "minus": "minus", "bolt": "bolt", "bolt_halo": "bolt-halo", "backspace": "backspace",
     "pin": "pin", "pinoff": "pin-off", "check": "check", "info": "info", "warn": "warning-triangle", "sdcard": "sd-card", "undo": "undo",
+    "edit": "edit", "resize": "resize", "move": "move",
 }
 # Bike icons are the owner's own SVGs (assets/bike-icons/, filled shapes in currentColor); name -> file
 BIKE_FILES = {"road": "strada", "gravel": "gravel", "mtb": "mtb", "trek": "cicloturismo"}
@@ -33,7 +34,7 @@ ICONS = [("usb", 48), ("refresh", 22), ("nav", 14), ("pause", 48), ("gps", 14), 
          ("trek", 30), ("lock", 14), ("lock", 17), ("unlock", 30),
          ("pause", 17), ("map", 17), ("map", 30), ("gps", 22), ("bike", 17), ("gravel", 17), ("flag", 17), ("bt", 17), ("wifi", 17), ("phone_wifi", 17), ("heart", 17), ("speaker", 17), ("speaker", 22), ("mute", 22), ("mount", 17), ("globe", 17), ("brightness", 17), ("brightness", 22), ("sun", 22), ("moon", 22), ("themeauto", 22), ("lock", 22), ("wifi", 22), ("power", 22), ("power", 17), ("user", 17), ("batt", 17), ("bell", 17),
          ("trash", 32), ("undo", 32), ("check", 32), ("warn", 32), ("info", 32), ("sdcard", 32), ("flag", 32), ("warn", 22),
-         ("plus", 22), ("minus", 22), ("bolt", 14), ("bolt_halo", 14), ("backspace", 22), ("check", 17), ("pin", 22), ("pinoff", 22), ("route", 22), ("sens", 22),
+         ("plus", 22), ("minus", 22), ("bolt", 14), ("bolt_halo", 14), ("backspace", 22), ("check", 17), ("pin", 22), ("pinoff", 22), ("route", 22), ("sens", 22), ("edit", 22), ("resize", 22), ("move", 22),
          ("arrow_fill", 30), ("arrow_stroke", 30), ("arrow_halo", 30),
          ("poi_water", 18), ("poi_bar", 18), ("poi_bike", 18), ("poi_wc", 18), ("poi_shop", 18), ("poi_bed", 18), ("poi_pharm", 18), ("poi_restaurant", 18), ("poi_train", 18)]
 

@@ -204,6 +204,7 @@ static void bikes_build(lv_obj_t *root, int arg);
 static void bike_edit_build(lv_obj_t *root, int idx);
 static void pause_build(lv_obj_t *root, int arg);
 static void diag_build(lv_obj_t *root, int arg);
+static bool edit_deselect(void);
 static void first_lang_build(lv_obj_t *root, int arg);
 
 static void hint_stop(void)
@@ -344,7 +345,7 @@ bool ov_pages_key(uint8_t key, uint8_t evt)
     if (evt == KEY_EVT_CLICK && key == KEY_NEXT_PAGE && !s_dlg) {   /* left key: back */
         if (s_st[s_depth - 1].build == mflow_build) mflow_back();
         else if (s_st[s_depth - 1].build == uflow_build) uflow_back_async(NULL);
-        else async_pop(NULL);   /* as the arrow: the page below shows what arrived meanwhile */
+        else if (!edit_deselect()) async_pop(NULL);   /* as the arrow: the page below shows what arrived meanwhile */
     }
     return true;
 }
@@ -3597,7 +3598,6 @@ static void st_row(lv_obj_t *list, int id)
 static void page_edit_build(lv_obj_t *root, int page);
 static void models_build(lv_obj_t *root, int page);
 static void field_pick_build(lv_obj_t *root, int arg);
-static void riq_build(lv_obj_t *root, int page);
 static void move_build(lv_obj_t *root, int page);
 
 static const char *page_name(int page, char *b, size_t n)
@@ -3638,12 +3638,28 @@ static void pages_of(int act, page_cfg_t out[CFG_PAGES])
     else if (!ov_actpages_load(ov_profile(act)->id, out)) ov_actpages_factory(out);
 }
 
+static lv_timer_t *s_save_later;   /* a change not saved yet: pages_changed_soon() */
+
 static void pages_changed(int page)
 {
+    if (s_save_later) { lv_timer_delete(s_save_later); s_save_later = NULL; }   /* it goes with this one */
     if (page == CFG_PAGES) ov_climbpage_save(ov_profile(s_pg_act)->id, &s_cl);
     else if (s_pg_act == ov_profile_current()) config_save();
     else ov_actpages_save(ov_profile(s_pg_act)->id, s_pg_copy);
 }
+
+/* several taps in a row (the format) are one write to the eMMC: it waits until they stop, or the page closes */
+#define SAVE_LATER_MS 1500
+static void save_later_cb(lv_timer_t *t) { pages_changed((int)(intptr_t)lv_timer_get_user_data(t)); }
+
+static void pages_changed_soon(int page)
+{
+    if (s_save_later) lv_timer_reset(s_save_later);
+    else s_save_later = lv_timer_create(save_later_cb, SAVE_LATER_MS, (void *)(intptr_t)page);
+    if (!s_save_later) pages_changed(page);
+}
+
+void ov_pages_save_now(void) { if (s_save_later) save_later_cb(s_save_later); }
 
 static void page_en_cb(lv_event_t *e)
 {
@@ -3659,7 +3675,8 @@ static datapage_t s_dp_edit;
 static int s_pick_cat = -1;   /* category chip chosen in the field picker */
 
 static page_cfg_t s_undo;   /* the page as the editor found it: the undo arrow puts it back */
-static int s_sel;           /* the widget the "Riquadro" screen is about */
+static int s_sel = -1;      /* the chosen widget: yellow frame, and the strip acts on it; -1: none */
+static uint8_t s_sel_fmt;   /* its format when it was chosen: always offered again, also one no longer in the list */
 /* what the field picker chooses for: a widget's data (idx >= 0) or a new widget on the free cell (col,row) */
 static struct { int page, idx, col, row; } s_pick;
 
@@ -3669,12 +3686,12 @@ static bool page_same(const page_cfg_t *a, const page_cfg_t *b)
 }
 
 static void field_pick_async(void *u) { (void)u; s_pick_cat = -1; push(field_pick_build, s_pick.page, NULL, page_closed); }
-static void riq_open_async(void *u) { push(riq_build, (int)(intptr_t)u, NULL, page_closed); }
 
 static void edit_cell_cb(datapage_t *dp, int cell, void *ctx)
 {
     (void)dp;
-    int page = (int)(intptr_t)ctx;
+    int page = (int)(intptr_t)ctx, was = s_sel;
+    s_sel = -1;
     if (cell < 0) {   /* a free cell: pick the data of a new widget */
         int k = -1 - cell;
         s_pick.page = page; s_pick.idx = -1; s_pick.col = k % GRID_COLS; s_pick.row = k / GRID_COLS;
@@ -3683,8 +3700,8 @@ static void edit_cell_cb(datapage_t *dp, int cell, void *ctx)
         s_pick.page = page; s_pick.idx = cell;
         lv_async_call(field_pick_async, NULL);
     } else {
-        s_sel = cell;
-        lv_async_call(riq_open_async, ctx);
+        if (cell != was) { s_sel = cell; s_sel_fmt = edit_page(page)->w[cell].fmt; }   /* a second tap lets it go */
+        lv_async_call(async_rebuild, NULL);
     }
 }
 
@@ -3720,8 +3737,25 @@ static lv_obj_t *edit_key(lv_obj_t *bar, int slot, const lv_image_dsc_t *ic, lv_
     return b;
 }
 
+/* the same with a word under the icon, when the word fits the area in this language */
+static lv_obj_t *edit_key_word(lv_obj_t *bar, int slot, const lv_image_dsc_t *ic, const char *word, lv_event_cb_t cb, void *ud)
+{
+    lv_obj_t *b = edit_key(bar, slot, ic, cb, ud);
+    lv_obj_t *l = lbl(b, &lv_font_montserrat_12, &theme_st_text);
+    lv_label_set_text(l, word);
+    lv_obj_update_layout(l);
+    if (lv_obj_get_width(l) > EDIT_KEY_W - 2) {
+        lv_obj_delete(l);
+    } else {
+        lv_obj_align(lv_obj_get_child(b, 0), LV_ALIGN_TOP_MID, 0, 4);
+        lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -2);
+    }
+    return b;
+}
+
 static void page_edit_close(void)
 {
+    if (!s_in_rebuild) ov_pages_save_now();
     datapage_delete(&s_dp_edit);
     page_closed();
 }
@@ -3734,8 +3768,52 @@ static void undo_cb(lv_event_t *e)
     lv_async_call(async_rebuild, NULL);
 }
 
-/* The page itself, as it looks in a ride, with a strip of controls under it. A tap on a widget opens its screen, a tap
- * on a free cell ("+") picks the data of a new widget. */
+/* the left key lets the chosen widget go before it leaves the page; false: nothing was chosen */
+static bool edit_deselect(void)
+{
+    if (!s_depth || s_st[s_depth - 1].build != page_edit_build || s_sel < 0) return false;
+    s_sel = -1;
+    rebuild_top();
+    return true;
+}
+
+/* ---- the strip of the chosen widget: data, format, move, delete ---- */
+
+static void sel_data_cb(lv_event_t *e)
+{
+    if (s_sel < 0) return;
+    s_pick.page = (int)(intptr_t)lv_event_get_user_data(e);
+    s_pick.idx = s_sel;
+    lv_async_call(field_pick_async, NULL);
+}
+
+/* each tap: the next format that fits where the widget stands, then again from the first */
+static void sel_format_cb(lv_event_t *e)
+{
+    int page = (int)(intptr_t)lv_event_get_user_data(e);
+    page_cfg_t *p = edit_page(page);
+    if (s_sel < 0 || s_sel >= p->n) return;
+    const grid_widget_t *g = &p->w[s_sel];
+    int f = grid_next_fmt(p, s_sel, field_offers(g->field) | GRID_BIT(s_sel_fmt));
+    if (f < 0) { ui_toast_icon(UI_TOAST_INFO, "Libera spazio accanto"); return; }
+    if (grid_set_format(p, s_sel, f)) pages_changed_soon(page);
+    lv_async_call(async_rebuild, NULL);
+}
+
+static void sel_move_async(void *u) { push(move_build, (int)(intptr_t)u, NULL, page_edit_close); }
+static void sel_move_cb(lv_event_t *e) { lv_async_call(sel_move_async, lv_event_get_user_data(e)); }
+
+static void sel_delete_cb(lv_event_t *e)
+{
+    int page = (int)(intptr_t)lv_event_get_user_data(e);
+    grid_remove(edit_page(page), s_sel);
+    s_sel = -1;
+    pages_changed(page);
+    lv_async_call(async_rebuild, NULL);
+}
+
+/* The page itself, as it looks in a ride, with a strip of controls under it. A tap on a widget chooses it and the strip
+ * becomes its own, a tap on a free cell ("+") picks the data of a new widget. */
 static void page_edit_build(lv_obj_t *root, int page)
 {
     page_cfg_t *p = edit_page(page);
@@ -3746,6 +3824,16 @@ static void page_edit_build(lv_obj_t *root, int page)
 
     void *ud = (void *)(intptr_t)page;
     lv_obj_t *bar = edit_bar(root);
+    if (s_sel >= p->n) s_sel = -1;
+    if (s_sel >= 0) {
+        datapage_highlight(&s_dp_edit, s_sel);
+        edit_key_word(bar, 0, &ov_icon_edit_22, "Dato", sel_data_cb, ud);
+        edit_key_word(bar, 1, &ov_icon_resize_22, "Formato", sel_format_cb, ud);
+        edit_key_word(bar, 2, &ov_icon_move_22, "Sposta", sel_move_cb, ud);
+        lv_obj_t *del = edit_key(bar, 3, &ov_icon_trash_22, sel_delete_cb, ud);
+        lv_obj_set_style_image_recolor(lv_obj_get_child(del, 0), theme_status(TS_RED), 0);
+        return;
+    }
     edit_key(bar, 0, &ov_icon_back_22, back_cb, NULL);
     edit_key(bar, 1, &ov_icon_undo_32, page_same(p, &s_undo) ? NULL : undo_cb, ud);
 
@@ -3769,111 +3857,9 @@ static void page_edit_build(lv_obj_t *root, int page)
     lv_obj_center(sw);
 }
 
-/* ---- one widget: its data, its format, move, delete ---- */
-
-/* a 30 x 60 picture of the grid: the other widgets in grey, this one as it would be in format f */
-#define MINI_W 30
-#define MINI_H 60
-static lv_obj_t *mini_page(lv_obj_t *parent, const page_cfg_t *p, int skip, grid_widget_t g, bool fits, bool current)
-{
-    lv_obj_t *m = plain(parent);
-    lv_obj_set_size(m, MINI_W, MINI_H);
-    lv_obj_add_style(m, &theme_st_panel, 0);
-    lv_obj_set_style_bg_opa(m, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(m, 3, 0);
-    lv_obj_set_style_border_width(m, 1, 0);
-    lv_obj_set_style_border_color(m, theme_colors()->line, 0);
-    for (int i = 0; i <= p->n; i++) {   /* the widgets, then this one on top */
-        if (i == skip) continue;
-        bool me = i == p->n;
-        grid_widget_t w = me ? g : p->w[i];
-        int cw = (MINI_W - 2) / GRID_COLS, rh = (MINI_H - 2) / GRID_ROWS;
-        lv_obj_t *r = plain(m);
-        lv_obj_set_pos(r, w.col * cw, w.row * rh);
-        lv_obj_set_size(r, grid_fmt_cols(w.fmt) * cw - 1, grid_fmt_rows(w.fmt) * rh - 1);
-        lv_obj_set_style_radius(r, 2, 0);
-        lv_obj_set_style_bg_opa(r, me && !fits ? LV_OPA_30 : LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(r, me ? (current ? theme_colors()->accent : theme_colors()->fg) : theme_colors()->line, 0);
-    }
-    return m;
-}
-
-static void riq_format_cb(lv_event_t *e)
-{
-    int v = (int)(intptr_t)lv_event_get_user_data(e);   /* page << 8 | format */
-    if (grid_set_format(edit_page(v >> 8), s_sel, v & 255)) pages_changed(v >> 8);
-    lv_async_call(async_rebuild, NULL);
-}
-
-static void riq_data_async(void *u) { s_pick_cat = -1; push(field_pick_build, (int)(intptr_t)u, NULL, page_closed); }
-static void riq_data_cb(lv_event_t *e)
-{
-    int page = (int)(intptr_t)lv_event_get_user_data(e);
-    s_pick.page = page; s_pick.idx = s_sel;
-    lv_async_call(riq_data_async, (void *)(intptr_t)page);
-}
-
-static void riq_move_async(void *u) { push(move_build, (int)(intptr_t)u, NULL, page_edit_close); }
-static void riq_move_cb(lv_event_t *e) { lv_async_call(riq_move_async, lv_event_get_user_data(e)); }
-
-static void riq_delete_cb(lv_event_t *e)
-{
-    int page = (int)(intptr_t)lv_event_get_user_data(e);
-    grid_remove(edit_page(page), s_sel);
-    pages_changed(page);
-    lv_async_call(async_pop, NULL);
-}
-
-static void riq_build(lv_obj_t *root, int page)
-{
-    page_cfg_t *p = edit_page(page);
-    title_bar(root, "Riquadro");
-    if (s_sel < 0 || s_sel >= p->n) return;
-    const grid_widget_t *g = &p->w[s_sel];
-    lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
-    row_as_is(val_row(list, "Dato", "", "", riq_data_cb, (void *)(intptr_t)page), 1, field_name(g->field));
-
-    lv_label_set_text(lbl(list, &lv_font_montserrat_12, &theme_st_muted), "Formato");
-    lv_obj_t *row = plain(list);
-    lv_obj_set_size(row, LV_PCT(100), MINI_H + 20);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    grid_mask_t allowed = field_offers(g->field) | GRID_BIT(g->fmt), fits = grid_fit_mask(p, s_sel, g->col, g->row);
-    for (int f = 0; f < GRID_FMT_COUNT; f++) {
-        if (!(allowed & GRID_BIT(f))) continue;
-        bool ok = fits & GRID_BIT(f), cur = f == g->fmt;
-        lv_obj_t *chip = plain(row);
-        lv_obj_set_size(chip, MINI_W, MINI_H + 20);   /* seven fit in the row: a placeholder takes every format */
-        lv_obj_set_flex_flow(chip, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_flex_align(chip, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_row(chip, 3, 0);
-        if (ok && !cur) {
-            lv_obj_add_flag(chip, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_add_event_cb(chip, riq_format_cb, LV_EVENT_CLICKED, (void *)(intptr_t)(page << 8 | f));
-        }
-        mini_page(chip, p, s_sel, (grid_widget_t){ g->field, g->col, g->row, (uint8_t)f }, ok, cur);
-        lv_obj_t *l = lbl(chip, &lv_font_montserrat_12, ok ? &theme_st_text : &theme_st_muted);
-        lv_label_set_text(l, grid_fmt_name(f));
-    }
-
-    lv_obj_t *btns = plain(list);
-    lv_obj_set_size(btns, LV_PCT(100), BTN_H);
-    lv_obj_set_flex_flow(btns, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(btns, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_width(ov_button(btns, B_SOFT, NULL, "Sposta", BTN_H, riq_move_cb, (void *)(intptr_t)page), 106);
-    lv_obj_set_width(ov_button(btns, B_RED, NULL, "Elimina", BTN_H, riq_delete_cb, (void *)(intptr_t)page), 106);   /* no icon: the longest words need the room */
-}
-
 /* ---- move: the page without the widget, the cells where it fits lit; a tap on one puts it there ---- */
 static page_cfg_t s_mv;
 static grid_widget_t s_mv_w;
-
-static void move_done_async(void *u)
-{
-    (void)u;
-    pop();   /* this screen and the one of the widget */
-    pop();
-}
 
 static void move_cell_cb(datapage_t *dp, int cell, void *ctx)
 {
@@ -3885,8 +3871,9 @@ static void move_cell_cb(datapage_t *dp, int cell, void *ctx)
     if (!(grid_fit_mask(&t, -1, col, row) & GRID_BIT(s_mv_w.fmt))) { ui_toast_icon(UI_TOAST_INFO, "Non entra qui"); return; }
     t.w[t.n++] = (grid_widget_t){ s_mv_w.field, (uint8_t)col, (uint8_t)row, s_mv_w.fmt };
     *edit_page(page) = t;
+    s_sel = t.n - 1;   /* still the chosen one, in its new place */
     pages_changed(page);
-    lv_async_call(move_done_async, NULL);
+    lv_async_call(async_pop, NULL);
 }
 
 static void move_build(lv_obj_t *root, int page)
@@ -3916,7 +3903,7 @@ static void move_build(lv_obj_t *root, int page)
     lv_obj_align(hint, LV_ALIGN_LEFT_MID, EDIT_KEY_W, 0);
 }
 
-static void pages_set_async_page(void *u) { s_undo = *edit_page((int)(intptr_t)u); push(page_edit_build, (int)(intptr_t)u, NULL, page_edit_close); }
+static void pages_set_async_page(void *u) { s_sel = -1; s_undo = *edit_page((int)(intptr_t)u); push(page_edit_build, (int)(intptr_t)u, NULL, page_edit_close); }
 static void page_open_cb(lv_event_t *e) { lv_async_call(pages_set_async_page, lv_event_get_user_data(e)); }
 
 static void pages_copy_open_cb(lv_event_t *e);
@@ -3984,7 +3971,7 @@ static void pages_menu_async(void *u)
 static void pages_menu_cb(lv_event_t *e) { lv_async_call(pages_menu_async, lv_event_get_user_data(e)); }
 
 /* ---- the climb page of one activity: Settings > Activities > one > Climb page ---- */
-static void climb_edit_async(void *u) { (void)u; s_undo = *edit_page(CFG_PAGES); push(page_edit_build, CFG_PAGES, NULL, page_edit_close); }
+static void climb_edit_async(void *u) { (void)u; s_sel = -1; s_undo = *edit_page(CFG_PAGES); push(page_edit_build, CFG_PAGES, NULL, page_edit_close); }
 static void climb_edit_cb(lv_event_t *e) { (void)e; lv_async_call(climb_edit_async, NULL); }
 
 static void climb_copy_ok(int src_act)
@@ -4106,20 +4093,13 @@ static void models_build(lv_obj_t *root, int page)
     }
 }
 
-/* the widget is gone, its cells are free: back to the page, past the screen of that widget if it is open */
-static void field_gone_async(void *u)
-{
-    (void)u;
-    pop();
-    if (s_depth && s_st[s_depth - 1].build == riq_build) pop();
-}
-
+/* the widget goes, its cells are free: back to the page */
 static void field_remove(void)
 {
     grid_remove(edit_page(s_pick.page), s_pick.idx);
     pages_changed(s_pick.page);
-    s_pick_cat = -1;
-    lv_async_call(field_gone_async, NULL);
+    s_pick_cat = s_sel = -1;
+    lv_async_call(async_pop, NULL);
 }
 
 static void field_remove_cb(lv_event_t *e) { (void)e; field_remove(); }
@@ -4152,6 +4132,7 @@ static void field_set_cb(lv_event_t *e)
     }
     if (!ok) { ui_toast_icon(UI_TOAST_INFO, "Non c'\xC3\xA8 posto per questo dato qui"); return; }
     *pg = t;
+    if (s_sel >= 0) { s_sel = idx; s_sel_fmt = t.w[idx].fmt; }   /* the chosen widget stays chosen, even if one before it went */
     pages_changed(s_pick.page);
     s_pick_cat = -1;
     lv_async_call(async_pop, NULL);

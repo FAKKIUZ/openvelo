@@ -31,5 +31,6 @@ bool ov_pages_sensor_lost(bool riding, char *out, unsigned n);
 bool ov_pages_active(void);
 bool ov_pages_news_open(void);   /* the window of a new version is over Home: the left key closes it */
 void ov_pages_close_all(void);
+void ov_pages_save_now(void);   /* before the power goes: writes a page change that is still waiting. With the ui lock held */
 /* Physical keys while a page is open. Returns true when the key was used (the left key goes back). */
 bool ov_pages_key(uint8_t key, uint8_t evt);

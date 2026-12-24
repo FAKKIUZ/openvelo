@@ -55,6 +55,10 @@ bool grid_move(grid_page_t *p, int idx, int col, int row);
  * allowed, else the nearest area, else the same columns. -1 when none fits. Use it when the data changes. */
 int grid_nearest_fmt(const grid_page_t *p, int idx, grid_mask_t allowed);
 
+/* The format after the widget's own, in enum order and round again, among `allowed` that fits where it stands; -1 when
+ * there is no other. */
+int grid_next_fmt(const grid_page_t *p, int idx, grid_mask_t allowed);
+
 /* Pixel rectangle of a widget in an area of w x h pixels: no gaps and no overlaps between neighbours. */
 void grid_rect(const grid_widget_t *g, int w, int h, int *rx, int *ry, int *rw, int *rh);
 

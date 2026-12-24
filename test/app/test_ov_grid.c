@@ -105,6 +105,15 @@ int main(void)
     assert(grid_nearest_fmt(&n, 0, GRID_BIT(GRID_2x5)) == -1);                          /* does not fit */
     assert(grid_nearest_fmt(&n, 7, GRID_ALL) == -1);
 
+    /* the next format: in order, round again, never one that does not fit */
+    grid_page_t nx = { .enabled = 1, .n = 2, .w = { { 1, 0, 0, GRID_1x1 }, { 1, 0, 2, GRID_2x3 } } };
+    assert(grid_next_fmt(&nx, 0, GRID_ALL) == GRID_2x1);
+    assert(grid_next_fmt(&nx, 0, GRID_ALL & ~GRID_BIT(GRID_2x1)) == GRID_1x2);
+    nx.w[0].fmt = GRID_2x2;
+    assert(grid_next_fmt(&nx, 0, GRID_ALL) == GRID_1x1);                                  /* 2x3 and more hit the one below */
+    assert(grid_next_fmt(&nx, 0, GRID_BIT(GRID_2x2) | GRID_BIT(GRID_2x3)) == -1);         /* no other */
+    assert(grid_next_fmt(&nx, 2, GRID_ALL) == -1 && grid_next_fmt(&nx, -1, GRID_ALL) == -1);
+
     /* pixels: five rows of an area tile it exactly, whatever its size */
     for (int h = 250; h <= 292; h++) {
         grid_page_t t = page_of(model_named("Tutto piccolo"));

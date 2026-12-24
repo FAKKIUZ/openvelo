@@ -6,8 +6,10 @@
 No maps needed; the cases run at the same time. Standard library only. SPDX-License-Identifier: GPL-3.0-or-later
 """
 import os
+import struct
 import sys
 import threading
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import guide_shots as g
@@ -31,14 +33,18 @@ def undo(raw): return page(raw) and dark(raw, 72, 108, 282, 316) > 40
 def no_undo(raw): return page(raw) and dark(raw, 72, 108, 282, 316) < 10
 def is_on(raw): return page(raw) and blue(raw, 192, 206, 290, 306) > 0.5
 def is_off(raw): return page(raw) and blue(raw, 188, 234, 286, 310) < 0.05
-def widget(raw): return not page(raw) and p.red(raw, 250, 290) > 500    # Delete, on the screen of one widget
+def widget(raw): return not page(raw) and p.red(raw, 286, 312) > 10     # the strip of the chosen widget: the red bin
+
+
+def frame(raw, x0, x1, y0, y1):                        # yellow pixels: the frame of the chosen widget
+    return sum(1 for y in range(y0, y1) for x in range(x0, x1) if (lambda c: c[0] > 27 and c[1] > 45 and c[2] < 8)(g.px(raw, x, y)))
 
 
 def rows(raw):                                         # pixels of a line between cells, in the first two rows (first at 77)
     return sum(1 for y in range(70, 84) if all(abs(g.px(raw, x, y)[0] - g.px(raw, 10, 50)[0]) > 1 for x in range(8, 40, 4)))
 
 
-def open_activity(s):                                  # Settings > Activities > Road, its last rows
+def open_activity(s, y=110):                           # Settings > Activities > Road (or the one at y), its last rows
     s.cmd("t 1")
     s.wait(50)                                         # boot screen
     s.english()
@@ -47,7 +53,7 @@ def open_activity(s):                                  # Settings > Activities >
     s.drag(120, 280, 120, 60)
     s.tap(120, 260)                                    # Settings
     s.tap(120, 211)                                    # Activities
-    s.tap(120, 110)                                    # Road
+    s.tap(120, y)
     s.drag(120, 280, 120, 60)
 
 
@@ -62,7 +68,7 @@ def free_cell(s):                                      # delete, then "+": first
     open_page(s, 95)
     s.tap(60, 200)
     s.until("the widget", widget)
-    s.tap(170, 270)
+    s.tap(210, 298)
     s.until("the page after Delete", undo)
     s.tap(60, 200)
     s.until("the list, first category", first)
@@ -82,7 +88,7 @@ def model_place(s):                                    # the "+" of a model lead
     s.tap(120, 133)
     s.until("the page after the choice", page)
     s.tap(60, 60)
-    s.until("a filled place opens its screen", widget)
+    s.until("a filled place is chosen", widget)
 
 
 def empty_place(s):                                    # the bin of an empty place frees its cells, without filling it
@@ -115,7 +121,7 @@ def last_category(s):                                  # Time of Day is in the l
     open_page(s, 157)
     s.tap(120, 60)
     s.until("the widget", widget)
-    s.tap(120, 95)
+    s.tap(30, 298)                                     # Data
     s.until("the last category", lambda r: picker(r) and chip(r, 180, 224))
     for _ in range(3):
         s.drag(120, 300, 120, 120)
@@ -141,17 +147,155 @@ def strip(s):                                          # the whole areas work, a
 def move(s):                                           # Move: the arrow goes back to the widget, a free cell takes it
     open_page(s, 95)
     s.tap(60, 200)
-    s.tap(170, 270)                                    # a free cell to move to
+    s.tap(210, 298)                                    # a free cell to move to
     s.tap(60, 250)
-    s.tap(60, 270)
+    s.tap(150, 298)
     s.until("the lit cells", lambda r: not page(r) and blue(r, 0, 120, 176, 178) > 0.8)
     s.tap(56, 316)
     s.until("the widget again", widget)
-    s.tap(60, 270)
+    s.tap(150, 298)
     s.tap(60, 200)
-    s.until("the page after the move", undo)
+    s.until("the widget in its new place", lambda r: widget(r) and frame(r, 0, 120, 176, 228) > 200)
+
+
+def choose(s):                                         # a tap chooses, a second one or the left key lets it go
+    open_page(s, 95)
     s.tap(60, 200)
-    s.until("the widget in its new place", widget)
+    s.until("chosen", lambda r: widget(r) and frame(r, 0, 120, 176, 228) > 200)
+    s.tap(180, 250)
+    s.until("another one", lambda r: widget(r) and frame(r, 120, 240, 226, 276) > 200 and frame(r, 0, 118, 176, 224) == 0)
+    s.tap(180, 250)
+    s.until("none, nothing changed", no_undo)
+    s.tap(60, 200)
+    s.until("chosen", widget)
+    s.cmd("k 1 0")                                     # left key
+    s.until("none, still on the page", no_undo)
+    s.cmd("k 1 0")
+    s.until("the list of pages", lambda r: not page(r) and not widget(r))
+
+
+def formats(s):                                        # Format: the next one that fits, round again
+    open_page(s, 95)
+    s.tap(150, 298)
+    s.tap(45, 130)                                     # Empty
+    s.tap(60, 60)
+    s.tap(120, 133)                                    # Speed, in the format it likes best
+    s.tap(60, 60)
+    s.until("chosen", widget)
+    five_formats(s)
+
+
+def five_formats(s):                                   # six looks at the chosen widget, five taps on Format between them
+    seen = []
+    for _ in range(6):
+        r = s.step()
+        seen.append((frame(r, 0, 240, 28, 276), frame(r, 122, 240, 28, 276) > 0))
+        s.tap(90, 298)
+    s.until("still chosen", widget)
+    if len(set(seen)) != 5 or seen[0] != seen[5]:      # 1x1 2x1 1x2 2x2 2x3
+        raise AssertionError("formats: %s" % seen)
+
+
+def saved(s):                                          # when the settings (two copies) were last written
+    d = os.path.join(s.tmp.name, "openvelo/config")
+    return max(os.stat(os.path.join(d, f)).st_mtime_ns for f in os.listdir(d) if f.startswith("settings-"))
+
+
+def saves(s):                                          # quick taps on Format are one write, after the last one or on leaving
+    open_page(s, 95)
+    s.tap(150, 298)
+    s.tap(45, 130)                                     # Empty
+    s.tap(60, 60)
+    s.tap(120, 133)                                    # Speed
+    s.tap(60, 60)
+    s.until("chosen", widget)
+    before = saved(s)
+    for _ in range(4):
+        s.press(90, 298)
+        s.wait(3)
+    if saved(s) != before:
+        raise AssertionError("written at every tap")
+    s.until("one write after the last tap", lambda r: saved(s) != before)
+    once = saved(s)
+    s.wait(25)
+    if saved(s) != once:
+        raise AssertionError("written twice")
+    s.press(90, 298)
+    s.wait(2)
+    s.cmd("k 1 0")                                     # left key twice: none chosen, out of the page
+    s.wait(2)
+    s.cmd("k 1 0")
+    s.wait(2)
+    if saved(s) == once:
+        raise AssertionError("leaving the page did not save")
+
+
+def power_off(s):                                      # a format not written yet is written before the power goes
+    open_page(s, 95)
+    s.tap(120, 150)
+    s.tap(210, 298)                                    # room under the first widget
+    s.tap(120, 60)
+    s.until("chosen", widget)
+    before = saved(s)
+    s.press(90, 298)
+    s.wait(2)
+    if saved(s) != before:
+        raise AssertionError("written at once: the test proves nothing")
+    s.cmd("k 0 1")                                     # power key held, then pressed: off
+    s.cmd("k 0 0")
+    s.step()
+    if saved(s) == before:
+        raise AssertionError("not written before the power went")
+
+
+def old_format(s):                                     # a clock in 2x3, no longer offered, keeps that format among its choices
+    open_activity(s, 164)                              # Gravel: not in use, its pages are read again from their file
+    s.tap(120, 215)                                    # Data pages
+    s.tap(120, 95)
+    s.tap(120, 150)
+    s.tap(210, 298)                                    # room under the first widget
+    s.tap(120, 60)
+    s.tap(90, 298)                                     # Speed: 2x2 to 2x3
+    s.until("2x3", lambda r: widget(r) and frame(r, 0, 240, 160, 178) > 200)
+    s.tap(120, 60)
+    d = os.path.join(s.tmp.name, "openvelo/config")
+    names = [os.path.join(d, f) for f in os.listdir(d) if f.startswith("pages-gravel-")]
+    path = max(names, key=lambda f: struct.unpack_from("<I", open(f, "rb").read(), 4)[0])   # the newest of the two copies
+    b = bytearray(open(path, "rb").read())             # magic, seq, len, crc (ov_slot.c); version, enabled, n, first widget
+    if b[19:23] != bytes((8, 0, 0, 4)):
+        raise AssertionError("not the speed in 2x3: %s" % b[16:23].hex())
+    b[19] = 1                                          # FIELD_TIME_OF_DAY
+    struct.pack_into("<I", b, 12, zlib.crc32(b[4:12] + b[16:]))
+    with open(path, "wb") as f:
+        f.write(b)
+    s.tap(30, 298)                                     # back, and out of the data pages: they are read again
+    s.cmd("k 1 0")
+    s.wait(10)
+    s.tap(120, 215)
+    s.tap(120, 95)
+    s.tap(120, 60)
+    s.until("the clock in 2x3", lambda r: widget(r) and frame(r, 0, 240, 160, 178) > 200)
+    five_formats(s)
+
+
+def climb_unique(s):                                   # climb page: the profile, one per page, moves to the chosen widget
+    open_activity(s)
+    s.tap(120, 269)                                    # Climb page
+    s.tap(120, 95)                                     # Edit
+    for x, y in ((180, 50), (60, 100), (180, 100)):    # room around the first widget
+        s.tap(x, y)
+        s.tap(210, 298)
+    s.tap(60, 50)
+    s.until("chosen", widget)
+    s.tap(150, 298)                                    # Move, one row down: now it is the last of the page
+    s.tap(60, 100)
+    s.until("chosen in its new place", lambda r: widget(r) and frame(r, 0, 120, 77, 127) > 200)
+    s.tap(30, 298)                                     # Data: opens on Climb
+    s.until("the list", picker)
+    for _ in range(2):
+        s.drag(120, 300, 120, 120)
+    s.tap(120, 285)                                    # Climb profile, the last one
+    s.until("the profile, still chosen", lambda r: widget(r) and frame(r, 122, 240, 77, 180) > 200 and frame(r, 0, 240, 180, 276) == 0)
 
 
 def run(case, bad):
@@ -168,7 +312,7 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (free_cell, model_place, empty_place, climb_page, last_category, strip, move)]
+    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (free_cell, model_place, empty_place, climb_page, last_category, strip, move, choose, formats, saves, climb_unique, power_off, old_format)]
     for j in jobs:
         j.start()
     for j in jobs:

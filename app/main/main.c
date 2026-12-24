@@ -152,9 +152,15 @@ static void enter_usb_mode(void)
 static void power_off(void)
 {
     ESP_LOGI(TAG, "power off");
+    bool ui_ok = ui_lock_for(1000);   /* a stuck screen must not keep the unit on */
+    if (ui_ok) {
+        ov_pages_save_now();
+        ui_unlock();
+    }
     ov_beep_alert(OV_TONE_POWER_OFF);
     vTaskDelay(pdMS_TO_TICKS(500));   /* the tone is sent to the nRF before it cuts the power */
-    ride_end();
+    if (ui_ok) ride_end();
+    else tracklog_stop();   /* the ride is saved all the same; ride_end() would wait for the screen */
     dbglog_shutdown();
     usb_phy_route_to_serial_jtag();
     nrf_link_send_power_off();

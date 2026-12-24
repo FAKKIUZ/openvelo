@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/ui_port.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported unmodified by openvelo; see UPSTREAM.md. */
+ * Modified by openvelo (buzzer, ui_lock_for()); see UPSTREAM.md. */
 /*
  * LVGL 9 glue: display driver on top of lcd.c, tick source, render task and
  * a lock so other tasks can touch widgets.
@@ -192,6 +192,11 @@ esp_err_t ui_port_init(void)
 void ui_lock(void)
 {
     xSemaphoreTakeRecursive(s_lock, portMAX_DELAY);
+}
+
+bool ui_lock_for(uint32_t ms)
+{
+    return xSemaphoreTakeRecursive(s_lock, pdMS_TO_TICKS(ms)) == pdTRUE;
 }
 
 void ui_unlock(void)
