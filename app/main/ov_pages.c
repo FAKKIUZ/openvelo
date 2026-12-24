@@ -4056,7 +4056,7 @@ static void models_build(lv_obj_t *root, int page)
         page_cfg_t pic = { 0 };
         grid_model_apply(m, &pic, NULL, 0, FIELD_MAP, FIELD_CLIMB_PROFILE);
         lv_obj_t *it = plain(grid);
-        lv_obj_set_size(it, 66, 100);
+        lv_obj_set_size(it, GRID_MODEL_W, 100);   /* three in a row */
         lv_obj_add_flag(it, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_set_flex_flow(it, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(it, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -4080,7 +4080,7 @@ static void models_build(lv_obj_t *root, int page)
             if (g->field) lv_obj_set_style_bg_opa(r, LV_OPA_50, 0);
         }
         lv_obj_t *nm = lbl(it, &lv_font_montserrat_12, &theme_st_text);
-        lv_obj_set_width(nm, 66);
+        lv_obj_set_width(nm, LV_PCT(100));
         lv_label_set_long_mode(nm, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_align(nm, LV_TEXT_ALIGN_CENTER, 0);
         lv_label_set_text(nm, grid_model_name(m));

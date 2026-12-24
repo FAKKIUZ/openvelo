@@ -60,6 +60,7 @@ void grid_rect(const grid_widget_t *g, int w, int h, int *rx, int *ry, int *rw, 
 
 /* Models: where to start a page. The kind says what goes in a place. */
 typedef enum { GRID_K_VALUE, GRID_K_MAP, GRID_K_PROFILE } grid_kind_t;
+#define GRID_MODEL_W 70   /* cell of a model in the chooser: the longest word of a name stays whole (test_models_fit) */
 int grid_model_count(void);
 const char *grid_model_name(int model);
 int grid_model_widgets(int model);

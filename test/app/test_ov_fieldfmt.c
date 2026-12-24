@@ -45,6 +45,10 @@ int main(void)
         grid_page_t pg = { .enabled = 1 };
         ov_model_apply(m, &pg, vals, 10);
         assert(ov_pagefmt_valid(&pg) && pg.enabled == 1 && pg.n == grid_model_widgets(m));
+        for (int i = 0; i < grid_model_widgets(m); i++) {   /* every place can hold a number, or already has the map or the climb */
+            field_id_t f = pg.w[i].field == FIELD_MAP || pg.w[i].field == FIELD_CLIMB_PROFILE ? pg.w[i].field : FIELD_DISTANCE;
+            assert(field_formats(f) & GRID_BIT(pg.w[i].fmt));
+        }
     }
     grid_page_t tb = { .enabled = 0 };
     ov_model_apply(grid_model_index("Righe larghe"), &tb, vals, 10);

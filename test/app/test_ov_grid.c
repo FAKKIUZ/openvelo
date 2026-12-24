@@ -35,11 +35,14 @@ int main(void)
     }
     grid_page_t salita = page_of(model_named("Salita"));
     assert(salita.w[4].field == 91 && salita.w[4].fmt == GRID_2x3 && salita.w[0].field == 0);
-    grid_page_t mappa = page_of(model_named("Mappa e dati"));
-    assert(mappa.w[0].field == 90 && mappa.w[0].fmt == GRID_1x2);   /* the map in 1x2, to be tried */
+    grid_page_t mappa = page_of(model_named("Mappa + 4"));
+    assert(mappa.w[0].field == 90 && mappa.w[0].fmt == GRID_2x3);
+    /* the chooser shows them three in a row; the first one is the empty page */
+    assert(grid_model_count() == 9 && !strcmp(grid_model_name(0), "Vuota") && grid_model_widgets(0) == 0);
     uint8_t vals[3] = { 5, 6, 7 };
     grid_page_t tre = { .enabled = 0 };
     assert(grid_model_apply(model_named("Tre blocchi"), &tre, vals, 3, 0, 0) && tre.w[2].field == 7 && tre.enabled == 0);
+    assert(tre.n == 3 && tre.w[0].fmt == GRID_2x3 && tre.w[1].fmt == GRID_2x1 && tre.w[2].fmt == GRID_2x1);   /* a big one over two rows */
     assert(!grid_model_apply(-1, &tre, NULL, 0, 0, 0) && !grid_model_apply(grid_model_count(), &tre, NULL, 0, 0, 0));
 
     /* validity: out of the grid, overlap, too many widgets */
@@ -82,7 +85,7 @@ int main(void)
     assert(grid_valid(&full) && grid_add(&full, 1, 0, 0, GRID_ALL, GRID_1x1) == -1);
 
     /* format, move, remove */
-    grid_page_t c = page_of(model_named("Grande + mini"));   /* 2x3, 1x1, 1x1, 2x1 */
+    grid_page_t c = { .enabled = 1, .n = 4, .w = { { 1, 0, 0, GRID_2x3 }, { 1, 0, 3, GRID_1x1 }, { 1, 1, 3, GRID_1x1 }, { 1, 0, 4, GRID_2x1 } } };
     assert(!grid_set_format(&c, 1, GRID_1x2));   /* the 2x1 below is in the way */
     assert(!grid_set_format(&c, 1, 99));
     grid_remove(&c, 3);
@@ -96,7 +99,7 @@ int main(void)
     assert(c.n == 2);
 
     /* the format closest to the own one when the data changes */
-    grid_page_t n = page_of(model_named("Grande + medio"));   /* 2x3 over 2x2 */
+    grid_page_t n = { .enabled = 1, .n = 2, .w = { { 1, 0, 0, GRID_2x3 }, { 1, 0, 3, GRID_2x2 } } };
     assert(grid_nearest_fmt(&n, 0, GRID_ALL) == GRID_2x3);                               /* own one allowed */
     assert(grid_nearest_fmt(&n, 0, GRID_BIT(GRID_2x2) | GRID_BIT(GRID_1x1)) == GRID_2x2);
     assert(grid_nearest_fmt(&n, 0, GRID_BIT(GRID_2x5)) == -1);                          /* does not fit */

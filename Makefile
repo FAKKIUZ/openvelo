@@ -31,7 +31,7 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: phone-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+.PHONY: models-fit-test phone-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
 test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test season-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
@@ -426,6 +426,16 @@ mapdraw-test: $(BUILD)/test_mapdraw
 $(BUILD)/test_mapdraw: test/app/test_mapdraw.c app/main/mapview.c app/main/ov_icons.c $(wildcard app/main/*.h firmware/components/*/include/*.h sim/shim/*.h sim/shim/freertos/*.h test/app/mapshot/shim/*.h test/app/mapshot/shim/*/*.h) | $(BUILD)
 	$(CC) -std=gnu11 -O1 -g -D_GNU_SOURCE -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_12=1 -DLV_FONT_MONTSERRAT_20=1 -ffunction-sections -fdata-sections -Wl,--gc-sections -Itest/app/mapshot/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $@ test/app/test_mapdraw.c app/main/ov_icons.c -lm
 
+# The names of the page models in their cells, measured with the real fonts. Needs LVGL, so it runs in `make check`.
+models-fit-test: $(BUILD)/test_models_fit
+	$(BUILD)/test_models_fit
+
+MF_SIZES := 8 12 14 18 20 28 48
+MF_SRCS := test/app/test_models_fit.c app/main/ov_grid.c app/main/ov_tr.c app/main/ui_fonts.c $(wildcard app/main/font_cyrillic_*.c app/main/font_latin_*.c)
+MF_LV := $(addprefix build/deps/lvgl/src/,$(MF_SIZES:%=font/lv_font_montserrat_%.c) font/lv_font.c font/lv_font_fmt_txt.c misc/lv_text.c misc/lv_utils.c)
+$(BUILD)/test_models_fit: $(MF_SRCS) app/main/ov_tr.inc app/main/ov_tr.h app/main/ov_grid.h app/main/ui_fonts.h app/main/l10n.h | $(BUILD)
+	$(CC) -std=gnu11 -O1 -g -Wall -DLV_CONF_SKIP $(MF_SIZES:%=-DLV_FONT_MONTSERRAT_%=1) -ffunction-sections -fdata-sections -Wl,--gc-sections -Iapp/main -isystem build/deps/lvgl -o $@ $(MF_SRCS) $(MF_LV)
+
 $(BUILD)/test_ov_tr_fit: test/app/test_ov_tr_fit.c test/app/lvstub/lvgl.h app/main/ov_tr.c app/main/ov_tr.h app/main/ov_tr.inc app/main/l10n.h | $(BUILD)
 	$(CC) $(CFLAGS) -Itest/app/lvstub -Iapp/main -o $@ test/app/test_ov_tr_fit.c app/main/ov_tr.c
 
@@ -485,7 +495,7 @@ policy: gen-check
 	python3 -B -I tools/ovconfig_check.py samples/openvelo
 	python3 -B -I tools/budget.py
 
-check: test policy mapdraw-test
+check: test policy mapdraw-test models-fit-test
 	$(MAKE) -s -C sim check
 
 # ThreadSanitizer on the registry concurrency test, plus a negative control: without the lock it MUST report a race,
