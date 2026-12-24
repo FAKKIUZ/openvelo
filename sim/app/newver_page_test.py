@@ -106,8 +106,9 @@ def power(s):                                          # "Power off?" opens over
 
 def switched_off(s):
     p.open_connections(s)
-    s.press(200, 205)                                  # automatic updates off
-    s.wait(5)
+    s.until("automatic updates on", p.updates_on)
+    s.press(200, 205)
+    s.until("automatic updates off", lambda r: not p.updates_on(r), 30)
     s.cmd(LEFT)
     s.cmd(LEFT)
     s.cmd(NEW)
