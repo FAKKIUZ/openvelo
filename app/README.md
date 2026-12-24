@@ -29,7 +29,7 @@ written. Follow the [install guide](../docs/guide/install.md), after a [verified
 |---|---|
 | `main.c`, `ui.c`, `ui_port.c`, `ov_boot.c`, `ov_power.c` | start, main screens, display task, power on and off |
 | `ov_home.c`, `ov_pages.c` | Home, and every menu and settings page |
-| `ov_ride.c`, `datapage.c`, `fields.c`, `ov_actpages.c`, `ov_grid.c` | data pages and their fields, per activity |
+| `ov_ride.c`, `datapage.c`, `ov_cell.c`, `fields.c`, `ov_actpages.c`, `ov_grid.c` | data pages, their cells and fields, per activity |
 | `mapview.c`, `mapfile.c`, `mapnames.c`, `ov_townsign.c` | map drawing, Mapsforge reader, names, town sign |
 | `route.c`, `ov_vroute.c`, `ov_nav.c`, `ov_turns.c`, `ov_back.c`, `ov_router.c` | GPX routes, routes of the original firmware, turns, way back to the route |
 | `ov_climb.c`, `ov_climbpage.c` | climbs and waypoints of the route; the search is in `firmware/components/nav` |

@@ -24,7 +24,7 @@ The Home screen shows your totals, the current activity, Sensors, Routes, Traini
 
 ## Data pages
 
-Settings > Activities > the activity > Data pages. Each activity has its own pages. Pages use a grid of cells, each cell shows one value (speed, distance, time, heart rate, cadence, power, altitude, gradient, climb data and more, with current, average and maximum variants). You can add, move and resize cells, start from a model or copy the pages from another activity ("Copy from..."). The climb page, in the same menu, can also go back to its factory layout.
+Settings > Activities > the activity > Data pages. Each activity has its own pages. Pages use a grid of cells, each cell shows one value (speed, distance, time, heart rate, cadence, power, altitude, gradient, climb data and more, with current, average and maximum variants). "--" means that there is no value yet. You can add, move and resize cells, start from a model or copy the pages from another activity ("Copy from..."). The climb page, in the same menu, can also go back to its factory layout.
 
 ## Recording
 
