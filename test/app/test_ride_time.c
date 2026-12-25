@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include "config.h"
 #include "health.h"
+#include "ov_hist.h"
 #include "ride.h"
 #include "stats.h"
 #include "tracklog.h"
@@ -45,6 +46,9 @@ int main(void)
     wait_s(3); ride_pause(); wait_s(4);
     ride_end(); wait_s(9); check(7, 3);            /* ended from the pause */
     stats_reset(); wait_s(9); check(0, 0);
+    int w;
+    stats_update(STAT_POWER, 200); ov_hist_tick(); assert(ov_hist_power(30, &w) && w == 200);
+    ride_start(); assert(!ov_hist_power(30, &w));  /* the average power starts again too */
     puts("PASS: moving time and total time");
     return 0;
 }

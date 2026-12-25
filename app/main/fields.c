@@ -9,6 +9,7 @@
 #include <string.h>
 #include "ov_eta.h"
 #include "ov_goal.h"
+#include "ov_hist.h"
 #include "ov_ride.h"
 #include "units.h"
 #include "esp_timer.h"
@@ -81,6 +82,9 @@ static const struct { field_id_t id; const char *name, *unit; } k_other[] = {
     { FIELD_HR_ZONE_BAR,  "HR zone bar",  "bpm" },
     { FIELD_PWR_ZONE_BAR, "Power zone bar", "W" },
     { FIELD_NEXT_TURN,    "Next turn",    "" },
+    { FIELD_PWR_3S,       "Power 3 s",    "W" },
+    { FIELD_PWR_10S,      "Power 10 s",   "W" },
+    { FIELD_PWR_30S,      "Power 30 s",   "W" },
 };
 #define N_OTHER (sizeof k_other / sizeof k_other[0])
 
@@ -88,7 +92,7 @@ static const struct { field_id_t id; const char *name, *unit; } k_other[] = {
 #define ALL4(st) FIELD_STAT(st, AGG_CUR), FIELD_STAT(st, AGG_AVG), FIELD_STAT(st, AGG_MAX), FIELD_STAT(st, AGG_MIN)
 static const field_id_t k_g_ride[]   = { ALL4(STAT_SPEED), FIELD_SESSION_TIME, FIELD_TOTAL_TIME, FIELD_DISTANCE, FIELD_GOAL, FIELD_CALORIES, FIELD_KCAL_H };
 static const field_id_t k_g_train[]  = { ALL4(STAT_HR), FIELD_HR_ZONE, FIELD_HR_ZONE_BAR, FIELD_ZONE_TIME, FIELD_HR_PCT_MAX, FIELD_HR_PCT_LTHR,
-                                         ALL4(STAT_POWER), FIELD_PWR_ZONE, FIELD_PWR_ZONE_BAR, FIELD_PWR_PCT_FTP, FIELD_PWR_KG, ALL4(STAT_CADENCE) };
+                                         ALL4(STAT_POWER), FIELD_PWR_3S, FIELD_PWR_10S, FIELD_PWR_30S, FIELD_PWR_ZONE, FIELD_PWR_ZONE_BAR, FIELD_PWR_PCT_FTP, FIELD_PWR_KG, ALL4(STAT_CADENCE) };
 static const field_id_t k_g_laps[]   = { FIELD_LAPS, FIELD_LAP_TIME, FIELD_LAP_DIST, FIELD_LAP_SPEED, FIELD_PRELAP_TIME, FIELD_PRELAP_DIST };
 static const field_id_t k_g_climb[]  = { FIELD_CLIMB_PROFILE, FIELD_CLIMB_IN, FIELD_CLIMB_LEFT, FIELD_CLIMB_UP, FIELD_CLIMB_GRADE, FIELD_CLIMB_AVG,
                                          FIELD_CLIMB_NUM, FIELD_CLIMB_CAT, FIELD_ASCENT, ALL4(STAT_ALTITUDE) };
@@ -342,6 +346,14 @@ void field_value(field_id_t id, char *buf, size_t n)
         stat_values_t v;
         stats_get(STAT_POWER, &v);
         if (v.valid && v.live && health_pwr_zones_available()) snprintf(buf, n, "%d", (int)(v.cur * 100 / config_get()->ftp_w + 0.5f));
+        else snprintf(buf, n, "--");
+        break;
+    }
+    case FIELD_PWR_3S:
+    case FIELD_PWR_10S:
+    case FIELD_PWR_30S: {
+        int w;
+        if (ov_hist_power(id == FIELD_PWR_3S ? 3 : id == FIELD_PWR_10S ? 10 : 30, &w)) snprintf(buf, n, "%d", w);
         else snprintf(buf, n, "--");
         break;
     }

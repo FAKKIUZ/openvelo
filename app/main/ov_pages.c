@@ -43,6 +43,7 @@
 #include "config.h"
 #include "gps.h"
 #include "health.h"
+#include "ov_hist.h"
 #include "history.h"
 #include "utc.h"
 #include "fitread.h"
@@ -4897,6 +4898,7 @@ static void stats_do(int unused)
     (void)unused;
     stats_reset();
     health_reset();
+    ov_hist_reset();
     ov_home_refresh();
 }
 static void stats_async(void *u) { (void)u; confirm("Azzerare le statistiche?", "I totali della Home ripartono da zero. Le corse restano.", "Azzera", true, stats_do, 0); }

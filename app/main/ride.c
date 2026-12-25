@@ -1,7 +1,8 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/ride.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (ride_hold, end of the total time); see UPSTREAM.md. */
+ * Modified by openvelo (ride_hold, end of the total time, the averages of ov_hist.c start again); see UPSTREAM.md. */
 #include "esp_log.h"
+#include "ov_hist.h"
 #include "ride.h"
 #include "stats.h"
 #include "tracklog.h"
@@ -47,6 +48,7 @@ void ride_start(void)
     trip_reset();
     trail_reset();
     health_reset();
+    ov_hist_reset();
     if (tracklog_start() != ESP_OK) {
         ESP_LOGW(TAG, "no track file (SD?) - riding without recording");
     }

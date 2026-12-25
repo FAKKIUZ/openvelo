@@ -8,6 +8,8 @@
 typedef struct { int line_height, base_line; } lv_font_t;
 typedef struct { int adv_w, box_w, box_h, ofs_x, ofs_y; } lv_font_glyph_dsc_t;
 typedef struct { uint8_t *data; uint32_t size; } lv_draw_buf_t;
+typedef struct lv_obj_t lv_obj_t;   /* these two only for the prototypes of ov_ride.h */
+typedef void (*lv_event_cb_t)(void *e);
 #define LV_COLOR_FORMAT_A8 0
 #define LV_RESULT_OK 1
 

@@ -69,6 +69,9 @@ enum {
     FIELD_HR_ZONE_BAR,     /* openvelo: the cell draws the zones as a bar (ov_zonebar.c); as a text, the zone */
     FIELD_PWR_ZONE_BAR,
     FIELD_NEXT_TURN,       /* openvelo: not a value: the cell shows the next turn of the route (ov_turncell.c) */
+    FIELD_PWR_3S,          /* openvelo: average power of the last 3, 10 and 30 seconds (ov_hist.c) */
+    FIELD_PWR_10S,
+    FIELD_PWR_30S,
     FIELD_COUNT
 };
 

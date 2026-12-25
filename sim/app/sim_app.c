@@ -34,6 +34,7 @@
 #include "fields.h"
 #include "gps.h"
 #include "health.h"
+#include "ov_hist.h"
 #include "l10n.h"
 #include "mapview.h"
 #include "ov_keys.h"
@@ -540,7 +541,7 @@ int main(int argc, char **argv)
         ui_lock();
         uint32_t now = now_ms();
         if (now - last >= 1000) {   /* the receiver reports once a second */ ride_step((now - last) / 1000.0); last = now; }
-        if (now - last_tick >= 1000) { ui_tick(now / 1000); health_tick(); last_tick = now; }
+        if (now - last_tick >= 1000) { ui_tick(now / 1000); health_tick(); ov_hist_tick(); last_tick = now; }
         lv_timer_handler();
         ui_unlock();
     }
