@@ -56,6 +56,15 @@ def updates_on(raw):                                   # the third row has a swi
     return r < 8 and b > 25
 
 
+def at_rest(s):                                        # the list has stopped: ten frames in a row alike, under the status bar
+    last = []
+    def same(raw):
+        page = raw[g.W * 28 * 2:]
+        last[:] = [page, last[1] + 1 if last and last[0] == page else 1]
+        return last[1] >= 10
+    s.until("a list at rest", same)
+
+
 def open_connections(s):
     s.cmd("t 1")
     s.wait(50)                                         # boot screen
@@ -64,9 +73,11 @@ def open_connections(s):
         s.tap(x, y)
     s.drag(120, 280, 120, 60)
     s.tap(120, 260)                                    # Settings
-    s.drag(120, 280, 120, 60)
-    s.drag(120, 280, 120, 60)
-    s.tap(120, 190)                                    # Connections
+    for _ in range(3):                                 # to the very end of the list, where the rows are always in the same place
+        s.drag(120, 280, 120, 60)
+    at_rest(s)
+    s.tap(120, 171)                                    # Connections
+    s.until("the Connections page", updates_on)        # not the row above or below
 
 
 def open_page(s):
@@ -74,6 +85,7 @@ def open_page(s):
     s.press(200, 257)                                  # Bluetooth on: the Phone row appears
     s.wait(15)
     s.tap(120, 304)                                    # Phone
+    s.until("the Phone page", lambda r: not updates_on(r))
 
 
 def forgets(s):
