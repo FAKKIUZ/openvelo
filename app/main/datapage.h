@@ -25,7 +25,7 @@ struct datapage {
     int x, y;                 /* position of cont inside its parent */
     int map_cell;             /* cell hosting the map (FIELD_MAP), -1 = none */
     struct {
-        lv_obj_t *box, *name, *val, *unit, *prof, *route, *zones;   /* openvelo: the drawing of FIELD_CLIMB_PROFILE, of FIELD_ROUTE_PROFILE, of a zone bar */
+        lv_obj_t *box, *name, *val, *unit, *prof, *route, *zones, *turn;   /* openvelo: the drawing of FIELD_CLIMB_PROFILE, of FIELD_ROUTE_PROFILE, of a zone bar, of FIELD_NEXT_TURN */
         int x, y, w, h;
         uint8_t col, row;   /* of a free cell */
         uint16_t cap;       /* openvelo: hash of the name of the next point */
@@ -43,6 +43,7 @@ void datapage_build(datapage_t *dp, lv_obj_t *parent, const page_cfg_t *cfg, int
 void datapage_delete(datapage_t *dp);
 /* openvelo: rectangle of the map cell in the parent of the page; false when the page has no map. */
 bool datapage_map_rect(const datapage_t *dp, int *x, int *y, int *w, int *h);
+bool datapage_has_turn(const datapage_t *dp);   /* openvelo: one of its cells shows the next turn */
 void datapage_refresh(datapage_t *dp);
 /* Yellow frame around one cell (-1 = none), used by the field editor. */
 void datapage_highlight(datapage_t *dp, int cell);

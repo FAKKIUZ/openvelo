@@ -11,6 +11,7 @@
 #include "l10n.h"
 #include "ov_cell.h"
 #include "ov_grid.h"
+#include "ov_turncell.h"
 #include "ov_zonebar.h"
 
 #define C_HL (theme_colors()->sel)
@@ -180,6 +181,10 @@ void datapage_build(datapage_t *dp, lv_obj_t *parent, const page_cfg_t *cfg, int
             dp->cell[i].zones = ov_zonebar_create(box, f, cw, ch);
             continue;
         }
+        if (f == FIELD_NEXT_TURN) {   /* openvelo: arrow, distance, street */
+            dp->cell[i].turn = ov_turncell_create(box, cw, ch, dp->edit);
+            continue;
+        }
         lv_obj_t *n = lv_label_create(box);
         lv_obj_set_style_text_font(n, ui_font(&lv_font_montserrat_12), 0);
         lv_obj_add_style(n, &theme_st_muted, 0);
@@ -214,6 +219,7 @@ void datapage_refresh(datapage_t *dp)
         if (dp->cell[i].prof) ov_ride_climbprof_update(dp->cell[i].prof);
         if (dp->cell[i].route) ov_ride_routeprof_update(dp->cell[i].route);
         if (dp->cell[i].zones) ov_zonebar_update(dp->cell[i].zones);
+        if (dp->cell[i].turn) ov_turncell_update(dp->cell[i].turn);
         if (!dp->cell[i].val) continue;
         field_id_t f = dp->cfg->w[i].field;
         field_value(f, buf, sizeof buf);
@@ -234,6 +240,12 @@ void datapage_refresh(datapage_t *dp)
         strcpy(dp->cell[i].last, buf);
         cell_apply(dp, i, buf);
     }
+}
+
+bool datapage_has_turn(const datapage_t *dp)
+{
+    for (int i = 0; dp->cont && i < dp->nwidgets; i++) if (dp->cell[i].turn) return true;
+    return false;
 }
 
 bool datapage_map_rect(const datapage_t *dp, int *x, int *y, int *w, int *h)

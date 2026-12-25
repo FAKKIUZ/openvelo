@@ -68,6 +68,7 @@ enum {
     FIELD_ROUTE_PROFILE,   /* openvelo: not a value: the cell draws the whole route, see ov_ride_routeprof_create */
     FIELD_HR_ZONE_BAR,     /* openvelo: the cell draws the zones as a bar (ov_zonebar.c); as a text, the zone */
     FIELD_PWR_ZONE_BAR,
+    FIELD_NEXT_TURN,       /* openvelo: not a value: the cell shows the next turn of the route (ov_turncell.c) */
     FIELD_COUNT
 };
 

@@ -40,15 +40,12 @@
 #define NEAR_M       50.0f
 #define GPS_STALE_MS 5000    /* no fresh fix for this long: the "GPS perso" strip shows, so the way-back card hides (its arrow is old) */
 
-typedef struct {
-    bool valid;
-    float dist_m, angle;
-    char name[OV_TURN_NAME];
-} nav_t;
+typedef ov_nav_next_t nav_t;
 
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 static nav_t s_nav;
 static int s_mode = -1;
+static volatile uint32_t s_asked_ms;   /* when a next turn cell last asked for the turn, 0 = never */
 static lv_obj_t *s_box, *s_icon;
 static float s_straight_m = -1000;   /* where "straight on" was last announced */
 
@@ -74,6 +71,21 @@ static void publish(const nav_t *n)
     portENTER_CRITICAL(&s_mux);
     s_nav = *n;
     portEXIT_CRITICAL(&s_mux);
+}
+
+void ov_nav_next(ov_nav_next_t *out)
+{
+    portENTER_CRITICAL(&s_mux);
+    *out = s_nav;
+    portEXIT_CRITICAL(&s_mux);
+    s_asked_ms = (uint32_t)(esp_timer_get_time() / 1000) | 1;
+}
+
+/* A cell of the ride page, also with a menu over it, or of the editor asks twice a second. */
+static bool cell_asks(void)
+{
+    /* signed: the cell may ask between the two readings of the clock */
+    return s_asked_ms && (int32_t)((uint32_t)(esp_timer_get_time() / 1000) - s_asked_ms) < 3000;
 }
 
 /* First junction between from_m and to_m where the track goes on straight and the road changes its name (or has four
@@ -147,6 +159,7 @@ static void nav_task(void *arg)
     char name[OV_TURN_NAME];
     bool have = false;
     float searched_from = 0, searched_to = -1;
+    ov_nav_state_t shown = OV_NAV_SEARCH;   /* last published */
     while (true) {
         vTaskDelay(pdMS_TO_TICKS(1000));
         nav_t out = { 0 };
@@ -154,14 +167,20 @@ static void nav_task(void *arg)
         gps_get(&fix);
         float remaining, off;
         bool fresh = fix.valid && (uint32_t)(esp_timer_get_time() / 1000) - fix.last_rx_ms < 3000;
-        if (ov_nav_mode() == OV_NAV_OFF || !fresh || !route_loaded() || !route_remaining(&remaining, &off) ||
-            off > OFF_ROUTE_M) {
+        if (ov_nav_mode() == OV_NAV_OFF && !cell_asks()) out.state = OV_NAV_SEARCH;   /* nobody looks */
+        else if (!route_loaded()) out.state = OV_NAV_NO_ROUTE;
+        else if (!fresh || !route_remaining(&remaining, &off)) out.state = OV_NAV_NO_GPS;
+        else if (off > OFF_ROUTE_M) out.state = OV_NAV_OFF_ROUTE;
+        else out.state = OV_NAV_NONE;
+        if (out.state != OV_NAV_NONE) {
+            shown = out.state;
             publish(&out);
             continue;
         }
         float along = route_length_m() - remaining;
         if (gen != route_generation()) {
             gen = route_generation();
+            shown = OV_NAV_SEARCH;   /* the turn of the old route is over */
             s_straight_m = -1000;
             have = false;
             searched_to = -1;
@@ -172,22 +191,26 @@ static void nav_task(void *arg)
         }
         /* with nothing ahead, look again only after riding some way */
         if (!have && (searched_to < 0 || along > searched_from + 200 || along < searched_from - 50)) {
+            if (shown != OV_NAV_TURN && shown != OV_NAV_NONE) {   /* the first search takes a while: no old message meanwhile */
+                nav_t wait = { .state = OV_NAV_SEARCH };
+                publish(&wait);
+            }
             have = find(along + PASSED_M / 2, along + LOOK_AHEAD_M, &turn, name);
             searched_from = along;
             searched_to = along + LOOK_AHEAD_M;
         }
         if (have) {
-            out.valid = true;
+            out.state = OV_NAV_TURN;
             out.dist_m = turn.at_m > along ? turn.at_m - along : 0;
             out.angle = turn.angle;
             strcpy(out.name, name);
         }
+        shown = out.state;
         publish(&out);
     }
 }
 
 #define ICON 48
-#define IK (ICON / 48.0f)   /* the arrow is drawn on a 48 pixel grid, then scaled */
 #define CARD_W (LCD_H_RES - 8)
 #define CARD_H 60   /* read from the saddle: size over what it covers */
 #define CARD_BORDER 1   /* turn card: border and gap to the tile, so the tile radius follows R_PANEL */
@@ -206,45 +229,61 @@ static float seg_dist(float px, float py, float ax, float ay, float bx, float by
 }
 
 /* White arrow, smoothed (4x4 samples per pixel): a stem that curves into the new direction, solid head. */
-static void arrow_into(lv_obj_t *canvas, uint32_t *pix, int *drawn, float angle)
+void ov_nav_arrow(lv_obj_t *canvas, uint32_t *pix, int side, float angle)
 {
-    if ((int)angle == *drawn) return;
-    *drawn = (int)angle;
+    const float k = side / 48.0f;   /* drawn on a 48 pixel grid, then scaled */
     float a = angle * (float)M_PI / 180.0f, ux = sinf(a), uy = -cosf(a);
     /* built around the corner at (0, 0), then centred on its own outline */
-    const float pt[6][3] = { { 0, 17 * IK, 3.5f * IK }, { 0, 0, 3.5f * IK }, { 22 * IK * ux, 22 * IK * uy, 0 },
-                             { (9 * ux - 10 * uy) * IK, (9 * uy + 10 * ux) * IK, 0 }, { (9 * ux + 10 * uy) * IK, (9 * uy - 10 * ux) * IK, 0 }, { 0, 17 * IK, 3.5f * IK } };
+    const float pt[6][3] = { { 0, 17 * k, 3.5f * k }, { 0, 0, 3.5f * k }, { 22 * k * ux, 22 * k * uy, 0 },
+                             { (9 * ux - 10 * uy) * k, (9 * uy + 10 * ux) * k, 0 }, { (9 * ux + 10 * uy) * k, (9 * uy - 10 * ux) * k, 0 }, { 0, 17 * k, 3.5f * k } };
     float x0 = 0, x1 = 0, y0 = 0, y1 = 0;
     for (int i = 0; i < 6; i++) {
         x0 = fminf(x0, pt[i][0] - pt[i][2]); x1 = fmaxf(x1, pt[i][0] + pt[i][2]);
         y0 = fminf(y0, pt[i][1] - pt[i][2]); y1 = fmaxf(y1, pt[i][1] + pt[i][2]);
     }
-    float cx = ICON / 2 - (x0 + x1) / 2, cy = ICON / 2 - (y0 + y1) / 2;
-    float bx = cx + 9 * IK * ux, by = cy + 9 * IK * uy;              /* base of the head */
+    float cx = side / 2 - (x0 + x1) / 2, cy = side / 2 - (y0 + y1) / 2;
+    float bx = cx + 9 * k * ux, by = cy + 9 * k * uy;              /* base of the head */
     float curve[9][2];                                     /* from the stem to the head, around the corner */
     for (int i = 0; i < 9; i++) {
         float t = i / 8.0f, s = 1 - t;
         curve[i][0] = s * s * cx + 2 * s * t * cx + t * t * bx;
-        curve[i][1] = s * s * (cy + 11 * IK) + 2 * s * t * cy + t * t * by;
+        curve[i][1] = s * s * (cy + 11 * k) + 2 * s * t * cy + t * t * by;
     }
-    float tx = cx + 22 * IK * ux, ty = cy + 22 * IK * uy;            /* tip */
-    for (int y = 0; y < ICON; y++) {
-        for (int x = 0; x < ICON; x++) {
+    float tx = cx + 22 * k * ux, ty = cy + 22 * k * uy;            /* tip */
+    const float len = hypotf(tx - bx, ty - by), slope = 10 * k / len;
+    for (int y = 0; y < side; y++) {
+        for (int x = 0; x < side; x++) {
+            /* from the middle of the pixel (its samples are less than 0.6 away): all inside or all outside needs no samples */
+            float mx = x + 0.5f, my = y + 0.5f, d = seg_dist(mx, my, cx, cy + 17 * k, cx, cy + 11 * k);
+            for (int i = 0; i < 8; i++) d = fminf(d, seg_dist(mx, my, curve[i][0], curve[i][1], curve[i + 1][0], curve[i + 1][1]));
+            float al = (mx - bx) * ux + (my - by) * uy, ac = fabsf((mx - bx) * -uy + (my - by) * ux), edge = 0.6f * (1 + slope);
+            bool in_head = al >= 0.6f && al <= len - 0.6f && ac <= slope * (len - al) - edge;
+            bool near_head = al >= -0.6f && al <= len + 0.6f && ac <= slope * (len - al) + edge;
+            if (in_head || d <= 3.5f * k - 0.6f || (!near_head && d > 3.5f * k + 0.6f)) {
+                pix[y * side + x] = in_head || d <= 3.5f * k ? 0xffffffff : 0x00ffffff;
+                continue;
+            }
             int hit = 0;
             for (int s = 0; s < 16; s++) {
                 float px = x + (s % 4 + 0.5f) / 4, py = y + (s / 4 + 0.5f) / 4;
-                float along = (px - bx) * ux + (py - by) * uy, side = fabsf((px - bx) * -uy + (py - by) * ux);
-                float len = hypotf(tx - bx, ty - by);
-                bool line = seg_dist(px, py, cx, cy + 17 * IK, cx, cy + 11 * IK) <= 3.5f * IK;
+                float along = (px - bx) * ux + (py - by) * uy, across = fabsf((px - bx) * -uy + (py - by) * ux);
+                bool line = seg_dist(px, py, cx, cy + 17 * k, cx, cy + 11 * k) <= 3.5f * k;
                 for (int i = 0; i < 8 && !line; i++)
-                    line = seg_dist(px, py, curve[i][0], curve[i][1], curve[i + 1][0], curve[i + 1][1]) <= 3.5f * IK;
-                hit += line || (along >= 0 && along <= len && side <= 10 * IK * (1 - along / len));
+                    line = seg_dist(px, py, curve[i][0], curve[i][1], curve[i + 1][0], curve[i + 1][1]) <= 3.5f * k;
+                hit += line || (along >= 0 && along <= len && across <= 10 * k * (1 - along / len));
             }
-            pix[y * ICON + x] = (uint32_t)(hit * 255 / 16) << 24 | 0xffffff;
+            pix[y * side + x] = (uint32_t)(hit * 255 / 16) << 24 | 0xffffff;
         }
     }
-    lv_canvas_set_buffer(canvas, pix, ICON, ICON, LV_COLOR_FORMAT_ARGB8888);
+    lv_canvas_set_buffer(canvas, pix, side, side, LV_COLOR_FORMAT_ARGB8888);
     lv_obj_invalidate(canvas);
+}
+
+static void arrow_into(lv_obj_t *canvas, uint32_t *pix, int *drawn, float angle)
+{
+    if ((int)angle == *drawn) return;
+    *drawn = (int)angle;
+    ov_nav_arrow(canvas, pix, ICON, angle);
 }
 
 /* Arrow pictures live in PSRAM (malloc > 64 B), taken on first use: 3 x 9 KB less internal .bss. NULL: no arrow. */
@@ -282,7 +321,7 @@ static void card_make(card_t *c, lv_obj_t *parent)
 {
     c->box = plain_box(parent, CARD_W, CARD_H, theme_colors()->panel, R_PANEL);
     lv_obj_set_style_border_width(c->box, CARD_BORDER, 0);
-    c->tile = plain_box(c->box, ICON, ICON, lv_color_hex(0x1266f1), R_PANEL - CARD_BORDER - CARD_GAP);   /* concentric with the card */
+    c->tile = plain_box(c->box, ICON, ICON, lv_color_hex(OV_NAV_BLUE), R_PANEL - CARD_BORDER - CARD_GAP);   /* concentric with the card */
     c->icon = lv_canvas_create(c->tile);
     c->dist = lv_label_create(c->box);
     lv_obj_set_style_text_font(c->dist, &lv_font_montserrat_28, 0);
@@ -457,9 +496,10 @@ static void ui_cb(lv_timer_t *t)
     portENTER_CRITICAL(&s_mux);
     nav_t n = s_nav;
     portEXIT_CRITICAL(&s_mux);
+    bool ahead = n.state == OV_NAV_TURN && ov_nav_mode() != OV_NAV_OFF;   /* directions off: only the cell shows the turn */
     uint32_t now = lv_tick_get();
-    bool close = n.valid && n.dist_m <= SHOW_M && ride_mode() != RIDE_IDLE;   /* only during a ride */
-    mapview_turn_zoom(n.valid && n.dist_m <= ZOOM_M);
+    bool close = ahead && n.dist_m <= SHOW_M && ride_mode() != RIDE_IDLE;   /* only during a ride */
+    mapview_turn_zoom(ahead && n.dist_m <= ZOOM_M);
     if (close && (!was_far || (n.dist_m <= NEAR_M && !was_near))) {
         brief_until = now + BRIEF_MS;
         if (!config_get()->turn_mute) ov_beep_alert(OV_TONE_START);   /* turn in sight, then at the turn */
@@ -469,8 +509,8 @@ static void ui_cb(lv_timer_t *t)
     bool back = back_card();
     bool away = ov_pages_active() || !ui_map_visible();   /* a menu, or a page without the map: the card shows 8 s, then stays from the turn point on (NEAR_M) */
     bool show = !back && close && (!away || n.dist_m <= NEAR_M || (int32_t)(brief_until - now) > 0);
-    bool dismissed = ov_dismiss_step(&s_turn_dismiss, n.valid && ride_mode() != RIDE_IDLE, n.dist_m, SHOW_M + 30.0f, NEAR_M);
-    show = show && !dismissed;
+    bool dismissed = ov_dismiss_step(&s_turn_dismiss, ahead && ride_mode() != RIDE_IDLE, n.dist_m, SHOW_M + 30.0f, NEAR_M);
+    show = show && !dismissed && !ui_turn_cell_visible();   /* the page has the turn in a cell of its own */
     mapview_compass_low(show || (back && !s_back_dismissed));
     if (!show) {
         if (s_box) lv_obj_add_flag(s_box, LV_OBJ_FLAG_HIDDEN);

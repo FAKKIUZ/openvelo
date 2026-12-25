@@ -80,6 +80,7 @@ static const struct { field_id_t id; const char *name, *unit; } k_other[] = {
     { FIELD_ROUTE_PROFILE, "Route profile", "" },
     { FIELD_HR_ZONE_BAR,  "HR zone bar",  "bpm" },
     { FIELD_PWR_ZONE_BAR, "Power zone bar", "W" },
+    { FIELD_NEXT_TURN,    "Next turn",    "" },
 };
 #define N_OTHER (sizeof k_other / sizeof k_other[0])
 
@@ -91,7 +92,7 @@ static const field_id_t k_g_train[]  = { ALL4(STAT_HR), FIELD_HR_ZONE, FIELD_HR_
 static const field_id_t k_g_laps[]   = { FIELD_LAPS, FIELD_LAP_TIME, FIELD_LAP_DIST, FIELD_LAP_SPEED, FIELD_PRELAP_TIME, FIELD_PRELAP_DIST };
 static const field_id_t k_g_climb[]  = { FIELD_CLIMB_PROFILE, FIELD_CLIMB_IN, FIELD_CLIMB_LEFT, FIELD_CLIMB_UP, FIELD_CLIMB_GRADE, FIELD_CLIMB_AVG,
                                          FIELD_CLIMB_NUM, FIELD_CLIMB_CAT, FIELD_ASCENT, ALL4(STAT_ALTITUDE) };
-static const field_id_t k_g_route[]  = { FIELD_MAP, FIELD_ROUTE_PROFILE, FIELD_ROUTE_LEFT, FIELD_TIME_LEFT, FIELD_ARRIVAL, FIELD_NEXT_POINT, FIELD_HEADING };
+static const field_id_t k_g_route[]  = { FIELD_MAP, FIELD_ROUTE_PROFILE, FIELD_NEXT_TURN, FIELD_ROUTE_LEFT, FIELD_TIME_LEFT, FIELD_ARRIVAL, FIELD_NEXT_POINT, FIELD_HEADING };
 static const field_id_t k_g_time[]   = { FIELD_TIME_OF_DAY, FIELD_SUNSET_IN, FIELD_SUNSET, FIELD_SUNRISE, ALL4(STAT_TEMP), ALL4(STAT_PRESSURE) };
 static const field_id_t k_g_bike[]   = { FIELD_GEAR, FIELD_GEAR_FRONT, FIELD_GEAR_COMBO, FIELD_SHIFT_BATT, ALL4(STAT_ANT_SPEED) };
 static const field_id_t k_g_device[] = { FIELD_BATTERY_PCT, FIELD_SATS, ALL4(STAT_BATTERY), FIELD_NONE };

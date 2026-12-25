@@ -1,4 +1,4 @@
-/* The cells of a data page as LVGL objects: clock without seconds, missing data, name of the next point, zone bars.
+/* The cells of a data page as LVGL objects: clock without seconds, missing data, name of the next point, zone bars, next turn.
  * Values and names are made up here; the geometry is tested in test_ov_cell.c. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <stdio.h>
 #include <string.h>
@@ -33,6 +33,11 @@ lv_obj_t *ov_zonebar_create(lv_obj_t *parent, field_id_t f, int w, int h)
     return o;
 }
 void ov_zonebar_update(lv_obj_t *o) { for (int i = 0; i < 2; i++) if (s_bar[i].obj == o) s_bar[i].updates++; }
+
+static int s_turns;
+static bool s_alone;
+lv_obj_t *ov_turncell_create(lv_obj_t *parent, int w, int h, bool alone) { (void)w; (void)h; s_alone = alone; return lv_obj_create(parent); }
+void ov_turncell_update(lv_obj_t *o) { (void)o; s_turns++; }
 
 static int s_bad;
 #define CHECK(c) do { if (!(c)) { s_bad++; printf("line %d: %s\n", __LINE__, #c); } } while (0)
@@ -110,6 +115,21 @@ int main(void)
         CHECK(s_bar[i].updates == before + 1);
     }
     CHECK(!dp.cell[1].zones && shows(dp.cell[1].val, "145"));
+
+    /* the next turn: known to the page, followed at every refresh */
+    CHECK(!datapage_has_turn(&dp));
+    static const page_cfg_t turn = { 1, 1, { { FIELD_NEXT_TURN, 0, 0, GRID_2x2 } } };
+    datapage_build(&dp, lv_screen_active(), &turn, 0, 28, 240, 292);
+    CHECK(datapage_has_turn(&dp) && dp.cell[0].turn && !dp.cell[0].val && !dp.cell[0].name);
+    CHECK(!s_alone);   /* only the editor draws once */
+    int before = s_turns;
+    datapage_refresh(&dp);
+    CHECK(s_turns == before + 1);
+    datapage_set_edit(&dp, true);
+    datapage_build(&dp, lv_screen_active(), &turn, 0, 0, 240, 248);
+    CHECK(s_alone);
+    datapage_delete(&dp);
+    CHECK(!datapage_has_turn(&dp));
 
     if (!s_bad) printf("test_datapage: ok\n");
     return s_bad != 0;

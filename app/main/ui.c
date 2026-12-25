@@ -1717,6 +1717,12 @@ bool ui_map_visible(void)
     return !ov_pages_active() && page_map_rect(s_page_idx, &x, &y, &w, &h);
 }
 
+bool ui_turn_cell_visible(void)
+{
+    int i = s_page_idx;
+    return !ov_pages_active() && i >= PAGE_FIRST_DATA && i < s_npages && s_dp_of_page[i] >= 0 && datapage_has_turn(&s_dp[s_dp_of_page[i]]);
+}
+
 bool ui_home_free(void)
 {
     return s_page_idx == PAGE_IDLE && s_mode == RIDE_IDLE && !ov_pages_active() && !ov_lock_active() && !ov_power_asleep()

@@ -31,6 +31,7 @@ int main(void)
     assert(field_formats(FIELD_ROUTE_PROFILE) == (GRID_BIT(GRID_2x2) | GRID_BIT(GRID_2x3)) && field_pref_format(FIELD_ROUTE_PROFILE) == GRID_2x2);
     assert(field_formats(FIELD_HR_ZONE_BAR) == GRID_BIT(GRID_2x1) && field_pref_format(FIELD_HR_ZONE_BAR) == GRID_2x1);
     assert(field_offers(FIELD_PWR_ZONE_BAR) == GRID_BIT(GRID_2x1) && field_pref_format(FIELD_PWR_ZONE_BAR) == GRID_2x1);
+    assert(field_offers(FIELD_NEXT_TURN) == (GRID_BIT(GRID_2x1) | GRID_BIT(GRID_2x2)) && field_pref_format(FIELD_NEXT_TURN) == GRID_2x1 && field_unique(FIELD_NEXT_TURN));
     assert(field_formats(FIELD_NONE) == GRID_ALL);
     assert(field_unique(FIELD_MAP) && field_unique(FIELD_CLIMB_PROFILE) && field_unique(FIELD_ROUTE_PROFILE) && !field_unique(FIELD_DISTANCE));
 

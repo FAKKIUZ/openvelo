@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Puts the next turn cell on a page of the ride in the firmware simulator and checks it, the turn card and the messages.
+
+    make turn-page-test      (builds build/appsim first; not part of `make check`)
+
+No maps needed: without roads every sharp bend of the route is a turn. The cases run at the same time. Standard library only.
+SPDX-License-Identifier: GPL-3.0-or-later
+"""
+import os
+import struct
+import sys
+import tempfile
+import threading
+import time
+import zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import editor_page_test as e
+import guide_shots as g
+import phone_page_test as p
+
+# 300 m north, right, 300 m east, left, 300 m north
+ROUTE = ((45.6940, 9.6600), (45.6967, 9.6600), (45.6967, 9.66385), (45.6994, 9.66385))
+CELL = (204, 254)                                      # the rows of the arrow in a ride, third row of the page
+
+
+class Sim(p.Sim):
+    def __init__(self, directions):
+        self.tmp = tempfile.TemporaryDirectory()
+        d = os.path.join(self.tmp.name, "openvelo")
+        os.makedirs(os.path.join(d, "config"))
+        os.makedirs(os.path.join(d, "routes"))
+        with open(os.path.join(d, "LAYOUT"), "w") as f:
+            f.write("openvelo-layout 1\n")
+        with open(os.path.join(d, "routes/bends.gpx"), "w") as f:
+            f.write('<gpx version="1.1"><trk><name>Bends</name><trkseg>%s</trkseg></trk></gpx>'
+                    % "".join('<trkpt lat="%f" lon="%f"></trkpt>' % q for q in ROUTE))
+        body = struct.pack("<II", 1, 1)                # as ov_slot.c: magic, seq, len, crc of the three, then the data
+        mode = b"2" if directions else b"0"
+        with open(os.path.join(d, "config/turns-a.bin"), "wb") as f:
+            f.write(b"OLS1" + body + struct.pack("<I", zlib.crc32(body + mode)) + mode)
+        track = os.path.join(self.tmp.name, "track.txt")
+        with open(track, "w") as f:
+            f.write("".join("%f %f\n" % q for q in ROUTE))
+        self.p = g.subprocess.Popen([os.path.join(g.APP, "sim_app"), self.tmp.name, track], stdin=g.subprocess.PIPE,
+                                    stdout=g.subprocess.PIPE, stderr=g.subprocess.DEVNULL, cwd=g.ROOT,
+                                    env=dict(os.environ, OV_SIM_ROUTE="bends.gpx"))
+        self.cmd("v 0")
+
+
+def cell(raw): return e.blue(raw, 6, 54, *CELL) > 0.4   # the blue square of the arrow
+def message(raw): return e.blue(raw, 0, 240, *CELL) == 0 and e.dark(raw, 20, 220, 226, 252) == 0 and grey(raw) > 60
+def grey(raw): return sum(1 for y in range(226, 252) for x in range(20, 220) if g.px(raw, x, y)[1] < 40)
+def card(raw): return e.blue(raw, 12, 54, 38, 82) > 0.4
+
+
+def never(s, what, test, frames):                      # a screen that must not come
+    for _ in range(frames):
+        if test(s.step()):
+            raise AssertionError("seen: " + what)
+        time.sleep(0.1)
+
+
+def ride(s):                                           # the cell in place of the two values of the third row, then the ride
+    e.open_page(s, 95)
+    for x in (60, 180):
+        s.tap(x, 200)
+        s.until("chosen", e.widget)
+        s.tap(210, 298)
+        s.until("deleted", e.undo)
+    s.tap(60, 200)
+    s.until("the groups", e.picker)
+    s.tap(*e.ROUTE)
+    s.tap(120, 205)                                    # Next turn
+    s.until("the page with the cell, live", lambda r: e.undo(r) and e.blue(r, 8, 46, 182, 220) > 0.4)
+    s.shot_to("editor")
+    s.cmd("k 2 0")                                     # the ride starts, the menus close
+    s.cmd("r")                                         # from the start of the route
+    s.until("the turn in the cell", cell)              # 300 m away: before the card would come
+
+
+def on(s):                                             # the card stays away from the page with the cell, and comes on another
+    ride(s)
+    s.shot_to("far")
+    s.cmd("v 40")
+    s.wait(130)                                        # about 145 m: within the 200 m of the card
+    s.cmd("v 0")
+    never(s, "the card over the cell", card, 25)
+    s.until("still in the cell", cell)
+    s.shot_to("near")
+    s.cmd("k 1 0")
+    s.until("the card on another page", card)
+
+
+def off(s):                                            # directions off: the cell works, no card anywhere
+    ride(s)
+    s.cmd("v 40")
+    s.wait(130)
+    s.cmd("v 0")
+    s.until("the turn in the cell", cell)
+    s.cmd("t 0")
+    s.shot_to("night")
+    s.cmd("t 1")
+    s.cmd("k 1 0")
+    never(s, "a card with the directions off", card, 40)
+
+
+def messages(s):                                       # no satellites, then the turn again; after the last turn nothing is ahead
+    ride(s)
+    s.cmd("g 1")
+    s.until("a message without satellites", message)
+    s.shot_to("no-gps")
+    s.cmd("g 0")
+    s.until("the turn is back", cell)
+    s.cmd("v 100")
+    s.until("nothing ahead", message, 450)
+    s.shot_to("none")
+
+
+def run(case, bad):
+    s = Sim(case is not off)
+    s.shot_to = lambda name: (s.wait(8), g.png(s.step(), os.path.join(OUT, "turn_page_%s_%s.png" % (case.__name__, name))))
+    try:
+        case(s)
+        print("ok:", case.__name__)
+    except Exception as x:
+        g.png(s.step(), os.path.join(g.APP, "turn_page_%s.png" % case.__name__))
+        bad.append("%s: %s (screen in build/appsim/turn_page_%s.png)" % (case.__name__, x, case.__name__))
+    finally:
+        s.close()
+
+
+OUT = g.APP                                            # pictures to look at: build/appsim/turn_page_*.png
+
+if __name__ == "__main__":
+    bad = []
+    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (on, off, messages)]
+    for j in jobs:
+        j.start()
+    for j in jobs:
+        j.join()
+    sys.exit("\n".join(bad) if bad else 0)
