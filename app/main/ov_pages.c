@@ -3829,7 +3829,7 @@ static void page_edit_build(lv_obj_t *root, int page)
         datapage_highlight(&s_dp_edit, s_sel);
         edit_key_word(bar, 0, &ov_icon_edit_22, "Dato", sel_data_cb, ud);
         edit_key_word(bar, 1, &ov_icon_resize_22, "Formato", sel_format_cb, ud);
-        edit_key_word(bar, 2, &ov_icon_move_22, "Sposta", sel_move_cb, ud);
+        edit_key_word(bar, 2, &ov_icon_move_22, "Sposta", grid_places(p, s_sel) ? sel_move_cb : NULL, ud);
         lv_obj_t *del = edit_key(bar, 3, &ov_icon_trash_22, sel_delete_cb, ud);
         lv_obj_set_style_image_recolor(lv_obj_get_child(del, 0), theme_status(TS_RED), 0);
         return;
@@ -3857,22 +3857,21 @@ static void page_edit_build(lv_obj_t *root, int page)
     lv_obj_center(sw);
 }
 
-/* ---- move: the page without the widget, the cells where it fits lit; a tap on one puts it there ---- */
+/* ---- move: the page without the widget, a yellow frame where it was, and lit the places it can go to: free cells, and
+ * widgets of the same format to swap with ---- */
 static page_cfg_t s_mv;
-static grid_widget_t s_mv_w;
 
 static void move_cell_cb(datapage_t *dp, int cell, void *ctx)
 {
     (void)dp;
-    int page = (int)(intptr_t)ctx;
-    if (cell >= 0) { ui_toast_icon(UI_TOAST_INFO, "Tocca una cella libera"); return; }
-    int k = -1 - cell, col = k % GRID_COLS, row = k / GRID_COLS;
-    page_cfg_t t = s_mv;
-    if (!(grid_fit_mask(&t, -1, col, row) & GRID_BIT(s_mv_w.fmt))) { ui_toast_icon(UI_TOAST_INFO, "Non entra qui"); return; }
-    t.w[t.n++] = (grid_widget_t){ s_mv_w.field, (uint8_t)col, (uint8_t)row, s_mv_w.fmt };
-    *edit_page(page) = t;
-    s_sel = t.n - 1;   /* still the chosen one, in its new place */
-    pages_changed(page);
+    int page = (int)(intptr_t)ctx, k = -1 - cell;
+    page_cfg_t *p = edit_page(page), t = *p;
+    int col = cell >= 0 ? s_mv.w[cell].col : k % GRID_COLS, row = cell >= 0 ? s_mv.w[cell].row : k / GRID_COLS;
+    if (!grid_place(&t, s_sel, col, row)) { ui_toast_icon(UI_TOAST_INFO, "Non entra qui"); return; }
+    if (!page_same(p, &t)) {   /* the same: put back where it was */
+        *p = t;
+        pages_changed(page);
+    }
     lv_async_call(async_pop, NULL);
 }
 
@@ -3880,15 +3879,16 @@ static void move_build(lv_obj_t *root, int page)
 {
     page_cfg_t *p = edit_page(page);
     if (s_sel < 0 || s_sel >= p->n) return;
-    s_mv_w = p->w[s_sel];
+    uint16_t places = grid_places(p, s_sel);
     s_mv = *p;
     grid_remove(&s_mv, s_sel);
     datapage_set_edit(&s_dp_edit, true);
     datapage_set_click_cb(&s_dp_edit, move_cell_cb, (void *)(intptr_t)page);
     datapage_build(&s_dp_edit, root, &s_mv, 0, 0, LCD_H_RES, PAGE_H - EDIT_BAR_H);
     datapage_refresh(&s_dp_edit);
-    for (int i = s_mv.n; i < s_dp_edit.ncells; i++) {   /* the free cells where it fits */
-        if (!(grid_fit_mask(&s_mv, -1, s_dp_edit.cell[i].col, s_dp_edit.cell[i].row) & GRID_BIT(s_mv_w.fmt))) continue;
+    for (int i = 0; i < s_dp_edit.ncells; i++) {
+        int col = i < s_mv.n ? s_mv.w[i].col : s_dp_edit.cell[i].col, row = i < s_mv.n ? s_mv.w[i].row : s_dp_edit.cell[i].row;
+        if (!(places & (1u << (row * GRID_COLS + col)))) continue;
         lv_obj_t *hl = plain(s_dp_edit.cell[i].box);
         lv_obj_set_size(hl, LV_PCT(100), LV_PCT(100));
         lv_obj_set_style_border_width(hl, 2, 0);
@@ -3896,6 +3896,13 @@ static void move_build(lv_obj_t *root, int page)
         lv_obj_set_style_bg_color(hl, theme_colors()->accent, 0);
         lv_obj_set_style_bg_opa(hl, LV_OPA_20, 0);
     }
+    int x, y, w, h;
+    grid_rect(&p->w[s_sel], LCD_H_RES, PAGE_H - EDIT_BAR_H, &x, &y, &w, &h);
+    lv_obj_t *was = plain(s_dp_edit.cont);
+    lv_obj_set_pos(was, x, y);
+    lv_obj_set_size(was, w, h);
+    lv_obj_set_style_border_width(was, 3, 0);
+    lv_obj_set_style_border_color(was, theme_colors()->sel, 0);
     lv_obj_t *bar = edit_bar(root);
     edit_key(bar, 0, &ov_icon_back_22, back_cb, NULL);
     lv_obj_t *hint = lbl(bar, &lv_font_montserrat_12, &theme_st_text);

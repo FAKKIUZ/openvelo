@@ -102,6 +102,32 @@ bool grid_move(grid_page_t *p, int idx, int col, int row)
     return true;
 }
 
+bool grid_place(grid_page_t *p, int idx, int col, int row)
+{
+    if (idx < 0 || idx >= p->n) return false;
+    grid_widget_t *g = &p->w[idx];
+    int at = grid_widget_at(p, col, row);
+    if (at < 0 || at == idx) return grid_move(p, idx, grid_fmt_cols(g->fmt) == GRID_COLS ? 0 : col, row);
+    grid_widget_t *o = &p->w[at];
+    if (o->fmt != g->fmt) return false;
+    uint8_t c = g->col, r = g->row;
+    g->col = o->col; g->row = o->row;
+    o->col = c; o->row = r;
+    return true;
+}
+
+uint16_t grid_places(const grid_page_t *p, int idx)
+{
+    uint16_t m = 0;
+    if (idx < 0 || idx >= p->n) return 0;
+    for (int k = 0; k < GRID_COLS * GRID_ROWS; k++) {
+        grid_page_t t = *p;
+        if (!grid_place(&t, idx, k % GRID_COLS, k / GRID_COLS)) continue;
+        if (t.w[idx].col != p->w[idx].col || t.w[idx].row != p->w[idx].row) m |= (uint16_t)(1u << k);
+    }
+    return m;
+}
+
 int grid_nearest_fmt(const grid_page_t *p, int idx, grid_mask_t allowed)
 {
     if (idx < 0 || idx >= p->n) return -1;

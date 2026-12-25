@@ -51,6 +51,13 @@ void grid_remove(grid_page_t *p, int idx);
 /* false (nothing changed) when the new format does not fit there */
 bool grid_set_format(grid_page_t *p, int idx, int fmt);
 bool grid_move(grid_page_t *p, int idx, int col, int row);
+/* Puts a widget where the cell (col,row) is: it takes the place of another widget of the same format, which goes where
+ * this one was, or it moves to free cells (its own count as free). A widget two columns wide goes to the row, whichever
+ * of its cells is given. False (nothing changed) when it does not fit there. */
+bool grid_place(grid_page_t *p, int idx, int col, int row);
+/* The cells grid_place() takes for a widget, one bit each (row * GRID_COLS + col), without those that leave it where it
+ * is; 0: it can go nowhere. A widget to swap with has all its cells. */
+uint16_t grid_places(const grid_page_t *p, int idx);
 /* Format closest to the widget's own among `allowed` that still fits where it stands: the widget's own when
  * allowed, else the nearest area, else the same columns. -1 when none fits. Use it when the data changes. */
 int grid_nearest_fmt(const grid_page_t *p, int idx, grid_mask_t allowed);

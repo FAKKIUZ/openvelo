@@ -98,6 +98,24 @@ int main(void)
     grid_remove(&c, 5);
     assert(c.n == 2);
 
+    /* place: swap with the same format, else free cells; a wide one takes the whole row */
+    grid_page_t s = { .enabled = 1, .n = 5, .w = { { 1, 0, 0, GRID_2x1 }, { 2, 0, 1, GRID_1x1 }, { 3, 1, 1, GRID_1x1 }, { 4, 0, 2, GRID_2x1 }, { 0, 0, 3, GRID_1x2 } } };
+    assert(grid_places(&s, 0) == 0x030);              /* the other 2x1; not the 1x1s, not itself */
+    assert(grid_places(&s, 1) == 0x288);              /* the other 1x1, the free cells of the right column */
+    assert(grid_places(&s, 4) == 0x080);              /* a placeholder moves too: only across */
+    grid_page_t s0 = s;
+    assert(!grid_place(&s, 0, 0, 1) && !grid_place(&s, 0, 1, 3) && !grid_place(&s, 0, 0, 5) && !grid_place(&s, 9, 0, 0) && !grid_place(&s, -1, 0, 0));
+    assert(grid_place(&s, 0, 1, 0) && !memcmp(&s, &s0, sizeof s));   /* its own place: nothing changes */
+    assert(grid_place(&s, 0, 1, 2) && grid_valid(&s) && s.w[0].row == 2 && s.w[3].row == 0 && s.w[0].field == 1 && s.w[3].field == 4);
+    assert(grid_place(&s, 1, 1, 4) && grid_valid(&s) && s.w[1].col == 1 && s.w[1].row == 4);
+    assert(grid_places(&s, 9) == 0 && grid_places(&s, -1) == 0);
+    grid_page_t sw = { .enabled = 1, .n = 2, .w = { { 1, 0, 0, GRID_2x2 }, { 2, 0, 3, GRID_2x2 } } };
+    assert(grid_places(&sw, 0) == 0x3CC);   /* one row down over its own cells, or the other one */
+    assert(grid_place(&sw, 0, 1, 1) && grid_valid(&sw) && sw.w[0].col == 0 && sw.w[0].row == 1);
+    grid_page_t none = { .enabled = 1, .n = 2, .w = { { 1, 0, 0, GRID_2x3 }, { 2, 0, 3, GRID_2x2 } } };
+    assert(grid_places(&none, 0) == 0 && grid_places(&none, 1) == 0);
+    for (int k = 0; k < GRID_MAX_WIDGETS; k++) assert(grid_places(&full, k) == (0x3FF & ~(1 << k)));   /* a full page of equals */
+
     /* the format closest to the own one when the data changes */
     grid_page_t n = { .enabled = 1, .n = 2, .w = { { 1, 0, 0, GRID_2x3 }, { 1, 0, 3, GRID_2x2 } } };
     assert(grid_nearest_fmt(&n, 0, GRID_ALL) == GRID_2x3);                               /* own one allowed */

@@ -158,6 +158,97 @@ def move(s):                                           # Move: the arrow goes ba
     s.until("the widget in its new place", lambda r: widget(r) and frame(r, 0, 120, 176, 228) > 200)
 
 
+def lit(raw, x0, x1, y0, y1): return blue(raw, x0, x1, y0, y0 + 2) > 0.8 and blue(raw, x0, x1, y1 - 2, y1) > 0.8   # a place to go to
+
+
+def swap(s):                                           # a full page: a widget changes place with one of its format, not with others
+    open_page(s, 95)
+    s.tap(60, 200)
+    s.until("chosen", widget)
+    s.tap(150, 298)
+    s.until("lit: its format only", lambda r: not widget(r) and not page(r) and lit(r, 124, 236, 177, 226) and lit(r, 4, 116, 227, 276)
+            and blue(r, 0, 240, 28, 30) < 0.1 and frame(r, 0, 120, 176, 228) > 200)
+    s.press(120, 60)                                   # another format: told, nothing moves
+    s.until("the message", lambda r: dark(r, 36, 204, 172, 190) > 100)
+    s.until("still moving", lambda r: not widget(r) and not page(r))
+    s.wait(40)
+    s.tap(180, 250)
+    s.until("chosen in the place of the other", lambda r: widget(r) and frame(r, 120, 240, 226, 276) > 200 and frame(r, 0, 118, 176, 224) == 0)
+    s.tap(180, 250)
+    s.until("the page changed", undo)
+    s.tap(90, 298)                                     # undo
+    s.until("as before", no_undo)
+
+
+def swap_drawn(s):                                     # the map and the climb profile, drawn in their own way, change place too
+    open_activity(s)
+    s.tap(120, 269)                                    # Climb page
+    s.tap(120, 95)                                     # Edit
+    for x, y in ((60, 50), (180, 50), (60, 100), (180, 100)):   # only the profile stays
+        s.tap(x, y)
+        s.tap(210, 298)
+    s.tap(120, 200)
+    s.tap(90, 298)                                     # the profile: 2x3 to 2x2
+    s.until("2x2", lambda r: widget(r) and frame(r, 0, 240, 126, 226) > 200 and frame(r, 0, 240, 228, 276) == 0)
+    s.tap(120, 200)
+    s.tap(60, 50)
+    s.until("the list", picker)
+    for _ in range(5):                                 # to the last categories
+        s.drag(220, 86, 20, 86)
+    s.tap(74, 86)                                      # Map
+    s.until("Map", lambda r: picker(r) and chip(r, 182, 228))
+    s.tap(120, 133)
+    s.until("the map above", lambda r: page(r) and dark(r, 60, 180, 130, 222) > 40 and dark(r, 60, 180, 32, 122) == 0)
+    s.tap(60, 50)
+    s.tap(150, 298)
+    s.until("the profile is lit", lambda r: not widget(r) and lit(r, 4, 236, 127, 225))
+    s.tap(120, 200)
+    s.until("the profile above", lambda r: widget(r) and frame(r, 0, 240, 126, 226) > 200
+            and dark(r, 60, 180, 32, 122) > 40 and dark(r, 60, 180, 130, 222) == 0)
+
+
+def stay(s):                                           # its own place: back to the widget, nothing changed and nothing written
+    open_page(s, 95)
+    before = saved(s)
+    s.tap(60, 200)
+    s.tap(150, 298)
+    s.tap(60, 200)
+    s.until("chosen where it was", lambda r: widget(r) and frame(r, 0, 120, 176, 228) > 200)
+    s.tap(60, 200)
+    s.until("nothing changed", no_undo)
+    if saved(s) != before:
+        raise AssertionError("written for nothing")
+
+
+def nowhere(s):                                        # no place to go to: the key is dimmed and does nothing
+    open_page(s, 95)
+    s.tap(60, 200)
+    s.until("a key that works", lambda r: widget(r) and dark(r, 122, 178, 280, 318) > 40)
+    s.tap(120, 60)                                     # the only one of its format
+    s.until("dimmed", lambda r: widget(r) and dark(r, 122, 178, 280, 318) < 10 and dark(r, 62, 118, 280, 318) > 40)
+    s.tap(150, 298)
+    s.until("still chosen", widget)
+
+
+def wide(s):                                           # two columns wide: the whole row is lit, and its right half works too
+    open_page(s, 95)
+    s.tap(150, 298)
+    s.tap(45, 130)                                     # Empty
+    s.tap(60, 60)
+    s.tap(120, 133)                                    # Speed
+    s.tap(60, 60)
+    s.until("chosen", widget)
+    for _ in range(5):                                 # to 2x1
+        r = s.step()
+        if frame(r, 122, 240, 28, 78) > 200 and frame(r, 0, 240, 84, 276) == 0:
+            break
+        s.tap(90, 298)
+    s.tap(150, 298)
+    s.until("the row is lit", lambda r: not widget(r) and lit(r, 4, 116, 227, 276) and lit(r, 124, 236, 227, 276))
+    s.tap(180, 250)
+    s.until("moved", lambda r: widget(r) and frame(r, 0, 120, 226, 276) > 200 and frame(r, 122, 240, 226, 276) > 200)
+
+
 def choose(s):                                         # a tap chooses, a second one or the left key lets it go
     open_page(s, 95)
     s.tap(60, 200)
@@ -282,16 +373,19 @@ def climb_unique(s):                                   # climb page: the profile
     open_activity(s)
     s.tap(120, 269)                                    # Climb page
     s.tap(120, 95)                                     # Edit
-    for x, y in ((180, 50), (60, 100), (180, 100)):    # room around the first widget
+    for x, y in ((60, 50), (180, 50), (60, 100), (180, 100)):   # only the profile stays
         s.tap(x, y)
         s.tap(210, 298)
-    s.tap(60, 50)
-    s.until("chosen", widget)
-    s.tap(150, 298)                                    # Move, one row down: now it is the last of the page
     s.tap(60, 100)
-    s.until("chosen in its new place", lambda r: widget(r) and frame(r, 0, 120, 77, 127) > 200)
-    s.tap(30, 298)                                     # Data: opens on Climb
+    s.tap(120, 133)                                    # Speed, added after the profile: the last of the page
+    s.tap(60, 100)
+    s.until("chosen", lambda r: widget(r) and frame(r, 0, 120, 77, 127) > 200)
+    s.tap(30, 298)                                     # Data
     s.until("the list", picker)
+    for _ in range(5):                                 # to the last categories
+        s.drag(220, 86, 20, 86)
+    s.tap(135, 86)                                     # Climb
+    s.until("Climb", lambda r: picker(r) and chip(r, 176, 224))
     for _ in range(2):
         s.drag(120, 300, 120, 120)
     s.tap(120, 285)                                    # Climb profile, the last one
@@ -312,7 +406,7 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (free_cell, model_place, empty_place, climb_page, last_category, strip, move, choose, formats, saves, climb_unique, power_off, old_format)]
+    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (free_cell, model_place, empty_place, climb_page, last_category, strip, move, swap, swap_drawn, stay, nowhere, wide, choose, formats, saves, climb_unique, power_off, old_format)]
     for j in jobs:
         j.start()
     for j in jobs:
