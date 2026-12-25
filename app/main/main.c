@@ -550,7 +550,7 @@ void app_main(void)
         ov_clock_sync();                 /* the date of new files */
         shifting_tick();                 /* asks a Di2 for its gear counts */
         if (ride_recording()) health_tick();   /* calories, time in zones */
-        ov_hist_tick();                  /* average power */
+        ov_hist_tick();                  /* average power, graphs */
         tracklog_tick();                 /* one FIT record per second while riding */
 
         /* auto pause: wheel sensor speed if live, else GPS ground speed */
