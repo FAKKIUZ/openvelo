@@ -22,6 +22,7 @@ bool ov_pagefmt_valid(const grid_page_t *p);
 bool ov_pagefmt_convert(grid_page_t *p);
 
 /* Starts the page `p` from a model (ov_grid.h), keeping `vals` (data of the old page, in reading order): a value goes
- * in the first place whose format it may take, a place left without one stays a placeholder. The map and the
- * profile come with the models that have a place for them. `enabled` stays. */
+ * in the first place whose format it may take. The places left take the usual data (speed, distance, ...; with the
+ * climb profile, first those of the climb) that are not on the page yet. The map and the profile come with the models
+ * that have a place for them. `enabled` stays. */
 void ov_model_apply(int model, grid_page_t *p, const uint8_t *vals, int nvals);

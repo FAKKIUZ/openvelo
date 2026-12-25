@@ -82,9 +82,25 @@ int main(void)
     ov_model_apply(grid_model_index("Righe larghe"), &tb, vals, 10);
     assert(tb.w[0].field == FIELD_NEXT_POINT && tb.w[1].field == FIELD_DISTANCE && tb.w[4].field == FIELD_HEADING);
     ov_model_apply(grid_model_index("Tutto piccolo"), &tb, vals, 10);
-    assert(tb.w[0].field == FIELD_DISTANCE && tb.w[7].field == FIELD_CALORIES && tb.w[8].field == FIELD_GOAL && tb.w[9].field == FIELD_NONE);   /* the long text has no place: left out */
+    assert(tb.w[0].field == FIELD_DISTANCE && tb.w[7].field == FIELD_CALORIES && tb.w[8].field == FIELD_GOAL
+           && tb.w[9].field == FIELD_STAT(STAT_SPEED, AGG_AVG));   /* the long text has no place: left out; the first usual value not there yet */
     ov_model_apply(grid_model_index("Salita"), &tb, vals, 2);
-    assert(tb.w[4].field == FIELD_CLIMB_PROFILE && tb.w[0].field == FIELD_DISTANCE && tb.w[1].field == FIELD_NONE);
+    assert(tb.w[4].field == FIELD_CLIMB_PROFILE && tb.w[0].field == FIELD_DISTANCE && tb.w[1].field == FIELD_CLIMB_LEFT && tb.w[3].field == FIELD_CLIMB_GRADE);
+
+    /* from an empty page: no place left empty, nothing twice */
+    for (int m = 0; m < grid_model_count(); m++) {
+        grid_page_t pg = { .enabled = 1 };
+        ov_model_apply(m, &pg, NULL, 0);
+        assert(ov_pagefmt_valid(&pg) && pg.n == grid_model_widgets(m));
+        for (int i = 0; i < pg.n; i++) {
+            assert(pg.w[i].field != FIELD_NONE);
+            for (int k = 0; k < i; k++) assert(pg.w[i].field != pg.w[k].field);
+        }
+    }
+    ov_model_apply(grid_model_index("Tre blocchi"), &tb, NULL, 0);
+    assert(tb.w[0].field == FIELD_STAT(STAT_SPEED, AGG_CUR) && tb.w[1].field == FIELD_DISTANCE && tb.w[2].field == FIELD_SESSION_TIME);
+    ov_model_apply(grid_model_index("Salita"), &tb, NULL, 0);
+    assert(tb.w[0].field == FIELD_CLIMB_LEFT && tb.w[1].field == FIELD_CLIMB_UP && tb.w[2].field == FIELD_CLIMB_GRADE && tb.w[3].field == FIELD_CLIMB_AVG);
     printf("ov_fieldfmt ok\n");
     return 0;
 }

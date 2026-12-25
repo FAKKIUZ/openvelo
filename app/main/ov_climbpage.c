@@ -21,10 +21,9 @@ _Static_assert(sizeof(blob_t) <= 512, "one slot holds at most OV_SLOT_MAX bytes"
 
 void ov_climbpage_factory(page_cfg_t *out)
 {
-    static const uint8_t vals[4] = { FIELD_CLIMB_LEFT, FIELD_CLIMB_UP, FIELD_CLIMB_GRADE, FIELD_CLIMB_AVG };
     memset(out, 0, sizeof *out);
     out->enabled = 1;
-    grid_model_apply(grid_model_index("Salita"), out, vals, 4, 0, FIELD_CLIMB_PROFILE);
+    ov_model_apply(grid_model_index("Salita"), out, NULL, 0);   /* the model with its usual data */
 }
 
 bool ov_climbpage_valid(const page_cfg_t *in)

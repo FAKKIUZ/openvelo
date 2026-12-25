@@ -3661,19 +3661,14 @@ static void pages_changed_soon(int page)
 
 void ov_pages_save_now(void) { if (s_save_later) save_later_cb(s_save_later); }
 
-static void page_en_cb(lv_event_t *e)
-{
-    int page = (int)(intptr_t)lv_event_get_user_data(e);
-    edit_page(page)->enabled = !edit_page(page)->enabled;
-    pages_changed(page);
-    lv_async_call(async_rebuild, NULL);   /* the undo arrow follows */
-}
-
 #define EDIT_BAR_H 44   /* strip under the page with its controls, four areas in a row */
 #define EDIT_KEY_W 60
 static datapage_t s_dp_edit;
 
-static page_cfg_t s_undo;   /* the page as the editor found it: the undo arrow puts it back */
+#define UNDO_STEPS 8
+static page_cfg_t s_undo[UNDO_STEPS];   /* the page before each of the last changes, the newest last; lost on leaving the editor */
+static int s_undo_n;
+static bool s_undo_fmt;     /* the newest is a change of format of the chosen widget: more taps on Format belong to it */
 static int s_sel = -1;      /* the chosen widget: yellow frame, and the strip acts on it; -1: none */
 static uint8_t s_sel_fmt;   /* its format when it was chosen: always offered again, also one no longer in the list */
 /* what the field picker chooses for: a widget's data (idx >= 0) or a new widget on the free cell (col,row) */
@@ -3684,6 +3679,15 @@ static bool page_same(const page_cfg_t *a, const page_cfg_t *b)
     return a->enabled == b->enabled && a->n == b->n && !memcmp(a->w, b->w, sizeof(grid_widget_t) * a->n);
 }
 
+/* the page changed: the undo arrow can go back to `was` */
+static void undo_note(const page_cfg_t *was, const page_cfg_t *now)
+{
+    s_undo_fmt = false;
+    if (page_same(was, now)) return;
+    if (s_undo_n == UNDO_STEPS) memmove(s_undo, s_undo + 1, sizeof s_undo[0] * --s_undo_n);   /* the oldest goes */
+    s_undo[s_undo_n++] = *was;
+}
+
 static void field_pick_async(void *u) { (void)u; push(field_pick_build, s_pick.page, NULL, page_closed); }
 
 static void edit_cell_cb(datapage_t *dp, int cell, void *ctx)
@@ -3691,6 +3695,7 @@ static void edit_cell_cb(datapage_t *dp, int cell, void *ctx)
     (void)dp;
     int page = (int)(intptr_t)ctx, was = s_sel;
     s_sel = -1;
+    s_undo_fmt = false;
     if (cell < 0) {   /* a free cell: pick the data of a new widget */
         int k = -1 - cell;
         s_pick.page = page; s_pick.idx = -1; s_pick.col = k % GRID_COLS; s_pick.row = k / GRID_COLS;
@@ -3759,10 +3764,22 @@ static void page_edit_close(void)
     page_closed();
 }
 
+static void page_en_cb(lv_event_t *e)
+{
+    int page = (int)(intptr_t)lv_event_get_user_data(e);
+    page_cfg_t *p = edit_page(page), was = *p;
+    p->enabled = !p->enabled;
+    undo_note(&was, p);
+    pages_changed(page);
+    lv_async_call(async_rebuild, NULL);   /* the undo arrow follows */
+}
+
 static void undo_cb(lv_event_t *e)
 {
     int page = (int)(intptr_t)lv_event_get_user_data(e);
-    *edit_page(page) = s_undo;
+    if (!s_undo_n) return;
+    *edit_page(page) = s_undo[--s_undo_n];
+    s_undo_fmt = false;
     pages_changed(page);
     lv_async_call(async_rebuild, NULL);
 }
@@ -3795,7 +3812,17 @@ static void sel_format_cb(lv_event_t *e)
     const grid_widget_t *g = &p->w[s_sel];
     int f = grid_next_fmt(p, s_sel, field_offers(g->field) | GRID_BIT(s_sel_fmt));
     if (f < 0) { ui_toast_icon(UI_TOAST_INFO, "Libera spazio accanto"); return; }
-    if (grid_set_format(p, s_sel, f)) pages_changed_soon(page);
+    page_cfg_t was = *p;
+    if (grid_set_format(p, s_sel, f)) {
+        if (!s_undo_fmt) {
+            undo_note(&was, p);
+            s_undo_fmt = true;
+        } else if (page_same(p, &s_undo[s_undo_n - 1])) {   /* all the way round: nothing to undo */
+            s_undo_n--;
+            s_undo_fmt = false;
+        }
+        pages_changed_soon(page);
+    }
     lv_async_call(async_rebuild, NULL);
 }
 
@@ -3805,7 +3832,9 @@ static void sel_move_cb(lv_event_t *e) { lv_async_call(sel_move_async, lv_event_
 static void sel_delete_cb(lv_event_t *e)
 {
     int page = (int)(intptr_t)lv_event_get_user_data(e);
-    grid_remove(edit_page(page), s_sel);
+    page_cfg_t *p = edit_page(page), was = *p;
+    grid_remove(p, s_sel);
+    undo_note(&was, p);
     s_sel = -1;
     pages_changed(page);
     lv_async_call(async_rebuild, NULL);
@@ -3834,7 +3863,7 @@ static void page_edit_build(lv_obj_t *root, int page)
         return;
     }
     edit_key(bar, 0, &ov_icon_back_22, back_cb, NULL);
-    edit_key(bar, 1, &ov_icon_undo_32, page_same(p, &s_undo) ? NULL : undo_cb, ud);
+    edit_key(bar, 1, &ov_icon_undo_32, s_undo_n ? undo_cb : NULL, ud);
 
     lv_obj_t *q4 = plain(edit_key(bar, 2, NULL, models_open_cb, ud));   /* four little squares: the models */
     lv_obj_set_size(q4, 22, 22);
@@ -3868,6 +3897,7 @@ static void move_cell_cb(datapage_t *dp, int cell, void *ctx)
     int col = cell >= 0 ? s_mv.w[cell].col : k % GRID_COLS, row = cell >= 0 ? s_mv.w[cell].row : k / GRID_COLS;
     if (!grid_place(&t, s_sel, col, row)) { ui_toast_icon(UI_TOAST_INFO, "Non entra qui"); return; }
     if (!page_same(p, &t)) {   /* the same: put back where it was */
+        undo_note(p, &t);
         *p = t;
         pages_changed(page);
     }
@@ -3909,7 +3939,15 @@ static void move_build(lv_obj_t *root, int page)
     lv_obj_align(hint, LV_ALIGN_LEFT_MID, EDIT_KEY_W, 0);
 }
 
-static void pages_set_async_page(void *u) { s_sel = -1; s_undo = *edit_page((int)(intptr_t)u); push(page_edit_build, (int)(intptr_t)u, NULL, page_edit_close); }
+static void page_edit_open(int page)
+{
+    s_sel = -1;
+    s_undo_n = 0;
+    s_undo_fmt = false;
+    push(page_edit_build, page, NULL, page_edit_close);
+}
+
+static void pages_set_async_page(void *u) { page_edit_open((int)(intptr_t)u); }
 static void page_open_cb(lv_event_t *e) { lv_async_call(pages_set_async_page, lv_event_get_user_data(e)); }
 
 static void pages_copy_open_cb(lv_event_t *e);
@@ -3977,7 +4015,7 @@ static void pages_menu_async(void *u)
 static void pages_menu_cb(lv_event_t *e) { lv_async_call(pages_menu_async, lv_event_get_user_data(e)); }
 
 /* ---- the climb page of one activity: Settings > Activities > one > Climb page ---- */
-static void climb_edit_async(void *u) { (void)u; s_sel = -1; s_undo = *edit_page(CFG_PAGES); push(page_edit_build, CFG_PAGES, NULL, page_edit_close); }
+static void climb_edit_async(void *u) { (void)u; page_edit_open(CFG_PAGES); }
 static void climb_edit_cb(lv_event_t *e) { (void)e; lv_async_call(climb_edit_async, NULL); }
 
 static void climb_copy_ok(int src_act)
@@ -4035,11 +4073,12 @@ static void climb_menu_async(void *u)
 }
 static void climb_menu_cb(lv_event_t *e) { lv_async_call(climb_menu_async, lv_event_get_user_data(e)); }
 
-/* models: where to start a page; the data it has stays, in reading order, where a model has a place for it */
+/* models: where to start a page; the data it has stays, in reading order, where a model has a place for it, and the
+ * usual data take the places left */
 static void model_set_cb(lv_event_t *e)
 {
     int v = (int)(intptr_t)lv_event_get_user_data(e);   /* page << 8 | model */
-    page_cfg_t *pg = edit_page(v >> 8);
+    page_cfg_t *pg = edit_page(v >> 8), was = *pg;
     uint8_t vals[GRID_MAX_WIDGETS];
     int nv = 0;
     for (int i = 0; i < pg->n; i++) {
@@ -4047,6 +4086,7 @@ static void model_set_cb(lv_event_t *e)
         if (f != FIELD_NONE && !field_unique(f)) vals[nv++] = f;
     }
     ov_model_apply(v & 255, pg, vals, nv);
+    undo_note(&was, pg);
     pages_changed(v >> 8);
     lv_async_call(async_pop, NULL);
 }
@@ -4111,7 +4151,9 @@ static void pick_done(void *u)
 /* the widget goes, its cells are free: back to the page */
 static void field_remove(void)
 {
-    grid_remove(edit_page(s_pick.page), s_pick.idx);
+    page_cfg_t *p = edit_page(s_pick.page), was = *p;
+    grid_remove(p, s_pick.idx);
+    undo_note(&was, p);
     pages_changed(s_pick.page);
     s_sel = -1;
     lv_async_call(pick_done, NULL);
@@ -4146,6 +4188,7 @@ static void field_set_cb(lv_event_t *e)
         ok = grid_add(&t, (uint8_t)id, s_pick.col, s_pick.row, field_offers((field_id_t)id), field_pref_format((field_id_t)id)) >= 0;
     }
     if (!ok) { ui_toast_icon(UI_TOAST_INFO, "Non c'\xC3\xA8 posto per questo dato qui"); return; }
+    undo_note(pg, &t);
     *pg = t;
     if (s_sel >= 0) { s_sel = idx; s_sel_fmt = t.w[idx].fmt; }   /* the chosen widget stays chosen, even if one before it went */
     pages_changed(s_pick.page);

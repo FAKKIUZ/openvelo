@@ -84,6 +84,31 @@ bool ov_pagefmt_convert(grid_page_t *p)
     return changed;
 }
 
+/* what most riders look at, for the places of a model the old page has no data for; as many as a page holds */
+static const field_id_t k_usual[] = {
+    FIELD_STAT(STAT_SPEED, AGG_CUR), FIELD_DISTANCE, FIELD_SESSION_TIME, FIELD_STAT(STAT_SPEED, AGG_AVG),
+    FIELD_STAT(STAT_ALTITUDE, AGG_CUR), FIELD_TIME_OF_DAY, FIELD_STAT(STAT_HR, AGG_CUR), FIELD_STAT(STAT_CADENCE, AGG_CUR),
+    FIELD_STAT(STAT_SPEED, AGG_MAX), FIELD_BATTERY_PCT,
+};
+_Static_assert(sizeof k_usual / sizeof k_usual[0] >= GRID_MAX_WIDGETS, "a full page of small values");
+static const field_id_t k_usual_climb[] = { FIELD_CLIMB_LEFT, FIELD_CLIMB_UP, FIELD_CLIMB_GRADE, FIELD_CLIMB_AVG };   /* also the factory climb page */
+
+static bool page_has(const grid_page_t *p, field_id_t id)
+{
+    for (int i = 0; i < p->n; i++) if (p->w[i].field == id) return true;
+    return false;
+}
+
+/* each empty place takes the first of `ids` that is not on the page and may have its format */
+static void fill_empty(grid_page_t *p, const field_id_t *ids, int n)
+{
+    for (int i = 0; i < p->n; i++) {
+        for (int k = 0; k < n && p->w[i].field == FIELD_NONE; k++) {
+            if (!page_has(p, ids[k]) && (field_offers(ids[k]) & GRID_BIT(p->w[i].fmt))) p->w[i].field = ids[k];
+        }
+    }
+}
+
 void ov_model_apply(int model, grid_page_t *p, const uint8_t *vals, int nvals)
 {
     if (!grid_model_apply(model, p, NULL, 0, FIELD_MAP, FIELD_CLIMB_PROFILE)) return;
@@ -98,4 +123,6 @@ void ov_model_apply(int model, grid_page_t *p, const uint8_t *vals, int nvals)
             break;
         }
     }
+    if (page_has(p, FIELD_CLIMB_PROFILE)) fill_empty(p, k_usual_climb, sizeof k_usual_climb / sizeof k_usual_climb[0]);
+    fill_empty(p, k_usual, sizeof k_usual / sizeof k_usual[0]);
 }

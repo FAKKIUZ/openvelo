@@ -95,32 +95,103 @@ def free_cell(s):                                      # delete, then "+": a gro
     s.until("the page after the choice", page)
 
 
-def model_place(s):                                    # the "+" of a model leads to the list too
-    open_page(s, 95)
+def empty_blocks(s):                                   # Gravel, first page: the model Three blocks with its places empty
+    open_gravel(s)
     s.tap(150, 298)
-    s.tap(45, 130)                                     # Empty: no data left to fill the next model
+    s.tap(45, 130)                                     # Empty
     s.tap(150, 298)
-    s.tap(120, 130)                                    # Three blocks
-    s.until("the page of the model", undo)
+    s.tap(120, 130)                                    # Three blocks: the first is 2x3
+    s.until("filled with the usual data", lambda r: undo(r) and dark(r, 60, 180, 40, 170) > 100
+            and dark(r, 60, 180, 180, 224) > 40 and dark(r, 60, 180, 230, 274) > 40)
+    def clear(b):
+        if b[18] != 3 or b[19:23] != bytes((8, 0, 0, 4)):
+            raise AssertionError("not three blocks with the speed first: %s" % b[16:31].hex())
+        b[19] = b[23] = b[27] = 0                      # FIELD_NONE, as older versions left them
+    patch_gravel(s, clear)
+    s.until("one place at the top", lambda r: no_undo(r) and dark(r, 119, 121, 40, 60) == 0 and rows(r) == 0)
+
+
+def model_place(s):                                    # an empty place leads to the list too
+    empty_blocks(s)
     s.tap(60, 60)
     s.until("the groups, none in use", first)
     pick(s, RIDE)
-    s.until("the page after the choice", page)
+    s.until("the page after the choice", undo)
     s.tap(60, 60)
     s.until("a filled place is chosen", widget)
 
 
 def empty_place(s):                                    # the bin of an empty place frees its cells, without filling it
-    open_page(s, 95)
-    s.tap(150, 298)
-    s.tap(45, 130)                                     # Empty
-    s.tap(150, 298)
-    s.tap(120, 130)                                    # Three blocks: the first is 2x3
-    s.until("one place at the top", lambda r: undo(r) and dark(r, 119, 121, 40, 60) == 0 and rows(r) == 0)
+    empty_blocks(s)
     s.tap(60, 60)
     s.until("the list with the bin", lambda r: first(r) and p.red(r, 34, 62) > 10)
     s.tap(214, 48)
-    s.until("free cells at the top", lambda r: page(r) and rows(r) > 0)
+    s.until("free cells at the top", lambda r: undo(r) and rows(r) > 0)
+
+
+def cells(raw): return [g.px(raw, x, y) for y in range(28, 276, 2) for x in range(0, 240, 2)]   # the page over the strip
+
+
+def undo_steps(s):                                     # one change at a time, back to the page as it was found
+    open_page(s, 95)
+    seen = [cells(s.step())]
+    s.tap(60, 200)
+    s.tap(210, 298)                                    # delete
+    s.until("deleted", undo)
+    seen.append(cells(s.step()))
+    s.tap(60, 200)
+    pick(s, DEVICE)                                    # a new widget
+    s.until("added", undo)
+    seen.append(cells(s.step()))
+    s.tap(60, 200)
+    s.tap(150, 298)
+    s.tap(180, 250)                                    # moved: it changes place
+    s.until("moved", lambda r: widget(r) and frame(r, 120, 240, 226, 276) > 200)
+    s.cmd("k 1 0")
+    s.until("none chosen", undo)
+    seen.append(cells(s.step()))
+    s.tap(150, 298)
+    s.tap(120, 130)                                    # a model
+    s.until("the model", undo)
+    if any(a == b for a, b in zip(seen, seen[1:] + [cells(s.step())])):
+        raise AssertionError("a change that does not show: the test proves nothing")
+    while seen:
+        s.tap(90, 298)
+        was = seen.pop()
+        s.until("%d changes left" % len(seen), lambda r: cells(r) == was and (undo(r) if seen else no_undo(r)))
+
+
+def undo_format(s):                                    # taps in a row on Format are one change, and none when they go round
+    open_page(s, 95)
+    was = cells(s.step())
+    s.tap(120, 60)
+    s.until("chosen", widget)
+    for _ in range(3):
+        s.tap(90, 298)
+    s.cmd("k 1 0")
+    s.until("another format", lambda r: undo(r) and cells(r) != was)
+    s.tap(90, 298)
+    s.until("one undo", lambda r: no_undo(r) and cells(r) == was)
+    s.tap(120, 60)
+    for _ in range(4):                                 # 1x1 2x1 1x2 2x2: 2x3 has no room
+        s.tap(90, 298)
+    s.cmd("k 1 0")
+    s.until("nothing to undo", lambda r: no_undo(r) and cells(r) == was)
+
+
+def undo_limit(s):                                     # the last eight changes, not the ninth
+    open_page(s, 95)
+    for i in range(9):
+        s.tap(210, 298)
+        s.until("change %d" % (i + 1), lambda r: undo(r) and (is_on(r) if i % 2 else is_off(r)))
+    for i in range(8):
+        s.until("undo %d" % (i + 1), undo)
+        s.tap(90, 298)
+    s.until("after the first change", lambda r: is_off(r) and no_undo(r))
+    s.cmd("k 1 0")
+    s.until("the list of pages", lambda r: not page(r))
+    s.tap(120, 95)
+    s.until("nothing to undo", lambda r: is_off(r) and no_undo(r))
 
 
 def climb_page(s):                                     # the climb page has the same editor
@@ -363,31 +434,42 @@ def power_off(s):                                      # a format not written ye
         raise AssertionError("not written before the power went")
 
 
-def old_format(s):                                     # a clock in 2x3, no longer offered, keeps that format among its choices
-    open_activity(s, 164)                              # Gravel: not in use, its pages are read again from their file
+def open_gravel(s):                                    # Gravel: not in use, its pages are read again from their file
+    open_activity(s, 164)
     s.tap(120, 215)                                    # Data pages
     s.tap(120, 95)
+
+
+def patch_gravel(s, change):                           # the first page, open and already saved, is changed in its file and read again
+    d = os.path.join(s.tmp.name, "openvelo/config")
+    names = [os.path.join(d, f) for f in os.listdir(d) if f.startswith("pages-gravel-")]
+    path = max(names, key=lambda f: struct.unpack_from("<I", open(f, "rb").read(), 4)[0])   # the newest of the two copies
+    b = bytearray(open(path, "rb").read())             # magic, seq, len, crc (ov_slot.c); version, enabled, n, widgets
+    change(b)
+    struct.pack_into("<I", b, 12, zlib.crc32(b[4:12] + b[16:]))
+    with open(path, "wb") as f:
+        f.write(b)
+    s.tap(30, 298)                                     # back, and out of the data pages
+    s.cmd("k 1 0")
+    s.wait(10)
+    s.tap(120, 215)
+    s.tap(120, 95)
+
+
+def old_format(s):                                     # a clock in 2x3, no longer offered, keeps that format among its choices
+    open_gravel(s)
     s.tap(120, 150)
     s.tap(210, 298)                                    # room under the first widget
     s.tap(120, 60)
     s.tap(90, 298)                                     # Speed: 2x2 to 2x3
     s.until("2x3", lambda r: widget(r) and frame(r, 0, 240, 160, 178) > 200)
     s.tap(120, 60)
-    d = os.path.join(s.tmp.name, "openvelo/config")
-    names = [os.path.join(d, f) for f in os.listdir(d) if f.startswith("pages-gravel-")]
-    path = max(names, key=lambda f: struct.unpack_from("<I", open(f, "rb").read(), 4)[0])   # the newest of the two copies
-    b = bytearray(open(path, "rb").read())             # magic, seq, len, crc (ov_slot.c); version, enabled, n, first widget
-    if b[19:23] != bytes((8, 0, 0, 4)):
-        raise AssertionError("not the speed in 2x3: %s" % b[16:23].hex())
-    b[19] = 1                                          # FIELD_TIME_OF_DAY
-    struct.pack_into("<I", b, 12, zlib.crc32(b[4:12] + b[16:]))
-    with open(path, "wb") as f:
-        f.write(b)
-    s.tap(30, 298)                                     # back, and out of the data pages: they are read again
-    s.cmd("k 1 0")
-    s.wait(10)
-    s.tap(120, 215)
-    s.tap(120, 95)
+    s.wait(50)                                         # written
+    def clock(b):
+        if b[19:23] != bytes((8, 0, 0, 4)):
+            raise AssertionError("not the speed in 2x3: %s" % b[16:23].hex())
+        b[19] = 1                                      # FIELD_TIME_OF_DAY
+    patch_gravel(s, clock)
     s.tap(120, 60)
     s.until("the clock in 2x3", lambda r: widget(r) and frame(r, 0, 240, 160, 178) > 200)
     five_formats(s)
@@ -424,7 +506,7 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (free_cell, model_place, empty_place, climb_page, groups, strip, move, swap, swap_drawn, stay, nowhere, wide, choose, formats, saves, climb_unique, power_off, old_format)]
+    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (free_cell, model_place, empty_place, climb_page, groups, strip, move, swap, swap_drawn, stay, nowhere, wide, choose, formats, saves, climb_unique, power_off, old_format, undo_steps, undo_format, undo_limit)]
     for j in jobs:
         j.start()
     for j in jobs:
