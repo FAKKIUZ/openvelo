@@ -28,8 +28,9 @@ int main(void)
     assert(!(field_formats(FIELD_MAP) & GRID_BIT(GRID_1x1)) && !(field_formats(FIELD_MAP) & GRID_BIT(GRID_1x2)));
     assert(!(field_formats(FIELD_MAP) & GRID_BIT(GRID_2x1)) && (field_formats(FIELD_MAP) & GRID_BIT(GRID_2x5)));
     assert(field_formats(FIELD_CLIMB_PROFILE) == (GRID_BIT(GRID_2x2) | GRID_BIT(GRID_2x3)));
+    assert(field_formats(FIELD_ROUTE_PROFILE) == (GRID_BIT(GRID_2x2) | GRID_BIT(GRID_2x3)) && field_pref_format(FIELD_ROUTE_PROFILE) == GRID_2x2);
     assert(field_formats(FIELD_NONE) == GRID_ALL);
-    assert(field_unique(FIELD_MAP) && field_unique(FIELD_CLIMB_PROFILE) && !field_unique(FIELD_DISTANCE));
+    assert(field_unique(FIELD_MAP) && field_unique(FIELD_CLIMB_PROFILE) && field_unique(FIELD_ROUTE_PROFILE) && !field_unique(FIELD_DISTANCE));
 
     /* validity: format, unknown field, a unique field twice */
     grid_page_t p = { .enabled = 1 };

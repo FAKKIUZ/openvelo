@@ -307,3 +307,20 @@ void ov_ride_climbprof_update(lv_obj_t *obj)
     const ov_track_t *t = profile_track(&along, &why);
     ov_climbprof_update(obj, t, s_climb_gen, ov_climb_at(along, t != NULL), why);
 }
+
+/* the route profile cell of a data page (FIELD_ROUTE_PROFILE) */
+lv_obj_t *ov_ride_routeprof_create(lv_obj_t *parent, int x, int y, int w, int h)
+{
+    styles_ready();
+    ov_style_set_night(theme_current() == THEME_DARK);
+    return ov_routeprof_create(parent, x, y, w, h, field_name(FIELD_ROUTE_PROFILE));
+}
+
+void ov_ride_routeprof_update(lv_obj_t *obj)
+{
+    ov_style_set_night(theme_current() == THEME_DARK);
+    float along;
+    const char *why;
+    const ov_track_t *t = profile_track(&along, &why);
+    ov_routeprof_update(obj, t, s_climb_gen, along > 0 ? (uint32_t)(along * 100.0f) : 0, why);
+}

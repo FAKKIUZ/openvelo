@@ -25,7 +25,7 @@ struct datapage {
     int x, y;                 /* position of cont inside its parent */
     int map_cell;             /* cell hosting the map (FIELD_MAP), -1 = none */
     struct {
-        lv_obj_t *box, *name, *val, *unit, *prof;   /* prof: openvelo, the climb profile of FIELD_CLIMB_PROFILE */
+        lv_obj_t *box, *name, *val, *unit, *prof, *route;   /* openvelo: the drawing of FIELD_CLIMB_PROFILE, of FIELD_ROUTE_PROFILE */
         int x, y, w, h;
         uint8_t col, row;   /* of a free cell */
         uint16_t cap;       /* openvelo: hash of the name of the next point */

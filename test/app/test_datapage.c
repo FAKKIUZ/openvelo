@@ -19,6 +19,8 @@ void field_value(field_id_t id, char *buf, size_t n)
 bool ov_ride_next_point(const char **name, float *metres) { *name = s_point; *metres = 1250; return true; }
 lv_obj_t *ov_ride_climbprof_create(lv_obj_t *parent, int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; return lv_obj_create(parent); }
 void ov_ride_climbprof_update(lv_obj_t *o) { (void)o; }
+lv_obj_t *ov_ride_routeprof_create(lv_obj_t *parent, int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; return lv_obj_create(parent); }
+void ov_ride_routeprof_update(lv_obj_t *o) { (void)o; }
 
 static int s_bad;
 #define CHECK(c) do { if (!(c)) { s_bad++; printf("line %d: %s\n", __LINE__, #c); } } while (0)

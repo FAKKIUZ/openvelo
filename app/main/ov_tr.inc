@@ -524,6 +524,7 @@ T("Sostituire la pagina?", "Replace the page?", "Заменить страниц
 T("La pagina salita di %s prende il posto di questa.", "The climb page of %s replaces this one.", "Страница подъёма %s заменит эту.", "La página de subida de %s sustituye a esta.", "La page montée de %s remplace celle-ci.", "Die Anstiegsseite von %s ersetzt diese.", "Stránka stoupání aktivity %s nahradí tuto.")
 T("Compare solo se il percorso ha salite. Vale solo per questa attività.", "Shown only when the route has climbs. Applies to this activity only.", "Показывается, только если на маршруте есть подъёмы. Только для этой активности.", "Solo aparece si la ruta tiene subidas. Vale solo para esta actividad.", "Affichée seulement si le parcours a des montées. Pour cette activité seulement.", "Nur bei Routen mit Anstiegen. Gilt nur für diese Aktivität.", "Zobrazí se, jen když má trasa stoupání. Platí jen pro tuto aktivitu.")
 T("Nessuna salita", "No climbs", "Нет подъёмов", "Sin subidas", "Aucune montée", "Keine Anstiege", "Žádná stoupání")
+T("Quote assenti", "No elevations", "Нет высот", "Sin altitudes", "Sans altitudes", "Keine Höhen", "Chybí výšky")
 T("Salite finite", "Climbs done", "Подъёмы закончились", "Subidas acabadas", "Montées finies", "Anstiege geschafft", "Stoupání hotova")
 T("cima %d %s", "top %d %s", "верх %d %s", "cima %d %s", "sommet %d %s", "Gipfel %d %s", "vrchol %d %s")
 T("Salita tra %.1f %s", "Climb in %.1f %s", "Подъём через %.1f %s", "Subida en %.1f %s", "Montée dans %.1f %s", "Anstieg in %.1f %s", "Stoupání za %.1f %s")

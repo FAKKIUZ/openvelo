@@ -65,6 +65,7 @@ enum {
     FIELD_ASCENT,          /* openvelo: metres climbed since the start of the ride */
     FIELD_TIME_LEFT,       /* openvelo: h:mm to the end of the route at the average speed of the ride (ov_eta.c) */
     FIELD_ARRIVAL,         /* openvelo: the time of day at the end of the route */
+    FIELD_ROUTE_PROFILE,   /* openvelo: not a value: the cell draws the whole route, see ov_ride_routeprof_create */
     FIELD_COUNT
 };
 

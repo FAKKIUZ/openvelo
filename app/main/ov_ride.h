@@ -17,6 +17,8 @@ void ov_ride_build(int index, lv_obj_t *obj, lv_event_cb_t menu_cb);
 bool ov_ride_climb_info(ov_climb_info_t *out);
 lv_obj_t *ov_ride_climbprof_create(lv_obj_t *parent, int x, int y, int w, int h);   /* the climb profile (FIELD_CLIMB_PROFILE) */
 void ov_ride_climbprof_update(lv_obj_t *obj);
+lv_obj_t *ov_ride_routeprof_create(lv_obj_t *parent, int x, int y, int w, int h);   /* the whole route (FIELD_ROUTE_PROFILE) */
+void ov_ride_routeprof_update(lv_obj_t *obj);
 bool ov_ride_has_climbs(void);   /* the loaded route has climbs (and they are not switched off) */
 int ov_ride_climb_near(float within_m, bool *inside);   /* the climb ahead or going on (see ov_climb_near), -1 = none or off the route */
 void ov_ride_refresh(int index);   /* publishes the application's values to the data sources and redraws */

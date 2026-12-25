@@ -142,6 +142,7 @@ int main(void)
     assert(t->climb(t->ctx, 0, &c) && c.start_distance_cm > 90000 && c.start_distance_cm < 110000);
     assert(c.end_distance_cm > 290000 && c.end_distance_cm < 310000 && c.ascent_cm > 11700 && c.ascent_cm < 12100);
     ov_point_t p;
+    assert(t->at(t->ctx, t->total_cm, &p) && t->max_elevation_cm >= p.elevation_cm && t->max_elevation_cm >= 30000 && t->max_elevation_cm < 40000);
     assert(t->at(t->ctx, 200000, &p) && p.elevation_cm == 26000 && p.lon >= t->min_lon && p.lon <= t->max_lon);
 
     assert(ov_climb_at(500, true) == 50000 && num(DS_CLIMB_DISTANCE_REM) < 0);   /* before */

@@ -20,6 +20,7 @@ typedef struct {
     bool (*climb)(void *ctx, uint32_t index, ovr_climb_t *out);
     /* optional: first named point after `distance_cm`; `*at_cm` is its distance from the start */
     bool (*next_point)(void *ctx, uint32_t distance_cm, const char **name, uint32_t *at_cm);
+    int32_t max_elevation_cm;   /* optional, for the route profile: the highest point, OV_ELE_UNKNOWN without elevations */
 } ov_track_t;
 
 typedef enum { OV_UI_ACT_NONE, OV_UI_ACT_TOGGLE_PAUSE, OV_UI_ACT_RESTART, OV_UI_ACT_STOP } ov_ui_action_t;

@@ -31,7 +31,7 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: models-fit-test cell-test theme-zone-test datapage-test climbprof-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+.PHONY: models-fit-test cell-test theme-zone-test datapage-test climbprof-test routeprof-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
 test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test season-test eta-test ride-time-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
@@ -488,6 +488,12 @@ climbprof-test: | $(BUILD)
 	sh sim/app/build.sh
 	$(CC) -std=gnu11 -O1 -g -Wall -D_GNU_SOURCE -DLV_CONF_INCLUDE_SIMPLE -Ibuild/appsim -Isim/app/shim -Isim/shim -Iapp/main -Ifirmware/components/ui_engine/src $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $(BUILD)/test_climbprof test/app/test_climbprof.c $(CP_OBJS) build/appsim/liblvgl.a -lm
 	$(BUILD)/test_climbprof
+
+# The route profile cell: texts, colours, columns ridden, when it draws again. Uses the simulator build, not part of `make check`.
+routeprof-test: | $(BUILD)
+	sh sim/app/build.sh
+	$(CC) -std=gnu11 -O1 -g -Wall -D_GNU_SOURCE -DLV_CONF_INCLUDE_SIMPLE -Ibuild/appsim -Isim/app/shim -Isim/shim -Iapp/main -Ifirmware/components/ui_engine/src $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $(BUILD)/test_routeprof test/app/test_routeprof.c $(CP_OBJS) build/appsim/liblvgl.a -lm
+	$(BUILD)/test_routeprof
 
 $(BUILD)/test_ov_tr_fit: test/app/test_ov_tr_fit.c test/app/lvstub/lvgl.h app/main/ov_tr.c app/main/ov_tr.h app/main/ov_tr.inc app/main/l10n.h | $(BUILD)
 	$(CC) $(CFLAGS) -Itest/app/lvstub -Iapp/main -o $@ test/app/test_ov_tr_fit.c app/main/ov_tr.c

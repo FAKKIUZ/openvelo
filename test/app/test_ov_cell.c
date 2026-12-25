@@ -74,7 +74,7 @@ int main(void)
     }
     for (int f = 0; f < FIELD_COUNT; f++)
         CHECK(seen[f] || (f >= FIELD_STAT_END && f < FIELD_DISTANCE), "field %d in no group", f);
-    CHECK(listed == 81, "%d fields listed", listed);
+    CHECK(listed == 82, "%d fields listed", listed);
     static const int k_page[] = { 292, 288, 248 };   /* a ride, a ride with the route bar, the editor */
     ui_fonts_init();
     for (int l = 0; l < LANG_COUNT; l++) {
@@ -84,7 +84,7 @@ int main(void)
             fields_init();
             CHECK(strstr(field_name(FIELD_CLIMB_GRADE), imp ? " 330 " : " 100 "), "%s: %s", l10n_name((language_t)l), field_name(FIELD_CLIMB_GRADE));
             for (int f = 1; f < FIELD_COUNT; f++) {
-                if (f == FIELD_MAP || f == FIELD_CLIMB_PROFILE || !field_name((field_id_t)f)[0]) continue;   /* drawn, not written; free ids */
+                if (f == FIELD_MAP || f == FIELD_CLIMB_PROFILE || f == FIELD_ROUTE_PROFILE || !field_name((field_id_t)f)[0]) continue;   /* drawn, not written; free ids */
                 for (int fmt = 0; fmt < GRID_FMT_COUNT; fmt++) {
                     if (!(field_formats((field_id_t)f) & GRID_BIT(fmt))) continue;
                     for (int p = 0; p < 3; p++) {

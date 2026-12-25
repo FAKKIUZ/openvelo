@@ -359,6 +359,27 @@ static double cprof_grade(const cprof_t *p, int i0, int i1)
 /* the dot at either end of the profile goes past the columns */
 static void prof_ext_cb(lv_event_t *e) { lv_event_set_ext_draw_size(e, 6); }
 
+/* the line on top of the `n` columns and the rider at column `done`; returns the y of the dot */
+static int prof_line_draw(lv_layer_t *layer, const lv_area_t *a, const int32_t *ele, int n, int done, int32_t lo, double span, int room)
+{
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.bg_color = lv_color_hex(ov_palette()->text);
+    for (int i = 0; i < n; i++) {
+        int h = 6 + (int)((ele[i] - lo) / span * room);
+        int next = 6 + (int)((ele[i + 1] - lo) / span * room);
+        lv_area_t seg = { a->x1 + 2 * i, a->y2 - (h > next ? h : next) + 1, a->x1 + 2 * i + 1, a->y2 - (h < next ? h : next) + 2 };
+        lv_draw_rect(layer, &dsc, &seg);
+    }
+    int x = a->x1 + 2 * done, y = a->y2 - 6 - (int)((ele[done] - lo) / span * room);
+    lv_area_t line = { x, y, x + 1, a->y2 };
+    lv_draw_rect(layer, &dsc, &line);
+    dsc.radius = LV_RADIUS_CIRCLE;
+    lv_area_t dot = { x - 4, y - 4, x + 5, y + 5 };
+    lv_draw_rect(layer, &dsc, &dot);
+    return y;
+}
+
 /* columns coloured by the average gradient of their stretch (the part already ridden faded), a line on top, the
  * position marked on it with the current gradient in a bubble */
 static void cprof_draw_cb(lv_event_t *e)
@@ -385,21 +406,7 @@ static void cprof_draw_cb(lv_event_t *e)
         lv_area_t col = { a.x1 + 2 * i, a.y2 - h + 1, a.x1 + 2 * i + 1, a.y2 };
         lv_draw_rect(layer, &dsc, &col);
     }
-    dsc.bg_color = lv_color_hex(ov_palette()->text);   /* the profile line */
-    dsc.bg_opa = LV_OPA_COVER;
-    for (int i = 0; i < p->n; i++) {
-        int h = 6 + (int)((p->ele[i] - lo) / span * room);
-        int next = 6 + (int)((p->ele[i + 1] - lo) / span * room);
-        lv_area_t seg = { a.x1 + 2 * i, a.y2 - (h > next ? h : next) + 1, a.x1 + 2 * i + 1, a.y2 - (h < next ? h : next) + 2 };
-        lv_draw_rect(layer, &dsc, &seg);
-    }
-    int here = 6 + (int)((p->ele[p->done] - lo) / span * room);
-    int x = a.x1 + 2 * p->done, y = a.y2 - here;
-    lv_area_t line = { x, y, x + 1, a.y2 };
-    lv_draw_rect(layer, &dsc, &line);
-    dsc.radius = LV_RADIUS_CIRCLE;
-    lv_area_t dot = { x - 4, y - 4, x + 5, y + 5 };
-    lv_draw_rect(layer, &dsc, &dot);
+    int x = a.x1 + 2 * p->done, y = prof_line_draw(layer, &a, p->ele, p->n, p->done, lo, span, room);
     if (p->summary || !p->have_grade || lv_area_get_height(&a) < 70) return;
     char txt[16];
     snprintf(txt, sizeof txt, "%.1f%%", p->grade);
@@ -585,6 +592,128 @@ void ov_climbprof_update(lv_obj_t *o, const ov_track_t *route, uint32_t gen, uin
         lv_obj_align(p->foot_top, LV_ALIGN_BOTTOM_RIGHT, -6, -2);
     }
     lv_obj_invalidate(p->graph);
+}
+
+/* ---------------------------------------------------------------- the route profile object (a cell of a data page) */
+#define FLAT_SPAN_CM 10000   /* the height stands for 100 m at least: a flat route looks flat */
+#define NO_CLIMB 0xFF
+typedef struct {
+    lv_obj_t *msg, *graph, *foot_len, *foot_top;
+    int n, done;                        /* columns, columns already ridden */
+    bool loaded;
+    uint32_t gen;                       /* of the route in `ele` */
+    const ov_palette_t *drawn;          /* the colours on screen */
+    int32_t ele[PROF_MAX + 1];
+    uint8_t band[PROF_MAX];             /* gradient colour of the climb in the column, or NO_CLIMB */
+} rprof_t;
+
+static void rprof_draw_cb(lv_event_t *e)
+{
+    const rprof_t *p = lv_event_get_user_data(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_current_target(e), &a);
+    if (!p->loaded) return;
+    int32_t lo = p->ele[0], hi = p->ele[0];
+    for (int i = 1; i <= p->n; i++) {
+        if (p->ele[i] < lo) lo = p->ele[i];
+        if (p->ele[i] > hi) hi = p->ele[i];
+    }
+    double span = (double)hi - lo > FLAT_SPAN_CM ? (double)hi - lo : FLAT_SPAN_CM;
+    int room = lv_area_get_height(&a) - 14;
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    for (int i = 0; i < p->n; i++) {
+        bool climb = p->band[i] != NO_CLIMB, done = i < p->done;
+        int h = 6 + (int)((p->ele[i] - lo) / span * room);
+        dsc.bg_color = lv_color_hex(climb ? ov_palette()->grade[p->band[i]] : ov_palette()->muted);
+        dsc.bg_opa = climb ? (done ? LV_OPA_30 : LV_OPA_COVER) : done ? LV_OPA_20 : LV_OPA_50;
+        lv_area_t col = { a.x1 + 2 * i, a.y2 - h + 1, a.x1 + 2 * i + 1, a.y2 };
+        lv_draw_rect(layer, &dsc, &col);
+    }
+    prof_line_draw(layer, &a, p->ele, p->n, p->done, lo, span, room);
+}
+
+lv_obj_t *ov_routeprof_create(lv_obj_t *parent, int x, int y, int w, int h, const char *title)
+{
+    lv_obj_t *o = ov_box(parent, x, y, w, h);
+    rprof_t *p = calloc(1, sizeof *p);
+    if (!p) return o;
+    lv_obj_set_user_data(o, p);
+    lv_obj_add_event_cb(o, cprof_free_cb, LV_EVENT_DELETE, p);
+    const lv_font_t *small = ov_ui_font(&SMALL_FONT);
+    p->n = (w - 4) / 2 > PROF_MAX ? PROF_MAX : (w - 4) / 2;
+    if (p->n < 4) p->n = 4;
+    lv_obj_t *head = ov_label(o, small, &ov_st.muted, title);
+    lv_label_set_long_mode(head, LV_LABEL_LONG_DOT);
+    lv_obj_set_pos(head, 6, 4);
+    lv_obj_set_size(head, w - 12, lv_font_get_line_height(small));
+    lv_obj_set_style_text_align(head, LV_TEXT_ALIGN_CENTER, 0);
+    p->graph = ov_box(o, (w - 2 * p->n) / 2, OV_CLIMBPROF_HEAD, 2 * p->n, h - OV_CLIMBPROF_HEAD - 18);
+    lv_obj_add_event_cb(p->graph, rprof_draw_cb, LV_EVENT_DRAW_MAIN, p);
+    lv_obj_add_event_cb(p->graph, prof_ext_cb, LV_EVENT_REFR_EXT_DRAW_SIZE, NULL);
+    lv_obj_refresh_ext_draw_size(p->graph);
+    p->foot_len = ov_label(o, small, &ov_st.muted, "");
+    lv_obj_set_pos(p->foot_len, 6, h - 16);
+    p->foot_top = ov_label(o, small, &ov_st.muted, "");
+    lv_obj_align(p->foot_top, LV_ALIGN_BOTTOM_RIGHT, -6, -2);
+    p->msg = ov_label(o, ov_ui_font(&lv_font_montserrat_20), &ov_st.text, "");
+    lv_obj_set_width(p->msg, w - 8);
+    lv_obj_set_style_text_align(p->msg, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(p->msg, LV_ALIGN_CENTER, 0, 0);
+    return o;
+}
+
+/* elevation at the edges of the columns, and the steepest climb that touches each column */
+static void rprof_load(rprof_t *p, const ov_track_t *route)
+{
+    uint32_t total = route->total_cm ? route->total_cm : 1;
+    for (int i = 0; i <= p->n; i++) {
+        ov_point_t q;
+        bool ok = route->at(route->ctx, (uint32_t)((uint64_t)total * i / p->n), &q);
+        p->ele[i] = ok && q.elevation_cm != OV_ELE_UNKNOWN ? q.elevation_cm : i ? p->ele[i - 1] : 0;
+    }
+    memset(p->band, NO_CLIMB, sizeof p->band);
+    ovr_climb_t c;
+    for (uint32_t k = 0; k < route->climb_count && route->climb(route->ctx, k, &c); k++) {
+        if (c.end_distance_cm <= c.start_distance_cm) continue;
+        uint8_t band = (uint8_t)ov_grade_band(c.average_gradient / 10000.0);
+        int last = (int)((uint64_t)(c.end_distance_cm - 1) * p->n / total);
+        for (int i = (int)((uint64_t)c.start_distance_cm * p->n / total); i <= last && i < p->n; i++)
+            if (p->band[i] == NO_CLIMB || p->band[i] < band) p->band[i] = band;
+    }
+    p->loaded = true;
+}
+
+void ov_routeprof_update(lv_obj_t *o, const ov_track_t *route, uint32_t gen, uint32_t progress, const char *why)
+{
+    rprof_t *p = lv_obj_get_user_data(o);
+    if (!p) return;
+    bool draw = route && route->max_elevation_cm != OV_ELE_UNKNOWN;
+    show(p->msg, !draw);
+    show(p->graph, draw);
+    show(p->foot_len, draw);
+    show(p->foot_top, draw);
+    if (!draw) {
+        set_text(p->msg, ov_ui_tr(route ? "Quote assenti" : why));
+        return;
+    }
+    bool changed = !p->loaded || p->gen != gen || p->drawn != ov_palette();
+    if (!p->loaded || p->gen != gen) rprof_load(p, route);
+    p->gen = gen;
+    p->drawn = ov_palette();
+    int done = progress >= route->total_cm ? p->n : (int)((uint64_t)progress * p->n / route->total_cm);
+    changed |= done != p->done;
+    p->done = done;
+    char t[48];
+    snprintf(t, sizeof t, "%.1f %s", km_of(route->total_cm / 1e5), unit_of("km"));
+    set_text(p->foot_len, t);
+    snprintf(t, sizeof t, ov_ui_tr("cima %d %s"), m_of(route->max_elevation_cm / 100.0), unit_of("m"));
+    if (strcmp(lv_label_get_text(p->foot_top), t)) {
+        lv_label_set_text(p->foot_top, t);
+        lv_obj_align(p->foot_top, LV_ALIGN_BOTTOM_RIGHT, -6, -2);
+    }
+    if (changed) lv_obj_invalidate(p->graph);
 }
 
 static void number_build(lv_obj_t *scr, widget_t *w, int x, int y, int cw, int ch)

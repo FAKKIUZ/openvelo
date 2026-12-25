@@ -49,3 +49,8 @@ void ov_screen_update(int index, const ov_track_t *route, uint32_t progress_cm, 
 #define OV_CLIMBPROF_HEAD 23   /* height of the header; ov_ride.c checks that it is the caption line of a data page cell */
 lv_obj_t *ov_climbprof_create(lv_obj_t *parent, int x, int y, int w, int h);
 void ov_climbprof_update(lv_obj_t *obj, const ov_track_t *route, uint32_t gen, uint32_t progress, const char *why);
+
+/* The profile of the whole route (ov_screen.c): `title`, the elevation (a climb in the colour of its average gradient, the
+ * rest grey), length and highest point. As the climb profile, but it draws only when something on it changes. */
+lv_obj_t *ov_routeprof_create(lv_obj_t *parent, int x, int y, int w, int h, const char *title);
+void ov_routeprof_update(lv_obj_t *obj, const ov_track_t *route, uint32_t gen, uint32_t progress, const char *why);

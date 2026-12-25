@@ -216,6 +216,8 @@ bool ov_climb_load(const int32_t *x20, const int32_t *y20, const float *cum_m, c
     }
     s_n = n;
     ovclimb_interpolate(s_dist, s_ele, n);
+    s_track.max_elevation_cm = OV_ELE_UNKNOWN;   /* the lowest int32_t */
+    for (size_t i = 0; i < n; i++) if (s_ele[i] > s_track.max_elevation_cm) s_track.max_elevation_cm = s_ele[i];
     size_t size = ovclimb_work_size(s_dist, n);
     void *work = malloc(size);                   /* only for the search; without it, no climbs */
     int found = ovclimb_detect(s_dist, s_ele, n, work, size, s_climbs, MAX_CLIMBS);
