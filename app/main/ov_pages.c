@@ -236,7 +236,7 @@ static void push(void (*build)(lv_obj_t *, int), int arg, void (*tick)(void), vo
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
 }
 
-static bool s_lang_changed;   /* the language was changed in these settings */
+static bool s_ride_stale;   /* the language or a data page was changed in these settings: the ride pages are built again when they close */
 
 static void pop(void)
 {
@@ -252,8 +252,8 @@ static void pop(void)
     } else {
         if (s_tick) { lv_timer_delete(s_tick); s_tick = NULL; }
         ov_home_refresh();   /* the bike or the route may have changed */
-        if (s_lang_changed) {
-            s_lang_changed = false;
+        if (s_ride_stale) {
+            s_ride_stale = false;
             ui_settings_closed();
         }
     }
@@ -3480,7 +3480,7 @@ static void pk_set(int kind, int v)
     else if (kind == PK_LANG) {
         c->language = (uint8_t)v;
         l10n_set((language_t)v);   /* the menus of the older kind and the field names follow; these pages are in Italian */
-        s_lang_changed = true;     /* the data pages keep their texts: they are built again when the settings close */
+        s_ride_stale = true;       /* the data pages keep their texts */
     }
     else if (kind == PK_DIST) { c->imperial = (uint8_t)v; }
     else if (kind == PK_CLOCK) { c->clock12 = (uint8_t)v; }
@@ -3644,7 +3644,7 @@ static void pages_changed(int page)
 {
     if (s_save_later) { lv_timer_delete(s_save_later); s_save_later = NULL; }   /* it goes with this one */
     if (page == CFG_PAGES) ov_climbpage_save(ov_profile(s_pg_act)->id, &s_cl);
-    else if (s_pg_act == ov_profile_current()) config_save();
+    else if (s_pg_act == ov_profile_current()) { s_ride_stale = true; config_save(); }
     else ov_actpages_save(ov_profile(s_pg_act)->id, s_pg_copy);
 }
 

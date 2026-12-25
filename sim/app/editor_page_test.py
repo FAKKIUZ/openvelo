@@ -243,6 +243,17 @@ def strip(s):                                          # the whole areas work, a
     s.until("the list of pages", lambda r: not page(r))
 
 
+def in_ride(s):                                        # the ride shows the page as it was left in the editor, also without a restart
+    open_page(s, 95)
+    s.tap(60, 200)
+    s.until("chosen", widget)
+    s.tap(210, 298)
+    s.until("deleted", undo)
+    s.cmd("k 2 0")                                     # right key: the ride starts, the menus close
+    s.until("a free cell in the ride too", lambda r: not page(r) and p.red(r, 6, 24) > 10 and dark(r, 20, 220, 50, 130) > 200
+            and dark(r, 4, 116, 206, 256) == 0 and dark(r, 124, 236, 206, 256) > 20)
+
+
 def move(s):                                           # Move: the arrow goes back to the widget, a free cell takes it
     open_page(s, 95)
     s.tap(60, 200)
@@ -506,7 +517,7 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (free_cell, model_place, empty_place, climb_page, groups, strip, move, swap, swap_drawn, stay, nowhere, wide, choose, formats, saves, climb_unique, power_off, old_format, undo_steps, undo_format, undo_limit)]
+    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (free_cell, model_place, empty_place, climb_page, groups, strip, in_ride, move, swap, swap_drawn, stay, nowhere, wide, choose, formats, saves, climb_unique, power_off, old_format, undo_steps, undo_format, undo_limit)]
     for j in jobs:
         j.start()
     for j in jobs:
