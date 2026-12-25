@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/route.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (elevation kept per point); see UPSTREAM.md. */
+ * Modified by openvelo (elevation kept per point, age of the position); see UPSTREAM.md. */
 /* GPX route loader, see route.h. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,6 +13,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_heap_caps.h"
 #include "sdcard.h"
 
@@ -33,7 +34,7 @@ static char s_name[ROUTE_NAME_MAX];
 static float s_len_m;
 static uint32_t s_gen;
 static int32_t s_min_lat, s_min_lon, s_max_lat, s_max_lon;
-static struct { bool valid; size_t seg; float along_m, off_m; } s_prog;   /* where the rider is on it */
+static struct { bool valid; size_t seg; float along_m, off_m; uint32_t at_ms; } s_prog;   /* where the rider is on it */
 
 static void lock(void)
 {
@@ -481,8 +482,17 @@ void route_track(double lat, double lon)
     s_prog.seg = seg;
     s_prog.along_m = s_cum[seg] + t * (s_cum[seg + 1] - s_cum[seg]);
     s_prog.off_m = sqrtf(d2) * m_per_px;
+    s_prog.at_ms = (uint32_t)(esp_timer_get_time() / 1000);
     s_prog.valid = true;
     unlock();
+}
+
+bool route_tracked_within(uint32_t ms)
+{
+    lock();
+    bool ok = s_prog.valid && (uint32_t)(esp_timer_get_time() / 1000) - s_prog.at_ms <= ms;
+    unlock();
+    return ok;
 }
 
 bool route_remaining(float *remaining_m, float *off_track_m)

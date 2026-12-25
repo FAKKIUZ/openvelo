@@ -7,6 +7,7 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include "ov_eta.h"
 #include "ov_goal.h"
 #include "ov_ride.h"
 #include "units.h"
@@ -51,6 +52,8 @@ static const struct { field_id_t id; const char *name, *unit; } k_other[] = {
     { FIELD_PRELAP_TIME,  "PreLap Time",  "" },
     { FIELD_PRELAP_DIST,  "PreLap Dist",  "km" },
     { FIELD_ROUTE_LEFT,   "Route Left",   "km" },
+    { FIELD_TIME_LEFT,    "Time Left",    "" },
+    { FIELD_ARRIVAL,      "Arrival",      "" },
     { FIELD_CALORIES,     "Calories",     "kcal" },
     { FIELD_KCAL_H,       "Cal Rate",     "kcal/h" },
     { FIELD_HR_ZONE,      "HR Zone",      "" },
@@ -85,7 +88,7 @@ static const field_id_t k_g_train[]  = { ALL4(STAT_HR), FIELD_HR_ZONE, FIELD_ZON
 static const field_id_t k_g_laps[]   = { FIELD_LAPS, FIELD_LAP_TIME, FIELD_LAP_DIST, FIELD_LAP_SPEED, FIELD_PRELAP_TIME, FIELD_PRELAP_DIST };
 static const field_id_t k_g_climb[]  = { FIELD_CLIMB_PROFILE, FIELD_CLIMB_IN, FIELD_CLIMB_LEFT, FIELD_CLIMB_UP, FIELD_CLIMB_GRADE, FIELD_CLIMB_AVG,
                                          FIELD_CLIMB_NUM, FIELD_CLIMB_CAT, FIELD_ASCENT, ALL4(STAT_ALTITUDE) };
-static const field_id_t k_g_route[]  = { FIELD_MAP, FIELD_ROUTE_LEFT, FIELD_NEXT_POINT, FIELD_HEADING };
+static const field_id_t k_g_route[]  = { FIELD_MAP, FIELD_ROUTE_LEFT, FIELD_TIME_LEFT, FIELD_ARRIVAL, FIELD_NEXT_POINT, FIELD_HEADING };
 static const field_id_t k_g_time[]   = { FIELD_TIME_OF_DAY, FIELD_SUNSET_IN, FIELD_SUNSET, FIELD_SUNRISE, ALL4(STAT_TEMP), ALL4(STAT_PRESSURE) };
 static const field_id_t k_g_bike[]   = { FIELD_GEAR, FIELD_GEAR_FRONT, FIELD_GEAR_COMBO, FIELD_SHIFT_BATT, ALL4(STAT_ANT_SPEED) };
 static const field_id_t k_g_device[] = { FIELD_BATTERY_PCT, FIELD_SATS, ALL4(STAT_BATTERY), FIELD_NONE };
@@ -268,6 +271,8 @@ void field_value(field_id_t id, char *buf, size_t n)
         else snprintf(buf, n, "--");
         break;
     }
+    case FIELD_TIME_LEFT: ov_eta_text(false, buf, n); break;
+    case FIELD_ARRIVAL:   ov_eta_text(true, buf, n); break;
     case FIELD_NEXT_POINT: {
         const char *name;
         float m;

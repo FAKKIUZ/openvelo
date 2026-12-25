@@ -12,6 +12,7 @@
 #include "freertos/semphr.h"
 #include "route.h"
 #include "ov_vroute.h"
+#include "esp_timer.h"
 
 static const char *s_dir;
 extern FILE *__real_fopen(const char *, const char *);
@@ -188,7 +189,18 @@ int main(int argc, char **argv)
     while ((r = route_scan_step(cut, 100, &v)) == ROUTE_SCAN_MORE) {}
     assert(r != 0);
     assert(route_load("NAVIGATION/route_7.bin", false) == 0 && route_loaded() && route_length_m() > 13000);
+    /* the age of the position on the route; without a new one the distance left stays */
+    float left, still;
+    assert(!route_tracked_within(UINT32_MAX) && !route_remaining(&left, NULL));
+    sim_clock_set_us(5000000);
+    route_track(45.7, 9.67);
+    assert(route_tracked_within(0) && route_remaining(&left, NULL));
+    sim_clock_advance_ms(30000);
+    assert(route_tracked_within(30000) && !route_tracked_within(29999) && route_remaining(&still, NULL) && still == left);
+    route_track(45.7, 9.67);
+    assert(route_tracked_within(0));
     route_clear();
+    assert(!route_tracked_within(UINT32_MAX));
     char t[64];
     route_title("NAVIGATION/route_7.bin", t, sizeof t);
     assert(!strcmp(t, "Giro finto"));

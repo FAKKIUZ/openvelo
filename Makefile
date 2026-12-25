@@ -32,7 +32,7 @@ up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
 .PHONY: models-fit-test cell-test theme-zone-test datapage-test climbprof-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test season-test ride-time-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test season-test eta-test ride-time-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -170,6 +170,12 @@ $(BUILD)/test_ov_season: test/app/test_ov_season.c app/main/ov_season.c app/main
 
 season-test: $(BUILD)/test_ov_season
 	$(BUILD)/test_ov_season
+
+$(BUILD)/test_ov_eta: test/app/test_ov_eta.c app/main/ov_eta.c app/main/ov_eta.h app/main/units.c app/main/units.h app/main/route.h | $(BUILD)
+	$(CC) -Isim/app/shim $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_eta.c app/main/ov_eta.c app/main/units.c -lm
+
+eta-test: $(BUILD)/test_ov_eta
+	$(BUILD)/test_ov_eta
 
 $(BUILD)/test_ride_time: test/app/test_ride_time.c app/main/ride.c app/main/stats.c app/main/ride.h app/main/stats.h | $(BUILD)
 	$(CC) -Iapp/main -Isim/app/shim $(CFLAGS) -D_GNU_SOURCE -o $@ test/app/test_ride_time.c app/main/ride.c app/main/stats.c -lm

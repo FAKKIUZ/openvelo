@@ -59,6 +59,8 @@ void route_bbox(int32_t *min_lat, int32_t *min_lon, int32_t *max_lat, int32_t *m
  * fix has been seen. */
 void route_track(double lat, double lon);
 bool route_remaining(float *remaining_m, float *off_track_m);
+/* openvelo: false when the last fix put on the route is older than `ms`: route_remaining() keeps the last value */
+bool route_tracked_within(uint32_t ms);
 
 /* Summary of a file for the preview screen, without touching the loaded
  * route: length, climb / descent (when the points carry <ele>, with a
