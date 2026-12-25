@@ -102,7 +102,7 @@ T("Calorie", "Calories", "Калории", "Calorías", "Calories", "Kalorien", 
 T("Nessun dato del cuore in questa corsa.", "No heart rate data in this ride.", "В этой поездке нет данных пульса.", "Sin datos de pulso en esta salida.", "Aucune donnée cardio pour cette sortie.", "Keine Pulsdaten in dieser Fahrt.", "V této jízdě nejsou data o tepu.")
 T("Tempo", "Time", "Время", "Tiempo", "Temps", "Zeit", "Čas")
 T("Media", "Average", "Среднее", "Media", "Moyenne", "Schnitt", "Průměr")
-T("Dislivello", "Ascent", "Набор", "Desnivel", "Dénivelé", "Höhenmeter", "Převýšení")
+T("Dislivello", "Ascent", "Набор", "Desnivel", "Dénivelé", "Aufstieg", "Převýšení")
 T("Zone e calorie", "Zones and calories", "Зоны и калории", "Zonas y calorías", "Zones et calories", "Zonen und Kalorien", "Zóny a kalorie")
 T("Tempo totale", "Total time", "Общее время", "Tiempo total", "Temps total", "Gesamtzeit", "Celkový čas")
 T("Massima", "Max", "Макс.", "Máxima", "Maximum", "Maximum", "Maximum")

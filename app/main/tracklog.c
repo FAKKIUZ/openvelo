@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/tracklog.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (rides in openvelo/rides, interrupted ride recovery, summer time); see UPSTREAM.md. */
+ * Modified by openvelo (rides in openvelo/rides, interrupted ride recovery, summer time, ascent for the data pages); see UPSTREAM.md. */
 /*
  * Ride recorder: a standard FIT activity file.
  *
@@ -287,6 +287,7 @@ static uint32_t s_records, s_unsynced;
 static uint32_t s_laps_written;
 static int32_t s_last_lat = FIT_INV_S32, s_last_lon = FIT_INV_S32;
 static acc_t s_lap, s_session;
+static volatile int s_ascent_m = -1;   /* openvelo: s_session.ascent, readable without s_lock */
 
 /* Slope: altitude over the last GRADE_WINDOW records (barometric when the
  * nRF's pressure is live - GPS altitude is too noisy for a slope over a few
@@ -630,6 +631,7 @@ static void write_record(uint32_t ts)
     }
     acc_add(&s_lap, &r, speed_ms, g.alt_m, gps_ok, grade_alt, grade_alt_ok);
     acc_add(&s_session, &r, speed_ms, g.alt_m, gps_ok, grade_alt, grade_alt_ok);
+    if (s_session.alt_n) s_ascent_m = (int)(s_session.ascent + 0.5f);
     s_records++;
     s_last_ts = ts;
     /* fatfs buffers in RAM; push to the card now and then */
@@ -680,13 +682,15 @@ esp_err_t tracklog_start(void)
     if (!s_lock) {
         s_lock = xSemaphoreCreateMutex();
     }
-    if (!sdcard_info()->mounted) {
-        return ESP_ERR_INVALID_STATE;
-    }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     if (s_w.f || s_pending) {
         xSemaphoreGive(s_lock);
         return ESP_OK;
+    }
+    s_ascent_m = -1;   /* openvelo: not the climb of the ride before, also when this one cannot be recorded */
+    if (!sdcard_info()->mounted) {
+        xSemaphoreGive(s_lock);
+        return ESP_ERR_INVALID_STATE;
     }
     s_paused = false;
     s_file_this_ride = false;
@@ -743,14 +747,7 @@ void tracklog_stop(void)
     xSemaphoreGive(s_lock);
 }
 
-int tracklog_ascent_m(void)
-{
-    if (!s_lock) return -1;
-    xSemaphoreTake(s_lock, portMAX_DELAY);
-    int v = s_session.alt_n ? (int)(s_session.ascent + 0.5f) : -1;
-    xSemaphoreGive(s_lock);
-    return v;
-}
+int tracklog_ascent_m(void) { return s_ascent_m; }
 
 bool tracklog_discard(void)
 {

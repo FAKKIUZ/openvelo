@@ -74,7 +74,7 @@ int main(void)
     }
     for (int f = 0; f < FIELD_COUNT; f++)
         CHECK(seen[f] || (f >= FIELD_STAT_END && f < FIELD_DISTANCE), "field %d in no group", f);
-    CHECK(listed == 78, "%d fields listed", listed);
+    CHECK(listed == 79, "%d fields listed", listed);
     static const int k_page[] = { 292, 288, 248 };   /* a ride, a ride with the route bar, the editor */
     ui_fonts_init();
     for (int l = 0; l < LANG_COUNT; l++) {

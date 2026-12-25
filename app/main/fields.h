@@ -62,6 +62,7 @@ enum {
     FIELD_CLIMB_CAT,       /* "Cat. 4" .. "HC" */
     FIELD_CLIMB_PROFILE,   /* not a value: the cell draws the climb (header, profile, foot), see ov_ride_climbprof_create */
     FIELD_TOTAL_TIME,      /* openvelo: since the start of the ride, pauses included */
+    FIELD_ASCENT,          /* openvelo: metres climbed since the start of the ride */
     FIELD_COUNT
 };
 

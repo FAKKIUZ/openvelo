@@ -20,6 +20,7 @@
 #include "sun.h"
 #include "route.h"
 #include "health.h"
+#include "tracklog.h"
 #include "shifting.h"
 #include "l10n.h"
 
@@ -64,6 +65,7 @@ static const struct { field_id_t id; const char *name, *unit; } k_other[] = {
     { FIELD_GEAR_COMBO,   "Gear Combo",   "" },
     { FIELD_SHIFT_BATT,   "Shift Batt",   "" },
     { FIELD_NEXT_POINT,   "Next point",   "km" },
+    { FIELD_ASCENT,       "Ascent",       "m" },
     { FIELD_CLIMB_IN,     "Climb in",     "km" },
     { FIELD_CLIMB_LEFT,   "Climb left",   "km" },
     { FIELD_CLIMB_UP,     "Climb up",     "m" },
@@ -82,7 +84,7 @@ static const field_id_t k_g_train[]  = { ALL4(STAT_HR), FIELD_HR_ZONE, FIELD_ZON
                                          ALL4(STAT_POWER), FIELD_PWR_ZONE, FIELD_PWR_PCT_FTP, FIELD_PWR_KG, ALL4(STAT_CADENCE) };
 static const field_id_t k_g_laps[]   = { FIELD_LAPS, FIELD_LAP_TIME, FIELD_LAP_DIST, FIELD_LAP_SPEED, FIELD_PRELAP_TIME, FIELD_PRELAP_DIST };
 static const field_id_t k_g_climb[]  = { FIELD_CLIMB_PROFILE, FIELD_CLIMB_IN, FIELD_CLIMB_LEFT, FIELD_CLIMB_UP, FIELD_CLIMB_GRADE, FIELD_CLIMB_AVG,
-                                         FIELD_CLIMB_NUM, FIELD_CLIMB_CAT, ALL4(STAT_ALTITUDE) };
+                                         FIELD_CLIMB_NUM, FIELD_CLIMB_CAT, FIELD_ASCENT, ALL4(STAT_ALTITUDE) };
 static const field_id_t k_g_route[]  = { FIELD_MAP, FIELD_ROUTE_LEFT, FIELD_NEXT_POINT, FIELD_HEADING };
 static const field_id_t k_g_time[]   = { FIELD_TIME_OF_DAY, FIELD_SUNSET_IN, FIELD_SUNSET, FIELD_SUNRISE, ALL4(STAT_TEMP), ALL4(STAT_PRESSURE) };
 static const field_id_t k_g_bike[]   = { FIELD_GEAR, FIELD_GEAR_FRONT, FIELD_GEAR_COMBO, FIELD_SHIFT_BATT, ALL4(STAT_ANT_SPEED) };
@@ -287,6 +289,12 @@ void field_value(field_id_t id, char *buf, size_t n)
         else if (id == FIELD_CLIMB_NUM && c.count) snprintf(buf, n, "%d/%d", c.index + 1, c.count);
         else if (id == FIELD_CLIMB_CAT && c.count && c.category >= 1 && c.category <= 5) snprintf(buf, n, "%s", k_cat[c.category - 1]);
         if (!buf[0]) snprintf(buf, n, "--");
+        break;
+    }
+    case FIELD_ASCENT: {
+        int up = tracklog_ascent_m();
+        if (up >= 0) snprintf(buf, n, "%.0f", units_conv("m", up));
+        else snprintf(buf, n, "--");
         break;
     }
     case FIELD_CALORIES:    snprintf(buf, n, "%.0f", health_kcal()); break;

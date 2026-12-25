@@ -36,7 +36,7 @@ bool tracklog_recover(void);
 bool tracklog_drop(void);
 /* After tracklog_stop(): deletes the file of the ride just ended (only that one, only in openvelo/rides). */
 bool tracklog_discard(void);
-int tracklog_ascent_m(void);   /* total climb of the ride in metres, -1 = no altitude recorded */
+int tracklog_ascent_m(void);   /* total climb of the ride in metres, -1 = no altitude recorded. Never waits for the card: a data page asks for it */
 void tracklog_flush(void);   /* push buffered data to the card */
 bool tracklog_active(void);  /* recording, or start pending */
 uint32_t tracklog_points(void);
