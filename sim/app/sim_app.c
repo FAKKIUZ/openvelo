@@ -4,6 +4,7 @@
  *
  *   sim_app CARD_DIR TRACK.txt      CARD_DIR stands for the eMMC, TRACK.txt ("lat lon" lines) is ridden
  * Commands on stdin:  p X Y DOWN (pointer) | k KEY LONG | v KMH (0 = stand still) | t 0|1 (night / day)
+ *                     h BPM W FTP (heart rate, power, 0 = no sensor; FTP of the profile)
  *                     s 0|1 (fake heart rate sensor off / on) | r (restart the track) | f (reply: 240*320*2 bytes of RGB565) */
 #include <dirent.h>
 #include <math.h>
@@ -326,8 +327,12 @@ static double metres(int i)
     return hypot(dn, de);
 }
 
+static int s_bpm, s_watts;   /* from the sensors, 0 = none */
+
 static void ride_step(double dt)
 {
+    if (s_bpm) stats_update(STAT_HR, s_bpm);
+    if (s_watts) stats_update(STAT_POWER, s_watts);
     double kmh = s_seg + 1 < s_n ? s_kmh : 0;
     s_in_seg += kmh / 3.6 * dt;
     while (s_seg + 1 < s_n && s_in_seg >= metres(s_seg)) s_in_seg -= metres(s_seg++);
@@ -403,6 +408,7 @@ static void command(char *line, lv_display_t *d)
     else if (line[0] == 'v' && n == 1 && a >= 0 && a <= 100) s_kmh = a;
     else if (line[0] == 't' && n == 1) { config_get()->theme_auto = 0; config_get()->theme = a ? THEME_LIGHT : THEME_DARK; theme_set(config_get()->theme); }
     else if (line[0] == 'd' && n == 2) route_from_phone(a, b);
+    else if (line[0] == 'h' && n == 3) { s_bpm = a; s_watts = b; config_get()->ftp_w = c; }   /* h 150 220 250: heart rate, power (0 = no sensor), FTP */
     else if (line[0] == 'g' && n == 1) s_gps_off = a;
     else if (line[0] == 'w' && n == 1) s_wifi_from_phone = a;
     else if (line[0] == 'l' && n >= 2) {   /* links: phone 0/1 (1 also pairs it), signal of the network in dBm (1 = no network), 1 = forgetting the phone fails, 2 = stored phone not readable */

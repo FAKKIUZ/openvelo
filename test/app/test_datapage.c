@@ -1,4 +1,4 @@
-/* The cells of a data page as LVGL objects: clock without seconds, missing data, name of the next point.
+/* The cells of a data page as LVGL objects: clock without seconds, missing data, name of the next point, zone bars.
  * Values and names are made up here; the geometry is tested in test_ov_cell.c. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <stdio.h>
 #include <string.h>
@@ -21,6 +21,18 @@ lv_obj_t *ov_ride_climbprof_create(lv_obj_t *parent, int x, int y, int w, int h)
 void ov_ride_climbprof_update(lv_obj_t *o) { (void)o; }
 lv_obj_t *ov_ride_routeprof_create(lv_obj_t *parent, int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; return lv_obj_create(parent); }
 void ov_ride_routeprof_update(lv_obj_t *o) { (void)o; }
+
+/* the zone bars: what the page asks for (the drawing is tested in test_zonebar.c) */
+static struct { lv_obj_t *obj; field_id_t field; int w, h, updates; } s_bar[2];
+static int s_bars;
+lv_obj_t *ov_zonebar_create(lv_obj_t *parent, field_id_t f, int w, int h)
+{
+    lv_obj_t *o = lv_obj_create(parent);
+    if (s_bars < 2) { s_bar[s_bars].obj = o; s_bar[s_bars].field = f; s_bar[s_bars].w = w; s_bar[s_bars].h = h; }
+    s_bars++;
+    return o;
+}
+void ov_zonebar_update(lv_obj_t *o) { for (int i = 0; i < 2; i++) if (s_bar[i].obj == o) s_bar[i].updates++; }
 
 static int s_bad;
 #define CHECK(c) do { if (!(c)) { s_bad++; printf("line %d: %s\n", __LINE__, #c); } } while (0)
@@ -83,6 +95,21 @@ int main(void)
     s_point = "Bar";
     datapage_refresh(&dp);
     CHECK(shows(name, "Bar") && shows(dp.cell[3].val, "1.25"));
+
+    /* the zone bars: one drawing for each, as large as its cell, followed at every refresh; no text of the page over it */
+    static const page_cfg_t zones = { 1, 3, { { FIELD_HR_ZONE_BAR, 0, 0, GRID_2x1 }, { FIELD_STAT(STAT_HR, AGG_CUR), 0, 1, GRID_2x1 },
+                                             { FIELD_PWR_ZONE_BAR, 0, 2, GRID_2x1 } } };
+    datapage_build(&dp, lv_screen_active(), &zones, 0, 28, 240, 292);
+    CHECK(s_bars == 2 && s_bar[0].field == FIELD_HR_ZONE_BAR && s_bar[1].field == FIELD_PWR_ZONE_BAR);
+    for (int i = 0; i < 2; i++) {
+        int c = 2 * i, before = s_bar[i].updates;
+        CHECK(dp.cell[c].zones == s_bar[i].obj && lv_obj_get_parent(s_bar[i].obj) == dp.cell[c].box);
+        CHECK(s_bar[i].w == dp.cell[c].w && s_bar[i].h == dp.cell[c].h && s_bar[i].w == 240);
+        CHECK(!dp.cell[c].val && !dp.cell[c].name);
+        datapage_refresh(&dp);
+        CHECK(s_bar[i].updates == before + 1);
+    }
+    CHECK(!dp.cell[1].zones && shows(dp.cell[1].val, "145"));
 
     if (!s_bad) printf("test_datapage: ok\n");
     return s_bad != 0;

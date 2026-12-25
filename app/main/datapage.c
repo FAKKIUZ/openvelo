@@ -11,6 +11,7 @@
 #include "l10n.h"
 #include "ov_cell.h"
 #include "ov_grid.h"
+#include "ov_zonebar.h"
 
 #define C_HL (theme_colors()->sel)
 
@@ -175,6 +176,10 @@ void datapage_build(datapage_t *dp, lv_obj_t *parent, const page_cfg_t *cfg, int
             dp->cell[i].route = ov_ride_routeprof_create(box, 0, 0, cw, ch);
             continue;
         }
+        if (f == FIELD_HR_ZONE_BAR || f == FIELD_PWR_ZONE_BAR) {   /* openvelo: the training zones */
+            dp->cell[i].zones = ov_zonebar_create(box, f, cw, ch);
+            continue;
+        }
         lv_obj_t *n = lv_label_create(box);
         lv_obj_set_style_text_font(n, ui_font(&lv_font_montserrat_12), 0);
         lv_obj_add_style(n, &theme_st_muted, 0);
@@ -208,6 +213,7 @@ void datapage_refresh(datapage_t *dp)
     for (int i = 0; i < dp->nwidgets; i++) {
         if (dp->cell[i].prof) ov_ride_climbprof_update(dp->cell[i].prof);
         if (dp->cell[i].route) ov_ride_routeprof_update(dp->cell[i].route);
+        if (dp->cell[i].zones) ov_zonebar_update(dp->cell[i].zones);
         if (!dp->cell[i].val) continue;
         field_id_t f = dp->cfg->w[i].field;
         field_value(f, buf, sizeof buf);
