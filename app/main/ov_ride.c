@@ -102,7 +102,7 @@ static const char *TAG = "ov_ride";
 
 /* ---- climbs of the followed route ------------------------------------- */
 
-#define OFF_ROUTE_M 50.0f
+#define OFF_ROUTE_M OV_CLIMB_OFF_M
 static uint32_t s_climb_gen;               /* bumps when the route changes: pages are rebuilt */
 static uint32_t s_built_gen[OV_MAX_PAGES];
 
@@ -289,12 +289,21 @@ lv_obj_t *ov_ride_climbprof_create(lv_obj_t *parent, int x, int y, int w, int h)
     return ov_climbprof_create(parent, x, y, w, h);
 }
 
+/* The route for a profile cell and the metres ridden along it; NULL when there is nothing to draw, `*why` says it (Italian) */
+static const ov_track_t *profile_track(float *along_m, const char **why)
+{
+    climb_sync();
+    float left = 0, off = 0;
+    bool known = route_remaining(&left, &off);
+    *along_m = route_length_m() - left;
+    return ov_climb_track_near(known, off, why);
+}
+
 void ov_ride_climbprof_update(lv_obj_t *obj)
 {
     ov_style_set_night(theme_current() == THEME_DARK);
-    climb_sync();
-    float left = 0, off = 0;
-    bool on = ov_climb_track() && route_remaining(&left, &off) && off <= OFF_ROUTE_M;
-    uint32_t progress = ov_climb_at(route_length_m() - left, on);
-    ov_climbprof_update(obj, on ? ov_climb_track() : NULL, progress, ov_climb_track() && !on);
+    float along;
+    const char *why;
+    const ov_track_t *t = profile_track(&along, &why);
+    ov_climbprof_update(obj, t, s_climb_gen, ov_climb_at(along, t != NULL), why);
 }

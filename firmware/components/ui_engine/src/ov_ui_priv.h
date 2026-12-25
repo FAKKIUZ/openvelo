@@ -44,7 +44,8 @@ void ov_screen_set_gps_band(bool on);
 void ov_screen_update(int index, const ov_track_t *route, uint32_t progress_cm, bool paused, bool clock_known, int minutes_of_day);
 
 /* The climb profile (ov_screen.c): header, elevation in colour by gradient, foot, in a w x h box of `parent`. Draw it again
- * with the route (NULL: none or off it) and the distance ridden along it, in cm. It frees itself with its parent. */
+ * with the distance ridden along the route, in cm. `route` NULL: nothing to draw, `why` (Italian) says it instead. `gen`
+ * changes with the route or its climbs: the profile is read again. It frees itself with its parent. */
 #define OV_CLIMBPROF_HEAD 23   /* height of the header; ov_ride.c checks that it is the caption line of a data page cell */
 lv_obj_t *ov_climbprof_create(lv_obj_t *parent, int x, int y, int w, int h);
-void ov_climbprof_update(lv_obj_t *obj, const ov_track_t *route, uint32_t progress, bool off_route);   /* off_route: there is a route but the rider is away from it */
+void ov_climbprof_update(lv_obj_t *obj, const ov_track_t *route, uint32_t gen, uint32_t progress, const char *why);

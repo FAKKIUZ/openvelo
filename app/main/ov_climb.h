@@ -10,6 +10,10 @@
  * start, `ele_cm` the elevation (OV_ELE_UNKNOWN where the file has none). n == 0 forgets the route. */
 bool ov_climb_load(const int32_t *x20, const int32_t *y20, const float *cum_m, const int32_t *ele_cm, size_t n);
 const ov_track_t *ov_climb_track(void);   /* NULL when no route is loaded */
+/* The route when a profile can be drawn: loaded, a position on it `known`, not more than OV_CLIMB_OFF_M away. Else NULL and
+ * `*why`, the message to show (Italian). */
+#define OV_CLIMB_OFF_M 50.0f
+const ov_track_t *ov_climb_track_near(bool known, float off_m, const char **why);
 void ov_climb_drop_climbs(void);          /* forgets the climbs found, keeps track and waypoints */
 void ov_climb_keep_gain(uint32_t min_ascent_cm);   /* forgets the climbs that gain less than this (user filter, after ov_climb_load) */
 

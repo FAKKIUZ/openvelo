@@ -229,6 +229,13 @@ bool ov_climb_load(const int32_t *x20, const int32_t *y20, const float *cum_m, c
 }
 
 const ov_track_t *ov_climb_track(void) { return s_n ? &s_track : NULL; }
+
+const ov_track_t *ov_climb_track_near(bool known, float off_m, const char **why)
+{
+    *why = !s_n ? "Nessun percorso" : !known ? "Cerco il GPS..." : "Fuori percorso";
+    return s_n && known && off_m <= OV_CLIMB_OFF_M ? &s_track : NULL;
+}
+
 void ov_climb_drop_climbs(void) { s_track.climb_count = 0; }
 
 void ov_climb_keep_gain(uint32_t min_ascent_cm)

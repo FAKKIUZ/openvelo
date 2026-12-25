@@ -97,6 +97,15 @@ static void *reader(void *arg)
     return NULL;
 }
 
+static void near(void)                                          /* a profile, or the message in its place */
+{
+    const char *why;
+    const ov_track_t *t = ov_climb_track();
+    assert(t && ov_climb_track_near(true, 0, &why) == t && ov_climb_track_near(true, 50, &why) == t);
+    assert(!ov_climb_track_near(true, 50.5f, &why) && !strcmp(why, "Fuori percorso"));
+    assert(!ov_climb_track_near(false, 0, &why) && !strcmp(why, "Cerco il GPS..."));
+}
+
 static void two_threads(void)
 {
     const char *const path[] = { file("a.gpx"), file("b.gpx") };
@@ -157,6 +166,7 @@ int main(void)
     assert(ov_climb_track()->climb_count == 0);
     load(0);
 
+    near();
     waypoints();
     two_threads();
     load(1);                                                    /* ridden backwards: the descent is the climb */
@@ -164,6 +174,9 @@ int main(void)
     assert(t->climb_count == 1 && t->climb(t->ctx, 0, &c));
     assert(c.start_distance_cm < 10000 && c.ascent_cm > 5800 && c.end_distance_cm < 110000);
     assert(!ov_climb_load(NULL, NULL, NULL, NULL, 0) && !ov_climb_track());
+    const char *why;
+    assert(!ov_climb_track_near(true, 0, &why) && !strcmp(why, "Nessun percorso"));
+    assert(!ov_climb_track_near(false, 0, &why) && !strcmp(why, "Nessun percorso"));   /* no route comes before no position */
     rmdir(s_dir);
     puts("test_ov_climb: ok");
     return 0;

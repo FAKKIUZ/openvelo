@@ -20,13 +20,20 @@ int64_t esp_timer_get_time(void) { return 0; }
 static int s_bad, s_category;
 #define CHECK(c) do { if (!(c)) { s_bad++; printf("line %d: %s (language %d, %dx%d)\n", __LINE__, #c, (int)lang, w, h); } } while (0)
 static uint8_t s_px[240 * 32 * 2];
-static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) { (void)a; (void)px; lv_display_flush_ready(d); }
+static uint16_t s_screen[320][240], s_seen[320][240];
+static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
+{
+    const uint16_t *p = (const uint16_t *)px;
+    for (int y = a->y1; y <= a->y2; y++) for (int x = a->x1; x <= a->x2; x++) s_screen[y][x] = *p++;
+    lv_display_flush_ready(d);
+}
 
+static int32_t s_div = 16;
 static bool at(void *ctx, uint32_t cm, ov_point_t *out)
 {
     (void)ctx;
     memset(out, 0, sizeof *out);
-    out->elevation_cm = 40000 + (int32_t)(cm / 16);
+    out->elevation_cm = 40000 + (int32_t)(cm / (uint32_t)s_div);
     return true;
 }
 
@@ -65,7 +72,7 @@ int main(void)
                 s_category = i / 8;          /* 0 none .. 5 HC */
                 theme_set(night ? THEME_DARK : THEME_LIGHT);
                 ov_style_set_night(night);
-                ov_climbprof_update(o, &route, k_at[i % 4], false);
+                ov_climbprof_update(o, &route, 1, k_at[i % 4], "");
                 lv_refr_now(d);
                 bool with_chip = s_category && !done;
                 int left = lv_obj_get_x(head), right = lv_obj_get_x(head) + lv_obj_get_width(head);
@@ -86,6 +93,27 @@ int main(void)
             }
             lv_obj_delete(o);
         }
+    }
+    language_t lang = LANG_IT;   /* another route with a climb of the same number, on a page already built: drawn as on a new one */
+    int w = 240, h = 175;
+    for (int done = 0; done < 2; done++) {   /* before the climb; all climbs done: the whole route */
+        uint32_t here = done ? 2900000 : 0;
+        s_div = 16;
+        lv_obj_t *o = ov_climbprof_create(lv_screen_active(), 0, 0, w, h);
+        ov_climbprof_update(o, &route, 1, here, "");
+        lv_refr_now(d);
+        memcpy(s_seen, s_screen, sizeof s_seen);
+        s_div = 8;
+        ov_climbprof_update(o, &route, 2, here, "");
+        lv_refr_now(d);
+        CHECK(memcmp(s_seen, s_screen, sizeof s_seen));
+        memcpy(s_seen, s_screen, sizeof s_seen);
+        lv_obj_delete(o);
+        o = ov_climbprof_create(lv_screen_active(), 0, 0, w, h);
+        ov_climbprof_update(o, &route, 2, here, "");
+        lv_refr_now(d);
+        CHECK(!memcmp(s_seen, s_screen, sizeof s_seen));
+        lv_obj_delete(o);
     }
     puts(s_bad ? "test_climbprof: FAILED" : "test_climbprof: ok");
     return s_bad != 0;

@@ -343,6 +343,7 @@ static void prof_draw_cb(lv_event_t *e)
 typedef struct {
     lv_obj_t *body, *msg, *chip, *head, *graph, *foot_len, *foot_top;
     int climb, n, done;                 /* climb drawn (-1 none, -2 the whole route), columns, columns already ridden */
+    uint32_t gen;                       /* of the route in `ele` */
     int32_t ele[PROF_MAX + 1];
     double len;                         /* the length drawn, cm */
     bool summary, have_grade, with_head;
@@ -354,6 +355,9 @@ static double cprof_grade(const cprof_t *p, int i0, int i1)
 {
     return (p->ele[i1] - p->ele[i0]) / (p->len * (i1 - i0) / p->n);
 }
+
+/* the dot at either end of the profile goes past the columns */
+static void prof_ext_cb(lv_event_t *e) { lv_event_set_ext_draw_size(e, 6); }
 
 /* columns coloured by the average gradient of their stretch (the part already ridden faded), a line on top, the
  * position marked on it with the current gradient in a bubble */
@@ -486,6 +490,8 @@ lv_obj_t *ov_climbprof_create(lv_obj_t *parent, int x, int y, int w, int h)
     }
     p->graph = ov_box(p->body, (w - 2 * p->n) / 2, top, 2 * p->n, h - top - bottom);
     lv_obj_add_event_cb(p->graph, cprof_draw_cb, LV_EVENT_DRAW_MAIN, p);
+    lv_obj_add_event_cb(p->graph, prof_ext_cb, LV_EVENT_REFR_EXT_DRAW_SIZE, NULL);
+    lv_obj_refresh_ext_draw_size(p->graph);
     if (foot) {
         p->foot_len = ov_label(p->body, ov_ui_font(&SMALL_FONT), &ov_st.muted, "");
         lv_obj_set_pos(p->foot_len, 6, h - 16);
@@ -506,10 +512,12 @@ static void cprof_load(cprof_t *p, const ov_track_t *route, uint32_t from, uint3
     p->len = len ? len : 1;
 }
 
-void ov_climbprof_update(lv_obj_t *o, const ov_track_t *route, uint32_t progress, bool off_route)
+void ov_climbprof_update(lv_obj_t *o, const ov_track_t *route, uint32_t gen, uint32_t progress, const char *why)
 {
     cprof_t *p = lv_obj_get_user_data(o);
     if (!p) return;
+    if (gen != p->gen) p->climb = -1;   /* another route: a climb with the same number is not the same climb */
+    p->gen = gen;
     ovr_climb_t c = { 0 };
     int climb = -1;
     if (route)
@@ -517,7 +525,7 @@ void ov_climbprof_update(lv_obj_t *o, const ov_track_t *route, uint32_t progress
             if (route->climb(route->ctx, i, &c) && c.end_distance_cm > progress) climb = (int)i;
     bool summary = climb < 0 && route && route->climb_count;
     if (!route || (climb < 0 && !summary)) {   /* nothing to draw */
-        set_text(p->msg, ov_ui_tr(route ? "Nessuna salita" : off_route ? "Fuori percorso" : "Nessun percorso"));
+        set_text(p->msg, ov_ui_tr(route ? "Nessuna salita" : why));
         show(p->msg, true);
         show(p->body, false);
         return;
