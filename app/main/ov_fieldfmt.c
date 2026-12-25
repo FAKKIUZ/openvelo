@@ -34,7 +34,7 @@ grid_mask_t field_offers(field_id_t id)
 {
     grid_mask_t m = field_formats(id);
     switch (id) {   /* h:mm:ss fills the width in 2x2 already, words stop at the largest text font */
-    case FIELD_TIME_OF_DAY: case FIELD_SESSION_TIME: case FIELD_LAP_TIME: case FIELD_PRELAP_TIME: case FIELD_ZONE_TIME:
+    case FIELD_TIME_OF_DAY: case FIELD_SESSION_TIME: case FIELD_TOTAL_TIME: case FIELD_LAP_TIME: case FIELD_PRELAP_TIME: case FIELD_ZONE_TIME:
     case FIELD_HEADING: case FIELD_HR_ZONE: case FIELD_PWR_ZONE: case FIELD_CLIMB_CAT:
     case FIELD_GEAR: case FIELD_GEAR_FRONT: case FIELD_GEAR_COMBO:
         return m & (grid_mask_t)~B(GRID_2x3);

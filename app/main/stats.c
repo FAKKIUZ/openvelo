@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/stats.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported unmodified by openvelo; see UPSTREAM.md. */
+ * Modified by openvelo (total time); see UPSTREAM.md. */
 /*
  * Session statistics for measured parameters.
  *
@@ -44,6 +44,8 @@ static stat_t s_st[STAT_COUNT];
 static uint32_t s_reset_ms;
 static bool s_paused;
 static uint32_t s_paused_since, s_paused_total;
+static bool s_open;               /* openvelo: a ride is going on, paused or not */
+static uint32_t s_end_ms;         /* openvelo: when the last one ended */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static uint32_t now_ms(void) { return esp_timer_get_time() / 1000; }
@@ -59,7 +61,7 @@ void stats_reset(void)
     memset(s_st, 0, sizeof s_st);
     s_reset_ms = now_ms();
     s_paused_total = 0;
-    s_paused_since = s_reset_ms;
+    s_paused_since = s_end_ms = s_reset_ms;
     portEXIT_CRITICAL(&s_mux);
 }
 
@@ -75,10 +77,29 @@ void stats_set_paused(bool paused)
         for (int i = 0; i < STAT_COUNT; i++) s_st[i].last_ms = now;
     }
     s_paused = paused;
+    if (!paused) s_open = true;
     portEXIT_CRITICAL(&s_mux);
 }
 
 bool stats_paused(void) { return s_paused; }
+
+void stats_end(void)
+{
+    uint32_t now = now_ms();
+    portENTER_CRITICAL(&s_mux);
+    if (s_open) s_end_ms = now;
+    s_open = false;
+    portEXIT_CRITICAL(&s_mux);
+}
+
+uint32_t stats_elapsed_ms(void)
+{
+    uint32_t now = now_ms();
+    portENTER_CRITICAL(&s_mux);
+    uint32_t ms = (s_open ? now : s_end_ms) - s_reset_ms;
+    portEXIT_CRITICAL(&s_mux);
+    return ms;
+}
 
 uint32_t stats_session_ms(void)
 {

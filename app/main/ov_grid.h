@@ -72,6 +72,9 @@ void grid_rect(const grid_widget_t *g, int w, int h, int *rx, int *ry, int *rw, 
 /* Models: where to start a page. The kind says what goes in a place. */
 typedef enum { GRID_K_VALUE, GRID_K_MAP, GRID_K_PROFILE } grid_kind_t;
 #define GRID_MODEL_W 70   /* cell of a model in the chooser: the longest word of a name stays whole (test_models_fit) */
+#define GROUP_W 106       /* tile of a data group: its name takes two lines at most, no word is broken (test_ov_cell) */
+#define GROUP_H 50
+#define GROUP_TEXT_W (GROUP_W - 8)
 int grid_model_count(void);
 const char *grid_model_name(int model);
 int grid_model_widgets(int model);

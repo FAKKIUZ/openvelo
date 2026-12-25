@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/ride.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (ride_hold); see UPSTREAM.md. */
+ * Modified by openvelo (ride_hold, end of the total time); see UPSTREAM.md. */
 #include "esp_log.h"
 #include "ride.h"
 #include "stats.h"
@@ -115,5 +115,6 @@ void ride_end(void)
 {
     if (s_mode == RIDE_IDLE) return;
     tracklog_stop();
+    stats_end();
     set_mode(RIDE_IDLE);
 }

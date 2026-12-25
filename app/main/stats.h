@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/stats.h
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported unmodified by openvelo; see UPSTREAM.md. */
+ * Modified by openvelo (total time); see UPSTREAM.md. */
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
@@ -47,6 +47,8 @@ void stats_reset(void);
  * session time stand still. */
 void stats_set_paused(bool paused);
 bool stats_paused(void);
+uint32_t stats_elapsed_ms(void);      /* openvelo: the same with the pauses; it stops at stats_end() */
+void stats_end(void);                 /* openvelo: the ride is over */
 uint32_t stats_session_ms(void);      /* time since the last reset, minus pauses */
 const stat_info_t *stats_info(stat_id_t id);
 /* "%.<decimals>f" of v; "--" when !valid. */

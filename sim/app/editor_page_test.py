@@ -26,9 +26,28 @@ def dark(raw, x0, x1, y0, y1):                         # number of dark pixels (
 
 
 def page(raw): return blue(raw, 138, 164, 286, 312) > 0.35          # the four squares of the strip
-def chip(raw, x0, x1): return blue(raw, x0, x1, 74, 98) > 0.4       # the chosen category
-def picker(raw): return not page(raw) and blue(raw, 0, 240, 74, 98) > 0.1
-def first(raw): return picker(raw) and chip(raw, 14, 56)
+
+
+# the groups of the data list, two in a row, and the middle of their tiles
+RIDE, TRAINING, LAPS, CLIMB, ROUTE, WEATHER, BIKE, DEVICE = [(x, y) for y in (99, 157, 215, 273) for x in (63, 177)]
+
+
+def picker(raw):                                       # eight tiles with a gap between them, all in sight
+    bg = g.px(raw, 120, 72)
+    return all(g.px(raw, 120, y) == bg and g.px(raw, x, y - 18) != bg and g.px(raw, x, y + 29) == bg for x, y in (RIDE, LAPS, ROUTE, BIKE, TRAINING, CLIMB, WEATHER, DEVICE))
+
+
+def used(raw, t): return blue(raw, t[0] - 46, t[0] + 46, t[1] - 22, t[1] + 22) > 0.5   # the group of the data in use
+def first(raw): return picker(raw) and not any(used(raw, t) for t in (RIDE, TRAINING, LAPS, CLIMB, ROUTE, WEATHER, BIKE, DEVICE))
+
+
+def pick(s, group):                                    # a group, then its first row
+    s.until("the groups", picker)
+    s.tap(*group)
+    s.until("the data of the group", lambda r: not picker(r))
+    s.tap(120, 97)
+
+
 def undo(raw): return page(raw) and dark(raw, 72, 108, 282, 316) > 40
 def no_undo(raw): return page(raw) and dark(raw, 72, 108, 282, 316) < 10
 def is_on(raw): return page(raw) and blue(raw, 192, 206, 290, 306) > 0.5
@@ -64,15 +83,15 @@ def open_page(s, y):                                   # Data pages > the page a
     s.until("the page", no_undo)
 
 
-def free_cell(s):                                      # delete, then "+": first category, and back on the page
+def free_cell(s):                                      # delete, then "+": a group, its first row, and back on the page
     open_page(s, 95)
     s.tap(60, 200)
     s.until("the widget", widget)
     s.tap(210, 298)
     s.until("the page after Delete", undo)
     s.tap(60, 200)
-    s.until("the list, first category", first)
-    s.tap(120, 133)
+    s.until("the groups, none in use", first)
+    pick(s, RIDE)
     s.until("the page after the choice", page)
 
 
@@ -84,8 +103,8 @@ def model_place(s):                                    # the "+" of a model lead
     s.tap(120, 130)                                    # Three blocks
     s.until("the page of the model", undo)
     s.tap(60, 60)
-    s.until("the list, first category", first)
-    s.tap(120, 133)
+    s.until("the groups, none in use", first)
+    pick(s, RIDE)
     s.until("the page after the choice", page)
     s.tap(60, 60)
     s.until("a filled place is chosen", widget)
@@ -117,12 +136,21 @@ def climb_page(s):                                     # the climb page has the 
     s.until("the menu", lambda r: not page(r))
 
 
-def last_category(s):                                  # Time of Day is in the last category: its chip is in sight
+def groups(s):                                         # the group of the data in use is marked; back goes one step at a time
     open_page(s, 157)
-    s.tap(120, 60)
+    s.tap(120, 60)                                     # Time of Day
     s.until("the widget", widget)
     s.tap(30, 298)                                     # Data
-    s.until("the last category", lambda r: picker(r) and chip(r, 180, 224))
+    s.until("its group", lambda r: picker(r) and used(r, WEATHER) and not used(r, RIDE))
+    s.tap(*WEATHER)
+    s.until("its row", lambda r: not picker(r) and blue(r, 200, 224, 86, 110) > 0.2)
+    s.cmd("k 1 0")                                     # left key
+    s.until("the groups again", lambda r: picker(r) and used(r, WEATHER))
+    s.cmd("k 1 0")
+    s.until("the widget again", widget)
+    s.tap(30, 298)
+    s.until("the groups", picker)
+    s.tap(*DEVICE)
     for _ in range(3):
         s.drag(120, 300, 120, 120)
     s.tap(120, 285)                                    # (empty), the last one: the widget goes, back on the page
@@ -193,11 +221,7 @@ def swap_drawn(s):                                     # the map and the climb p
     s.tap(120, 200)
     s.tap(60, 50)
     s.until("the list", picker)
-    for _ in range(5):                                 # to the last categories
-        s.drag(220, 86, 20, 86)
-    s.tap(74, 86)                                      # Map
-    s.until("Map", lambda r: picker(r) and chip(r, 182, 228))
-    s.tap(120, 133)
+    pick(s, ROUTE)                                     # the map
     s.until("the map above", lambda r: page(r) and dark(r, 60, 180, 130, 222) > 40 and dark(r, 60, 180, 32, 122) == 0)
     s.tap(60, 50)
     s.tap(150, 298)
@@ -235,7 +259,7 @@ def wide(s):                                           # two columns wide: the w
     s.tap(150, 298)
     s.tap(45, 130)                                     # Empty
     s.tap(60, 60)
-    s.tap(120, 133)                                    # Speed
+    pick(s, RIDE)                                      # Speed
     s.tap(60, 60)
     s.until("chosen", widget)
     for _ in range(5):                                 # to 2x1
@@ -270,7 +294,7 @@ def formats(s):                                        # Format: the next one th
     s.tap(150, 298)
     s.tap(45, 130)                                     # Empty
     s.tap(60, 60)
-    s.tap(120, 133)                                    # Speed, in the format it likes best
+    pick(s, RIDE)                                      # Speed, in the format it likes best
     s.tap(60, 60)
     s.until("chosen", widget)
     five_formats(s)
@@ -297,7 +321,7 @@ def saves(s):                                          # quick taps on Format ar
     s.tap(150, 298)
     s.tap(45, 130)                                     # Empty
     s.tap(60, 60)
-    s.tap(120, 133)                                    # Speed
+    pick(s, RIDE)                                      # Speed
     s.tap(60, 60)
     s.until("chosen", widget)
     before = saved(s)
@@ -377,18 +401,12 @@ def climb_unique(s):                                   # climb page: the profile
         s.tap(x, y)
         s.tap(210, 298)
     s.tap(60, 100)
-    s.tap(120, 133)                                    # Speed, added after the profile: the last of the page
+    pick(s, RIDE)                                      # Speed, added after the profile: the last of the page
     s.tap(60, 100)
     s.until("chosen", lambda r: widget(r) and frame(r, 0, 120, 77, 127) > 200)
     s.tap(30, 298)                                     # Data
     s.until("the list", picker)
-    for _ in range(5):                                 # to the last categories
-        s.drag(220, 86, 20, 86)
-    s.tap(135, 86)                                     # Climb
-    s.until("Climb", lambda r: picker(r) and chip(r, 176, 224))
-    for _ in range(2):
-        s.drag(120, 300, 120, 120)
-    s.tap(120, 285)                                    # Climb profile, the last one
+    pick(s, CLIMB)                                     # Climb profile
     s.until("the profile, still chosen", lambda r: widget(r) and frame(r, 122, 240, 77, 180) > 200 and frame(r, 0, 240, 180, 276) == 0)
 
 
@@ -406,7 +424,7 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (free_cell, model_place, empty_place, climb_page, last_category, strip, move, swap, swap_drawn, stay, nowhere, wide, choose, formats, saves, climb_unique, power_off, old_format)]
+    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (free_cell, model_place, empty_place, climb_page, groups, strip, move, swap, swap_drawn, stay, nowhere, wide, choose, formats, saves, climb_unique, power_off, old_format)]
     for j in jobs:
         j.start()
     for j in jobs:

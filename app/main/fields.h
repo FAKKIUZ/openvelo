@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/fields.h
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported unmodified by openvelo; see UPSTREAM.md. */
+ * Modified by openvelo (data fields, groups of the chooser); see UPSTREAM.md. */
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
@@ -17,7 +17,7 @@ typedef uint8_t field_id_t;
 enum {
     FIELD_NONE = 0,
     FIELD_TIME_OF_DAY,     /* nRF RTC (UTC + configured offset), GPS fallback */
-    FIELD_SESSION_TIME,    /* since the last stats reset */
+    FIELD_SESSION_TIME,    /* since the last stats reset, minus pauses */
     FIELD_BATTERY_PCT,
     FIELD_SATS,            /* GPS satellites used / in view */
     FIELD_HEADING,         /* compass direction of travel from the GPS course */
@@ -61,6 +61,7 @@ enum {
     FIELD_CLIMB_NUM,       /* "1/2" */
     FIELD_CLIMB_CAT,       /* "Cat. 4" .. "HC" */
     FIELD_CLIMB_PROFILE,   /* not a value: the cell draws the climb (header, profile, foot), see ov_ride_climbprof_create */
+    FIELD_TOTAL_TIME,      /* openvelo: since the start of the ride, pauses included */
     FIELD_COUNT
 };
 
@@ -81,7 +82,8 @@ void field_fmt_sun(bool rise, char *buf, size_t n);
 /* Data sources that are not statistics. */
 void fields_set_battery_pct(uint8_t pct);
 
-/* Chooser: categories = one per measured parameter + Distance, Lap, Health, Other. */
-int field_category_count(void);
-const char *field_category_name(int cat);
-int field_category_items(int cat, field_id_t *out, int max);
+/* Chooser: every field is in one group. The items stay valid; a long group has a heading above some of its items. */
+int field_group_count(void);
+const char *field_group_name(int group);
+int field_group_items(int group, const field_id_t **items);   /* how many */
+const char *field_group_heading(int group, field_id_t id);    /* above this item, NULL for none */

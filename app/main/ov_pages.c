@@ -3672,7 +3672,6 @@ static void page_en_cb(lv_event_t *e)
 #define EDIT_BAR_H 44   /* strip under the page with its controls, four areas in a row */
 #define EDIT_KEY_W 60
 static datapage_t s_dp_edit;
-static int s_pick_cat = -1;   /* category chip chosen in the field picker */
 
 static page_cfg_t s_undo;   /* the page as the editor found it: the undo arrow puts it back */
 static int s_sel = -1;      /* the chosen widget: yellow frame, and the strip acts on it; -1: none */
@@ -3685,7 +3684,7 @@ static bool page_same(const page_cfg_t *a, const page_cfg_t *b)
     return a->enabled == b->enabled && a->n == b->n && !memcmp(a->w, b->w, sizeof(grid_widget_t) * a->n);
 }
 
-static void field_pick_async(void *u) { (void)u; s_pick_cat = -1; push(field_pick_build, s_pick.page, NULL, page_closed); }
+static void field_pick_async(void *u) { (void)u; push(field_pick_build, s_pick.page, NULL, page_closed); }
 
 static void edit_cell_cb(datapage_t *dp, int cell, void *ctx)
 {
@@ -4100,18 +4099,27 @@ static void models_build(lv_obj_t *root, int page)
     }
 }
 
+static void field_group_build(lv_obj_t *root, int group);
+
+/* chosen: back to the page, over the groups */
+static void pick_done(void *u)
+{
+    if (s_depth && s_st[s_depth - 1].build == field_group_build) pop();
+    async_pop(u);
+}
+
 /* the widget goes, its cells are free: back to the page */
 static void field_remove(void)
 {
     grid_remove(edit_page(s_pick.page), s_pick.idx);
     pages_changed(s_pick.page);
-    s_pick_cat = s_sel = -1;
-    lv_async_call(async_pop, NULL);
+    s_sel = -1;
+    lv_async_call(pick_done, NULL);
 }
 
 static void field_remove_cb(lv_event_t *e) { (void)e; field_remove(); }
 
-/* field choice: one screen, the categories as chips on top and the fields of the chosen one below */
+/* field choice: the groups as tiles, then the fields of the chosen one */
 static void field_set_cb(lv_event_t *e)
 {
     int id = (int)(intptr_t)lv_event_get_user_data(e);
@@ -4141,29 +4149,40 @@ static void field_set_cb(lv_event_t *e)
     *pg = t;
     if (s_sel >= 0) { s_sel = idx; s_sel_fmt = t.w[idx].fmt; }   /* the chosen widget stays chosen, even if one before it went */
     pages_changed(s_pick.page);
-    s_pick_cat = -1;
-    lv_async_call(async_pop, NULL);
+    lv_async_call(pick_done, NULL);
 }
 
-static void field_cat_cb(lv_event_t *e)
+_Static_assert(2 * GROUP_W + GAP + 2 * PAD_H_S == LCD_H_RES, "two groups in a row");
+static field_id_t pick_current(void) { return s_pick.idx >= 0 ? edit_page(s_pick.page)->w[s_pick.idx].field : FIELD_NONE; }
+
+static void field_group_build(lv_obj_t *root, int group)
 {
-    s_pick_cat = (int)(intptr_t)lv_event_get_user_data(e);
-    lv_async_call(async_rebuild, NULL);
+    field_id_t cur = pick_current();
+    title_bar(root, "");
+    (lv_label_set_text)(lv_obj_get_child(lv_obj_get_child(root, 0), 1), field_group_name(group));   /* already translated, see row_as_is() */
+    lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
+    const field_id_t *ids;
+    int n = field_group_items(group, &ids);
+    for (int i = 0; i < n; i++) {
+        const char *head = field_group_heading(group, ids[i]);
+        if (head) {
+            lv_obj_t *h = lbl(list, &lv_font_montserrat_12, &theme_st_muted);
+            (lv_label_set_text)(h, head);   /* already translated, see row_as_is() */
+            if (i) lv_obj_set_style_margin_top(h, GAP_S, 0);
+        }
+        lv_obj_t *r = val_row(list, "", NULL, "", field_set_cb, (void *)(intptr_t)ids[i]);
+        row_as_is(r, 0, field_name(ids[i]));
+        row_mark(r, ids[i] == cur && (cur != FIELD_NONE || s_pick.idx >= 0));
+    }
 }
+
+static void field_group_async(void *u) { push(field_group_build, (int)(intptr_t)u, NULL, NULL); }
+static void field_group_cb(lv_event_t *e) { lv_async_call(field_group_async, lv_event_get_user_data(e)); }
 
 static void field_pick_build(lv_obj_t *root, int arg)
 {
     (void)arg;
-    int page = s_pick.page;
-    field_id_t cur = s_pick.idx >= 0 ? edit_page(page)->w[s_pick.idx].field : FIELD_NONE;
-    field_id_t ids[AGG_COUNT + 8];
-    if (s_pick_cat < 0) {   /* start on the category of the current field, on the first one for an empty place */
-        s_pick_cat = 0;
-        for (int c = 0; cur != FIELD_NONE && c < field_category_count(); c++) {
-            int n = field_category_items(c, ids, sizeof ids / sizeof ids[0]);
-            for (int i = 0; i < n; i++) if (ids[i] == cur) s_pick_cat = c;
-        }
-    }
+    field_id_t cur = pick_current();
     title_bar(root, "Dato");
     if (s_pick.idx >= 0 && cur == FIELD_NONE) {   /* the empty place of a model: it can go without being filled first */
         lv_obj_t *del = plain(lv_obj_get_child(root, 0));
@@ -4173,52 +4192,30 @@ static void field_pick_build(lv_obj_t *root, int arg)
         lv_obj_add_event_cb(del, field_remove_cb, LV_EVENT_CLICKED, NULL);
     }
 
-    lv_obj_t *chips = plain(root);
-    lv_obj_set_pos(chips, 0, TITLE_H);
-    lv_obj_set_size(chips, LCD_H_RES, 36);
-    lv_obj_add_flag(chips, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_scroll_dir(chips, LV_DIR_HOR);
-    lv_obj_set_scrollbar_mode(chips, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_set_flex_flow(chips, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(chips, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_hor(chips, PAD_H_S, 0);
-    lv_obj_set_style_pad_column(chips, GAP_S, 0);
-    for (int c = 0; c < field_category_count(); c++) {
-        bool on = c == s_pick_cat;
-        lv_obj_t *ch = plain(chips);
-        lv_obj_set_size(ch, LV_SIZE_CONTENT, 28);
-        lv_obj_add_flag(ch, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_style_radius(ch, R_BOX, 0);
-        lv_obj_set_style_pad_hor(ch, PAD_H, 0);
-        lv_obj_set_style_bg_opa(ch, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(ch, on ? theme_colors()->accent : theme_colors()->panel, 0);
-        lv_obj_set_flex_flow(ch, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(ch, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_t *l = lv_label_create(ch);
-        lv_obj_set_style_text_font(l, ui_font(&lv_font_montserrat_12), 0);
-        lv_obj_set_style_text_color(l, on ? lv_color_white() : theme_colors()->fg, 0);
-        (lv_label_set_text)(l, field_category_name(c));   /* already translated, see row_as_is() */
-        lv_obj_add_event_cb(ch, field_cat_cb, LV_EVENT_CLICKED, (void *)(intptr_t)c);
-    }
-    lv_obj_update_layout(chips);
-    lv_obj_scroll_to_view(lv_obj_get_child(chips, s_pick_cat), LV_ANIM_OFF);   /* the chosen one is never out of sight */
-
-    lv_obj_t *list = list_area(root, TITLE_H + 36, PAGE_H - TITLE_H - 36);
-    int n = field_category_items(s_pick_cat, ids, sizeof ids / sizeof ids[0]);
-    for (int i = 0; i < n; i++) {
-        lv_obj_t *r = val_row(list, "", NULL, "", field_set_cb, (void *)(intptr_t)ids[i]);
-        row_as_is(r, 0, field_name(ids[i]));
-        lv_obj_t *chev = lv_obj_get_child(r, -1);
-        if (ids[i] == cur) {   /* the chevron becomes a mark on the current one */
-            lv_obj_delete(chev);
-            lv_obj_t *dot = plain(r);
-            lv_obj_set_size(dot, 14, 14);
-            lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-            lv_obj_set_style_bg_color(dot, theme_colors()->accent, 0);
-            lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-        } else {
-            lv_obj_add_flag(chev, LV_OBJ_FLAG_HIDDEN);
-        }
+    lv_obj_t *grid = list_area(root, TITLE_H, PAGE_H - TITLE_H);
+    lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_column(grid, GAP, 0);
+    for (int g = 0; g < field_group_count(); g++) {
+        const field_id_t *ids;
+        int n = field_group_items(g, &ids);
+        bool on = false;   /* the group of the data in use */
+        for (int i = 0; cur != FIELD_NONE && i < n; i++) on |= ids[i] == cur;
+        lv_obj_t *t = plain(grid);
+        lv_obj_set_size(t, GROUP_W, GROUP_H);
+        lv_obj_add_flag(t, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_style(t, &theme_st_panel, 0);
+        lv_obj_set_style_bg_opa(t, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(t, R_ROW, 0);
+        if (on) lv_obj_set_style_bg_color(t, theme_colors()->accent, 0);
+        lv_obj_set_style_bg_color(t, theme_colors()->line, LV_STATE_PRESSED);
+        lv_obj_t *l = lbl(t, &lv_font_montserrat_14, &theme_st_text);
+        if (on) lv_obj_set_style_text_color(l, lv_color_white(), 0);
+        lv_obj_set_width(l, GROUP_TEXT_W);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        (lv_label_set_text)(l, field_group_name(g));   /* already translated, see row_as_is() */
+        lv_obj_center(l);
+        lv_obj_add_event_cb(t, field_group_cb, LV_EVENT_CLICKED, (void *)(intptr_t)g);
     }
 }
 

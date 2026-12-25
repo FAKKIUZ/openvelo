@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/fields.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported unmodified by openvelo; see UPSTREAM.md. */
+ * Modified by openvelo (data fields, groups of the chooser); see UPSTREAM.md. */
 /*
  * Data field catalogue: names, units and current text of everything a page
  * cell can display. See fields.h.
@@ -33,6 +33,7 @@ static const struct { field_id_t id; const char *name, *unit; } k_other[] = {
     { FIELD_NONE,         "(empty)",      "" },
     { FIELD_TIME_OF_DAY,  "Time of Day",  "" },
     { FIELD_SESSION_TIME, "Session Time", "" },
+    { FIELD_TOTAL_TIME,   "Total Time",   "" },
     { FIELD_BATTERY_PCT,  "Battery",      "%" },
     { FIELD_SATS,         "Satellites",   "" },
     { FIELD_HEADING,      "Heading",      "" },
@@ -74,15 +75,23 @@ static const struct { field_id_t id; const char *name, *unit; } k_other[] = {
 };
 #define N_OTHER (sizeof k_other / sizeof k_other[0])
 
-/* chooser categories after the statistics */
-static const field_id_t k_cat_distance[] = { FIELD_DISTANCE, FIELD_LAP_DIST, FIELD_PRELAP_DIST, FIELD_ROUTE_LEFT, FIELD_NEXT_POINT };
-static const field_id_t k_cat_lap[]      = { FIELD_LAPS, FIELD_LAP_TIME, FIELD_LAP_SPEED, FIELD_PRELAP_TIME };
-static const field_id_t k_cat_health[]   = { FIELD_CALORIES, FIELD_KCAL_H, FIELD_HR_ZONE, FIELD_HR_PCT_MAX, FIELD_HR_PCT_LTHR,
-                                             FIELD_ZONE_TIME, FIELD_PWR_ZONE, FIELD_PWR_PCT_FTP, FIELD_PWR_KG };
-static const field_id_t k_cat_gears[]     = { FIELD_GEAR, FIELD_GEAR_FRONT, FIELD_GEAR_COMBO, FIELD_SHIFT_BATT };
-static const field_id_t k_cat_map[]       = { FIELD_MAP };
-static const field_id_t k_cat_climb[]     = { FIELD_CLIMB_IN, FIELD_CLIMB_LEFT, FIELD_CLIMB_UP, FIELD_CLIMB_GRADE, FIELD_CLIMB_AVG, FIELD_CLIMB_NUM, FIELD_CLIMB_CAT, FIELD_CLIMB_PROFILE };
-static const field_id_t k_cat_other[]    = { FIELD_TIME_OF_DAY, FIELD_SESSION_TIME, FIELD_BATTERY_PCT, FIELD_SATS, FIELD_HEADING, FIELD_SUNRISE, FIELD_SUNSET, FIELD_SUNSET_IN, FIELD_GOAL, FIELD_NONE };
+/* chooser groups: by what the rider asks. Of a statistic: current, average, maximum, minimum */
+#define ALL4(st) FIELD_STAT(st, AGG_CUR), FIELD_STAT(st, AGG_AVG), FIELD_STAT(st, AGG_MAX), FIELD_STAT(st, AGG_MIN)
+static const field_id_t k_g_ride[]   = { ALL4(STAT_SPEED), FIELD_SESSION_TIME, FIELD_TOTAL_TIME, FIELD_DISTANCE, FIELD_GOAL, FIELD_CALORIES, FIELD_KCAL_H };
+static const field_id_t k_g_train[]  = { ALL4(STAT_HR), FIELD_HR_ZONE, FIELD_ZONE_TIME, FIELD_HR_PCT_MAX, FIELD_HR_PCT_LTHR,
+                                         ALL4(STAT_POWER), FIELD_PWR_ZONE, FIELD_PWR_PCT_FTP, FIELD_PWR_KG, ALL4(STAT_CADENCE) };
+static const field_id_t k_g_laps[]   = { FIELD_LAPS, FIELD_LAP_TIME, FIELD_LAP_DIST, FIELD_LAP_SPEED, FIELD_PRELAP_TIME, FIELD_PRELAP_DIST };
+static const field_id_t k_g_climb[]  = { FIELD_CLIMB_PROFILE, FIELD_CLIMB_IN, FIELD_CLIMB_LEFT, FIELD_CLIMB_UP, FIELD_CLIMB_GRADE, FIELD_CLIMB_AVG,
+                                         FIELD_CLIMB_NUM, FIELD_CLIMB_CAT, ALL4(STAT_ALTITUDE) };
+static const field_id_t k_g_route[]  = { FIELD_MAP, FIELD_ROUTE_LEFT, FIELD_NEXT_POINT, FIELD_HEADING };
+static const field_id_t k_g_time[]   = { FIELD_TIME_OF_DAY, FIELD_SUNSET_IN, FIELD_SUNSET, FIELD_SUNRISE, ALL4(STAT_TEMP), ALL4(STAT_PRESSURE) };
+static const field_id_t k_g_bike[]   = { FIELD_GEAR, FIELD_GEAR_FRONT, FIELD_GEAR_COMBO, FIELD_SHIFT_BATT, ALL4(STAT_ANT_SPEED) };
+static const field_id_t k_g_device[] = { FIELD_BATTERY_PCT, FIELD_SATS, ALL4(STAT_BATTERY), FIELD_NONE };
+#define GROUP(name, list) { name, list, sizeof list / sizeof list[0] }
+static const struct { const char *name; const field_id_t *items; int n; } k_group[] = {
+    GROUP("Ride", k_g_ride), GROUP("Training", k_g_train), GROUP("Laps", k_g_laps), GROUP("Climb", k_g_climb),
+    GROUP("Route", k_g_route), GROUP("Time, weather", k_g_time), GROUP("Bike", k_g_bike), GROUP("Device", k_g_device),
+};
 
 static int other_idx(field_id_t id)
 {
@@ -203,6 +212,9 @@ void field_value(field_id_t id, char *buf, size_t n)
         break;
     case FIELD_SESSION_TIME:
         fmt_hms(buf, n, stats_session_ms() / 1000);
+        break;
+    case FIELD_TOTAL_TIME:
+        fmt_hms(buf, n, stats_elapsed_ms() / 1000);
         break;
     case FIELD_BATTERY_PCT:
         if (s_batt_valid) snprintf(buf, n, "%u", s_batt_pct);
@@ -360,45 +372,20 @@ void field_value(field_id_t id, char *buf, size_t n)
     }
 }
 
-/* ---- chooser categories ------------------------------------------------ */
+/* ---- chooser groups ---------------------------------------------------- */
 
-int field_category_count(void)
+int field_group_count(void) { return sizeof k_group / sizeof k_group[0]; }
+const char *field_group_name(int group) { return tr(k_group[group].name); }
+
+int field_group_items(int group, const field_id_t **items)
 {
-    return STAT_COUNT + 7;
+    *items = k_group[group].items;
+    return k_group[group].n;
 }
 
-const char *field_category_name(int cat)
+const char *field_group_heading(int group, field_id_t id)
 {
-    if (cat < STAT_COUNT) return tr(stats_info(cat)->name);
-    switch (cat - STAT_COUNT) {
-    case 0: return tr("Distance");
-    case 1: return tr("Lap");
-    case 2: return tr("Health");
-    case 3: return tr("Gears");
-    case 4: return tr("Map");
-    case 5: return tr("Climb");
-    default: return tr("Other");
-    }
-}
-
-int field_category_items(int cat, field_id_t *out, int max)
-{
-    int n = 0;
-    if (cat < STAT_COUNT) {
-        for (int a = 0; a < AGG_COUNT && n < max; a++) out[n++] = FIELD_STAT(cat, a);
-        return n;
-    }
-    const field_id_t *list;
-    int cnt;
-    switch (cat - STAT_COUNT) {
-    case 0:  list = k_cat_distance; cnt = sizeof k_cat_distance; break;
-    case 1:  list = k_cat_lap;      cnt = sizeof k_cat_lap; break;
-    case 2:  list = k_cat_health;   cnt = sizeof k_cat_health; break;
-    case 3:  list = k_cat_gears;    cnt = sizeof k_cat_gears; break;
-    case 4:  list = k_cat_map;      cnt = sizeof k_cat_map; break;
-    case 5:  list = k_cat_climb;    cnt = sizeof k_cat_climb; break;
-    default: list = k_cat_other;    cnt = sizeof k_cat_other; break;
-    }
-    for (int i = 0; i < cnt && n < max; i++) out[n++] = list[i];
-    return n;
+    if (k_group[group].items != k_g_train) return NULL;
+    return id == FIELD_STAT(STAT_HR, AGG_CUR) ? tr("Heart") : id == FIELD_STAT(STAT_POWER, AGG_CUR) ? tr("Power")
+         : id == FIELD_STAT(STAT_CADENCE, AGG_CUR) ? tr("Cadence") : NULL;
 }

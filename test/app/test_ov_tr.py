@@ -46,7 +46,7 @@ for text_it in re.findall(S, " ".join(zones + layers)) + switches:
     assert not text_it or text_it in SAME or text_it in keys, f"no translation of {text_it!r}"
 # names from l10n_*.inc are already translated; a label of ov_pages.c translates what it gets, taking it for Italian.
 # A name that is also an Italian key would change meaning: German "Tempo" (speed) became "Zeit" (time).
-KNOWN = {("DE", "Tempo")}   # shown as it is, see row_as_is() in ov_pages.c
+KNOWN = {("DE", "Tempo"), ("ES", "Bici")}   # shown as it is, see row_as_is() in ov_pages.c
 clash = set()
 for i, lang in enumerate(LANGS, 1):
     table = {unescape(r[0]): unescape(r[i]) for r in rows}
@@ -71,5 +71,5 @@ for name in ("lv_label_set_text", "val_row", "card_text"):
     found = list(calls(pages, name))
     assert len(found) > 1, f"no calls of {name}"
     for args in found:
-        assert not re.search(r"\bfield_(category_)?name\(", args), f"translated twice: {name}({args})"
+        assert not re.search(r"\bfield_(group_)?(name|heading)\(", args), f"translated twice: {name}({args})"
 print(f"PASS: {len(rows)} translations, {len(LANGS)} languages")

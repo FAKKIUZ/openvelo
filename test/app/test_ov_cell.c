@@ -66,6 +66,15 @@ static const lv_font_t *font(int w, int h, const char *text, const lv_font_t *ke
 int main(void)
 {
     static const char *const k_text[] = { "--", "--:--", "0", "9.9", "30.0", "100.0", "145", "1284", "12.34", "188.88", "1:23:45", "10:00:00", "3/13", "3/--", "Z3", "NE", "Cat. 4" };
+    int seen[FIELD_COUNT] = { 0 }, listed = 0;   /* every field that exists is in one group of the chooser, once */
+    for (int g = 0; g < field_group_count(); g++) {
+        const field_id_t *ids;
+        int n = field_group_items(g, &ids);
+        for (int i = 0; i < n; i++, listed++) CHECK(!seen[ids[i]]++, "field %d twice", ids[i]);
+    }
+    for (int f = 0; f < FIELD_COUNT; f++)
+        CHECK(seen[f] || (f >= FIELD_STAT_END && f < FIELD_DISTANCE), "field %d in no group", f);
+    CHECK(listed == 78, "%d fields listed", listed);
     static const int k_page[] = { 292, 288, 248 };   /* a ride, a ride with the route bar, the editor */
     ui_fonts_init();
     for (int l = 0; l < LANG_COUNT; l++) {
@@ -89,6 +98,21 @@ int main(void)
                     }
                 }
             }
+        }
+    }
+
+    /* the names of the groups: whole words, two lines at most */
+    const lv_font_t *tile = ui_font(&lv_font_montserrat_14);
+    for (int l = 0; l < LANG_COUNT; l++) {
+        l10n_set((language_t)l);
+        for (int g = 0; g < field_group_count(); g++) {
+            char name[64];
+            lv_point_t z;
+            lv_text_get_size(&z, field_group_name(g), tile, 0, 0, GROUP_TEXT_W, LV_TEXT_FLAG_NONE);
+            CHECK(z.y <= 2 * lv_font_get_line_height(tile) && z.y <= GROUP_H, "%s: \"%s\" too high", l10n_name((language_t)l), field_group_name(g));
+            snprintf(name, sizeof name, "%s", field_group_name(g));
+            for (char *w = strtok(name, " "); w; w = strtok(NULL, " "))
+                CHECK(size(w, tile).x <= GROUP_TEXT_W, "%s: \"%s\" is %d px of %d", l10n_name((language_t)l), w, (int)size(w, tile).x, GROUP_TEXT_W);
         }
     }
 
