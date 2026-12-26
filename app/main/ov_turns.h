@@ -7,6 +7,7 @@
 
 #define OV_TURN_NAME 48
 #define OV_ARMS      8
+#define OV_TURN_CLUSTER_M 30.0f   /* the sharpest point within this distance is the turn */
 
 typedef struct {
     size_t index;           /* point of the track at the turn */
@@ -19,6 +20,10 @@ typedef struct {
  * x, y are Web Mercator pixels (y grows southwards), cum the metres from the start. */
 bool ov_turn_next(const int32_t *x, const int32_t *y, const float *cum, size_t n,
                   float from_m, float to_m, ov_turn_t *turn);
+
+/* `next`, found after `first`, is only the end of the same corner: a hairpin still bends the same way some metres on.
+ * Two corners the opposite way are two turns, however close. */
+bool ov_turn_same(const ov_turn_t *first, const ov_turn_t *next);
 
 /* The track `m` metres from the start, which need not be one of its points: position (px, py, in the same pixels),
  * and the change of direction and bearing there, as ov_turn_next would see them (index = the point before it).
@@ -48,9 +53,9 @@ const char *ov_arms_name(const ov_arms_t *a, float out);
 const char *ov_turn_text(float angle);
 
 /* A card closed by a tap stays hidden for that turn. It comes back when the turn is at near_m or less (if it was
- * closed further away), and is forgotten when there is no turn, the turn is beyond far_m, or the distance jumps
- * up (a new turn). */
-typedef struct { bool hidden; float last_m; } ov_dismiss_t;
+ * closed further away), and is forgotten when there is no turn, the turn is beyond far_m, or another turn takes its
+ * place: at_m (metres from the start of the route) changes, or the distance jumps up (the same turn, a lap later). */
+typedef struct { bool hidden; float last_m, last_at_m; } ov_dismiss_t;
 void ov_dismiss_tap(ov_dismiss_t *d);
 /* Call at every tick; `active`: a turn is ahead and a ride is on. Returns true while the card must stay hidden. */
-bool ov_dismiss_step(ov_dismiss_t *d, bool active, float dist_m, float far_m, float near_m);
+bool ov_dismiss_step(ov_dismiss_t *d, bool active, float at_m, float dist_m, float far_m, float near_m);

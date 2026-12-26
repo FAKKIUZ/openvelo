@@ -6,7 +6,6 @@
 
 #define LOOK_M     25.0f    /* direction before / after is taken this far away */
 #define MIN_ANGLE  45.0f
-#define CLUSTER_M  30.0f    /* the sharpest point within this distance is the turn */
 #define NEAR_M     12.0f    /* a road this close to the point belongs to it */
 #define ARM_M      25.0f    /* arms are measured on this circle */
 #define SAME_ARM   25.0f
@@ -50,13 +49,18 @@ bool ov_turn_next(const int32_t *x, const int32_t *y, const float *cum, size_t n
         float out, a = angle_at(x, y, cum, n, i, &out);
         if (fabsf(a) < MIN_ANGLE) continue;
         *turn = (ov_turn_t){ .index = i, .at_m = cum[i], .angle = a, .out = out };
-        for (size_t j = i + 1; j + 1 < n && cum[j] <= cum[i] + CLUSTER_M; j++) {
+        for (size_t j = i + 1; j + 1 < n && cum[j] <= cum[i] + OV_TURN_CLUSTER_M; j++) {
             a = angle_at(x, y, cum, n, j, &out);
             if (fabsf(a) > fabsf(turn->angle)) *turn = (ov_turn_t){ .index = j, .at_m = cum[j], .angle = a, .out = out };
         }
         return true;
     }
     return false;
+}
+
+bool ov_turn_same(const ov_turn_t *first, const ov_turn_t *next)
+{
+    return fabsf(first->angle) >= MIN_ANGLE && next->at_m - first->at_m < OV_TURN_CLUSTER_M && (first->angle > 0) == (next->angle > 0);
 }
 
 bool ov_turn_at(const int32_t *x, const int32_t *y, const float *cum, size_t n, float m, ov_turn_t *turn,
@@ -141,6 +145,7 @@ const char *ov_turn_text(float angle)
     return "Torna indietro";
 }
 
+#define DISMISS_OTHER_M 12.0f  /* another turn: two are never closer than 15 m; a "straight on" found again may move a little */
 #define DISMISS_JUMP_M 30.0f   /* a rise of this much between two ticks is another turn, not GPS noise */
 
 void ov_dismiss_tap(ov_dismiss_t *d)
@@ -148,15 +153,16 @@ void ov_dismiss_tap(ov_dismiss_t *d)
     d->hidden = true;
 }
 
-bool ov_dismiss_step(ov_dismiss_t *d, bool active, float dist_m, float far_m, float near_m)
+bool ov_dismiss_step(ov_dismiss_t *d, bool active, float at_m, float dist_m, float far_m, float near_m)
 {
     if (!active) {
         d->hidden = false;
         d->last_m = 1e9f;
         return false;
     }
-    if (dist_m > far_m || dist_m > d->last_m + DISMISS_JUMP_M) d->hidden = false;
+    if (dist_m > far_m || dist_m > d->last_m + DISMISS_JUMP_M || fabsf(at_m - d->last_at_m) > DISMISS_OTHER_M) d->hidden = false;
     if (d->last_m > near_m && dist_m <= near_m) d->hidden = false;   /* closed further away: it comes back near the turn */
     d->last_m = dist_m;
+    d->last_at_m = at_m;
     return d->hidden;
 }

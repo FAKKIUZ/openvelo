@@ -16,6 +16,8 @@ typedef enum { OV_NAV_SEARCH, OV_NAV_NO_ROUTE, OV_NAV_NO_GPS, OV_NAV_OFF_ROUTE, 
 typedef struct {
     ov_nav_state_t state;
     float dist_m, angle;       /* of OV_NAV_TURN; + = right, 0 = straight on */
+    float at_m;                /* where it is: metres from the start of the route */
+    float then_gap_m, then_angle;   /* a second turn soon after this one: metres between the two, 0 = none */
     char name[OV_TURN_NAME];   /* street after the turn, as in the map file; "" = none */
 } ov_nav_next_t;
 void ov_nav_next(ov_nav_next_t *out);

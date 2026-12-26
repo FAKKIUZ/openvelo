@@ -21,11 +21,13 @@ import phone_page_test as p
 
 # 300 m north, right, 300 m east, left, 300 m north
 ROUTE = ((45.6940, 9.6600), (45.6967, 9.6600), (45.6967, 9.66385), (45.6994, 9.66385))
+# the same with 40 m between the two corners
+CLOSE = ((45.6940, 9.6600), (45.6967, 9.6600), (45.6967, 9.660513), (45.6994, 9.660513))
 CELL = (204, 254)                                      # the rows of the arrow in a ride, third row of the page
 
 
 class Sim(p.Sim):
-    def __init__(self, directions, backwards=False):
+    def __init__(self, directions=b"2", backwards=False, route=ROUTE):
         self.tmp = tempfile.TemporaryDirectory()
         d = os.path.join(self.tmp.name, "openvelo")
         os.makedirs(os.path.join(d, "config"))
@@ -34,14 +36,14 @@ class Sim(p.Sim):
             f.write("openvelo-layout 1\n")
         with open(os.path.join(d, "routes/bends.gpx"), "w") as f:
             f.write('<gpx version="1.1"><trk><name>Bends</name><trkseg>%s</trkseg></trk></gpx>'
-                    % "".join('<trkpt lat="%f" lon="%f"></trkpt>' % q for q in ROUTE))
+                    % "".join('<trkpt lat="%f" lon="%f"></trkpt>' % q for q in route))
         body = struct.pack("<II", 1, 1)                # as ov_slot.c: magic, seq, len, crc of the three, then the data
-        mode = b"2" if directions else b"0"
+        mode = directions
         with open(os.path.join(d, "config/turns-a.bin"), "wb") as f:
             f.write(b"OLS1" + body + struct.pack("<I", zlib.crc32(body + mode)) + mode)
         track = os.path.join(self.tmp.name, "track.txt")
         with open(track, "w") as f:
-            f.write("".join("%f %f\n" % q for q in (ROUTE[::-1] if backwards else ROUTE)))
+            f.write("".join("%f %f\n" % q for q in (route[::-1] if backwards else route)))
         self.p = g.subprocess.Popen([os.path.join(g.APP, "sim_app"), self.tmp.name, track], stdin=g.subprocess.PIPE,
                                     stdout=g.subprocess.PIPE, stderr=g.subprocess.DEVNULL, cwd=g.ROOT,
                                     env=dict(os.environ, OV_SIM_ROUTE="bends.gpx"))
@@ -57,6 +59,10 @@ def width(raw):                                        # of the message: "Wrong 
 
 
 def card(raw): return e.blue(raw, 12, 54, 38, 82) > 0.4
+
+
+def then(raw): return e.blue(raw, 194, 220, 40, 64) > 0.4   # the smaller square of the turn after it
+def then_small(raw): return e.blue(raw, 86, 112, 48, 74) > 0.4   # the same on the card with the arrow only
 
 
 def never(s, what, test, frames):                      # a screen that must not come
@@ -113,8 +119,42 @@ def brief(s):                                          # a page without the map 
     s.cmd("k 1 0")
     s.cmd("v 40")
     s.until("the card in sight of the turn", card, 200)
+    never(s, "a second turn 300 m further on", then, 10)
     s.cmd("v 0")                                       # far from the 50 m where it stays
     s.until("no card after its 8 seconds", lambda r: not card(r), 150)
+
+
+def ride_pair(s, second):                              # to the card in sight of two corners 40 m apart
+    s.cmd("t 1")
+    s.wait(50)                                         # boot screen
+    s.english()
+    for _ in range(2):                                 # Next, Next: Home
+        s.tap(120, 282)
+    s.key(2)                                           # the ride starts
+    s.cmd("r")
+    s.cmd("v 40")
+    s.until("both turns on the card", lambda r: card(r) and second(r), 300)
+
+
+def pair(s, second=then):                              # one card for both, then the second alone
+    ride_pair(s, second)
+    s.shot_to("both")
+    s.cmd("v 15")
+    s.until("the second turn alone", lambda r: card(r) and not second(r), 900)
+    s.shot_to("second")
+
+
+def pair_small(s): pair(s, then_small)                 # the card with the arrow only
+
+
+def pair_tap(s):                                       # the card closed just before the first corner: the second one has its own
+    ride_pair(s, then)
+    s.until("no card after its 8 seconds", lambda r: not card(r), 150)
+    s.until("the card at the first corner", lambda r: card(r) and then(r), 200)
+    s.cmd("v 10")
+    s.tap(120, 60)
+    s.until("closed by the tap", lambda r: not card(r), 5)
+    s.until("the second turn alone", lambda r: card(r) and not then(r), 400)
 
 
 def off(s):                                            # directions off: the cell works, no card anywhere
@@ -156,7 +196,7 @@ def backwards(s):                                      # from the end of the rou
 
 
 def run(case, bad):
-    s = Sim(case is not off, case is backwards)
+    s = Sim({off: b"0", pair_small: b"1"}.get(case, b"2"), case is backwards, CLOSE if case in (pair, pair_small, pair_tap) else ROUTE)
     s.shot_to = lambda name: (s.wait(8), g.png(s.step(), os.path.join(OUT, "turn_page_%s_%s.png" % (case.__name__, name))))
     try:
         case(s)
@@ -172,7 +212,7 @@ OUT = g.APP                                            # pictures to look at: bu
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (on, brief, off, messages, backwards)]
+    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (on, brief, pair, pair_small, pair_tap, off, messages, backwards)]
     for j in jobs:
         j.start()
     for j in jobs:

@@ -22,6 +22,40 @@ int main(void)
     assert(!ov_turn_next(x, y, cum, 41, 0, 150, &t));          /* too far ahead */
     assert(!ov_turn_next(x, y, cum, 2, 0, 1000, &t));
 
+    /* a second turn soon after the first: 100 m north, 40 m east, north again */
+    int32_t zx[25], zy[25];
+    float zc[25];
+    for (int i = 0; i < 25; i++) {
+        zx[i] = i <= 10 ? 0 : i <= 14 ? (i - 10) * 10 : 40;
+        zy[i] = i <= 10 ? -i * 10 : i <= 14 ? -100 : -100 - (i - 14) * 10;
+        zc[i] = i * 10.0f;
+    }
+    ov_turn_t z1, z2;
+    assert(ov_turn_next(zx, zy, zc, 25, 0, 1000, &z1) && fabsf(z1.at_m - 100) < 11 && z1.angle > 45);
+    assert(ov_turn_next(zx, zy, zc, 25, z1.at_m + 15, z1.at_m + 100, &z2) && fabsf(z2.at_m - 140) < 11 && z2.angle < -45);
+    assert(!ov_turn_same(&z1, &z2));
+    /* a wide hairpin: 100 m north, half a circle of 15 m radius to the right, south. What still bends is the same corner */
+    int32_t hx[60], hy[60];
+    float hc[60];
+    for (int k = 0; k < 60; k++) {
+        float m = k * 5.0f, a = (m - 100) / 15;
+        hx[k] = lrintf(100 * (m <= 100 ? 0 : a < 3.14159f ? 15 - 15 * cosf(a) : 30));   /* 100 px = 1 m */
+        hy[k] = lrintf(100 * (m <= 100 ? -m : a < 3.14159f ? -100 - 15 * sinf(a) : -100 + (m - 100 - 47.1f)));
+        hc[k] = m;
+    }
+    assert(ov_turn_next(hx, hy, hc, 60, 0, 1000, &z1) && z1.angle > 90);
+    assert(ov_turn_next(hx, hy, hc, 60, z1.at_m + 15, 1000, &z2) && ov_turn_same(&z1, &z2));
+    assert(!ov_turn_next(hx, hy, hc, 60, z1.at_m + 30, 1000, &z2));
+    /* the rule alone: distance, side, and a "straight on" is never the same corner */
+    ov_turn_t f = { .at_m = 100, .angle = 90 }, n = { .at_m = 129, .angle = 50 };
+    assert(ov_turn_same(&f, &n));
+    n.at_m = 130;
+    assert(!ov_turn_same(&f, &n));
+    n.at_m = 120, n.angle = -50;
+    assert(!ov_turn_same(&f, &n));
+    f.angle = 0, n.angle = 50;
+    assert(!ov_turn_same(&f, &n));
+
     /* a bend: one road coming from the south and leaving east */
     float be[] = { 0, 0, 100 }, bn[] = { -100, 0, 0 };
     ov_arms_t a = { 0 };
@@ -80,20 +114,26 @@ int main(void)
     assert(!strcmp(ov_turn_text(157), "Tornante a destra") && !strcmp(ov_turn_text(158), "Torna indietro"));
     assert(!strcmp(ov_turn_text(0), "Tieni la destra"));
     /* card closed by a tap: hidden for that turn, back at 50 m if closed further away */
-    ov_dismiss_t dm = { false, 0 };
-    assert(!ov_dismiss_step(&dm, true, 190, 230, 50));
+    ov_dismiss_t dm = { false, 0, 0 };
+    assert(!ov_dismiss_step(&dm, true, 1000, 190, 230, 50));
     ov_dismiss_tap(&dm);
-    assert(ov_dismiss_step(&dm, true, 150, 230, 50));
-    assert(ov_dismiss_step(&dm, true, 52, 230, 50));
-    assert(!ov_dismiss_step(&dm, true, 48, 230, 50));            /* near the turn: shown again */
+    assert(ov_dismiss_step(&dm, true, 1000, 150, 230, 50));
+    assert(ov_dismiss_step(&dm, true, 1000, 52, 230, 50));
+    assert(!ov_dismiss_step(&dm, true, 1000, 48, 230, 50));            /* near the turn: shown again */
     ov_dismiss_tap(&dm);
-    assert(ov_dismiss_step(&dm, true, 30, 230, 50));             /* closed at 50 m or less: stays hidden */
-    assert(ov_dismiss_step(&dm, true, 10, 230, 50));
-    assert(!ov_dismiss_step(&dm, true, 180, 230, 50));           /* jump up: another turn */
+    assert(ov_dismiss_step(&dm, true, 1000, 30, 230, 50));             /* closed at 50 m or less: stays hidden */
+    assert(ov_dismiss_step(&dm, true, 1000, 10, 230, 50));
+    assert(!ov_dismiss_step(&dm, true, 1000, 180, 230, 50));           /* jump up: another turn */
     ov_dismiss_tap(&dm);
-    assert(ov_dismiss_step(&dm, true, 185, 230, 50));            /* GPS noise: still hidden */
-    assert(!ov_dismiss_step(&dm, false, 0, 230, 50));            /* no turn: forgotten */
-    assert(!ov_dismiss_step(&dm, true, 150, 230, 50));
+    assert(ov_dismiss_step(&dm, true, 1000, 185, 230, 50));            /* GPS noise: still hidden */
+    assert(!ov_dismiss_step(&dm, false, 0, 0, 230, 50));            /* no turn: forgotten */
+    assert(!ov_dismiss_step(&dm, true, 1000, 150, 230, 50));
+    assert(!ov_dismiss_step(&dm, true, 1000, 40, 230, 50));
+    ov_dismiss_tap(&dm);
+    assert(ov_dismiss_step(&dm, true, 1000, 5, 230, 50));
+    assert(!ov_dismiss_step(&dm, true, 1028, 18, 230, 50));      /* 28 m further on: another turn, though the distance rose by 13 m only */
+    ov_dismiss_tap(&dm);
+    assert(ov_dismiss_step(&dm, true, 1030, 20, 230, 50));       /* the same one, found again a little off */
     puts("turns: ok");
     return 0;
 }
