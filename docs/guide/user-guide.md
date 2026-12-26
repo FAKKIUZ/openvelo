@@ -56,7 +56,7 @@ Maps: see [maps.md](maps.md). The map page shows your position, your track and t
 
 ![Climb page](images/climb.png)
 
-OpenVelo finds climbs on the loaded route and shows profile, gradient and remaining ascent as you ride (a ClimbPro-style page). Current thresholds are provisional (PC: 500 m and 3 %; device: 400 m and 2.5 %). You can add a climb page to your data pages (Settings > Climbs). *(field test pending)* After version 0.3.0, while you ride the route the other way the climbs are hidden, see [Turn guidance](#maps-and-navigation). *(tried only on a computer)*
+OpenVelo finds climbs on the loaded route and shows profile, gradient and remaining ascent as you ride (a ClimbPro-style page). Current thresholds are provisional (PC: 500 m and 3 %; device: 400 m and 2.5 %). You can add a climb page to your data pages (Settings > Climbs). *(field test pending)* After version 0.3.0, while you ride the route the other way the climbs are hidden, see [Turn guidance](#maps-and-navigation). The climb page opens by itself for a climb and goes back to the page you were on when the climb is over. After version 0.3.0 it does so after a pause too, and when you are more than 50 m away from the route it stays open for 30 seconds, with "--" for the values, before it goes back. *(tried only on a computer)*
 
 ## Sensors
 
