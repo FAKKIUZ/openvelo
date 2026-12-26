@@ -83,7 +83,7 @@ typedef struct {
     uint8_t rest_hr;                    /* resting heart rate in bpm, 0 = not set (version 23) */
     uint8_t climb_off;                  /* 1 = climb detection and the climb page are off (version 23) */
     char name[CFG_NAME_LEN];            /* rider's name, "" = not set; typed on the phone (version 24) */
-    uint8_t key_act[3];                 /* short-press action of the left, right and power key, see ov_keys.h (version 25) */
+    uint8_t key_act[3];                 /* short-press action of the left, right and power key on the ride pages, see ov_keys.h (version 25) */
     uint8_t climb_page;                 /* 1 = the ride page with the climb opens by itself near a climb (version 27, tail padding) */
     uint8_t climb_warn_100m;            /* ... this far before the climb starts, in 100 m (version 27) */
     uint8_t dst_eu;                     /* 1 = add an hour in European summer time (version 28) */
@@ -110,6 +110,8 @@ typedef struct {
     uint8_t bt_on;                      /* 1 = Bluetooth on, only where the firmware has it, see ov_bt.h (version 42) */
     uint8_t wifi_on;                    /* 1 = Wi-Fi allowed (default); 0 = every function that needs it refuses with a notice, see ov_pages.c wifi_gate (version 43, tail padding) */
     uint8_t auto_update;                /* 1 = time and GPS help are updated by themselves over Wi-Fi (default), see ov_autosync.h (version 44, tail padding) */
+    uint8_t key_home[3];                /* the same three keys on Home: ov_key_home_t (version 45) */
+    uint8_t key_menu[3];                /* ... and on the other pages: ov_key_menu_t (version 45) */
 } app_cfg_t;
 
 #define CFG_BL_BIAS_MAX 90   /* limit of backlight_bias */

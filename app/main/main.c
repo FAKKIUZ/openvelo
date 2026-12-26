@@ -33,7 +33,7 @@
 #include "gps.h"
 #include "sun.h"
 #include "sdcard.h"
-#include "ov_keys.h"
+#include "ov_keyflow.h"
 #include "ov_pages.h"
 #include "ov_autobl.h"
 #include "ov_power.h"
@@ -126,16 +126,6 @@ static void apply_backlight(void)
     set_backlight(backlight_target());
 }
 
-/* KEY_LAP during a ride: manual lap */
-static void manual_lap(void)
-{
-    char msg[16];
-    if (ride_mode() == RIDE_IDLE) return;
-    uint32_t n = trip_lap_manual();
-    (void)msg;
-    ui_show_lap(n);
-}
-
 static void enter_usb_mode(void)
 {
     if (usb_msc_active() || ov_mapnet_busy()) {   /* the map download may still be writing on the card */
@@ -184,6 +174,24 @@ static void bt_apply(void)
     if (s_init_done) ui_bt_apply_async();
 }
 
+/* "Riavvia" in the power off popup: the ride is closed first, as when switching off. Called by a touch, in the LVGL task. */
+static void restart_unit(void)
+{
+    ESP_LOGI(TAG, "restart");
+    ov_pages_save_now();
+    ui_show_restarting();   /* closing a download can take 2 s, with the screen still */
+    ov_beep_alert(OV_TONE_POWER_OFF);
+    vTaskDelay(pdMS_TO_TICKS(500));   /* as in power_off() */
+    ride_end();
+    if (usb_msc_active()) usb_msc_leave_and_restart();   /* does not return */
+    usb_phy_route_to_serial_jtag();
+    if (!s_init_done) {   /* asked over the logo: the maps are still being opened, nothing of theirs to close */
+        dbglog_shutdown();
+        esp_restart();
+    }
+    ov_mapnet_restart();
+}
+
 static void on_key(const nrf_key_event_t *ev)
 {
     ESP_LOGI(TAG, "KEY idx=%u event=%u aux=%u", ev->key, ev->event, ev->aux);
@@ -207,74 +215,9 @@ static void on_key(const nrf_key_event_t *ev)
         }
         return;
     }
-    /* nothing happens unseen under the logo; a held power key still asks to switch off, and that question (drawn over the logo) takes keys */
-    if (ui_boot_active() && ui_popup_active() != UI_POPUP_POWER && ev->key != KEY_USB_EXIT && !(ev->key == KEY_POWER && ev->event == KEY_EVT_LONG_RELEASE)) return;
-    if (ui_key_wake(ev->key, ev->event)) return;   /* the screen was off: this press only wakes it */
-    ui_key_event(ev->key, ev->event);
-    if (ev->event == KEY_EVT_CLICK) ov_beep_key();
-    if (ev->key == KEY_USB_EXIT && ev->event == KEY_EVT_LONG_RELEASE && usb_msc_active()) {
-        usb_msc_leave_and_restart();   /* restores USB-Serial-JTAG, then reboots */
-        return;
-    }
-    if (ev->key == KEY_POWER && (ev->event == KEY_EVT_LONG_START || ev->event == KEY_EVT_LONG_RELEASE)) {
-        /* long press on the power key -> confirmation popup. It opens while the key is still held (the first
-         * long-press frame from the nRF), not on release; the release that follows only closes the gesture.
-         * Holding the key also makes the nRF start its IMU/baro/RTC stream (it does that as part of its own
-         * power-on gesture), so after a USB/software reset one hold + cancel re-enables temperature. */
-        static bool shown_by_hold;
-        if (ev->event == KEY_EVT_LONG_START && esp_timer_get_time() < 6000000) {
-            shown_by_hold = true;   /* the hold that switched the unit on: no question until the key is released */
-        } else if (ev->event == KEY_EVT_LONG_START) {
-            if (!shown_by_hold && ui_popup_active() == UI_POPUP_NONE) { ui_show_power_popup(); shown_by_hold = true; }
-        } else {
-            if (!shown_by_hold && ui_popup_active() == UI_POPUP_NONE) ui_show_power_popup();   /* no long-press frame came: as before */
-            shown_by_hold = false;
-        }
-        return;
-    }
-    ui_popup_t popup = ui_popup_active();
-    if (popup == UI_POPUP_RECOVER || popup == UI_POPUP_BTPAIR) return;   /* only a touch answers: a key must not throw the question away */
-    if (popup != UI_POPUP_NONE) {
-        /* the key that opened the popup confirms, anything else cancels */
-        if (ev->event == KEY_EVT_CLICK) {
-            ui_hide_popup();
-            if (popup == UI_POPUP_POWER && ev->key == KEY_POWER) power_off();
-            if (popup == UI_POPUP_END_RIDE && ev->key == KEY_RIDE) end_ride();
-            if (popup == UI_POPUP_MOVING && ev->key == KEY_RIDE) ride_resume();
-        }
-        return;
-    }
-    if (usb_msc_active()) {
-        return;   /* only the holds above are meaningful in USB mode */
-    }
-    if (ui_summary_active()) {
-        if (ev->event == KEY_EVT_CLICK) ui_hide_summary();
-        return;
-    }
-    if (ui_menu_active() && ui_menu_key(ev->key, ev->event)) {
-        return;   /* settings menu: KEY_MENU_UP / DOWN / SELECT / BACK */
-    }
-    if (ev->key == KEY_RIDE && ev->event == KEY_EVT_LONG_RELEASE) {
-        if (ride_mode() != RIDE_IDLE) ui_show_end_ride_popup();
-        return;
-    }
-    if (ev->event != KEY_EVT_CLICK) {
-        return;
-    }
-    /* roles may share a key (C706: lap = click on the power key), so no switch */
-    switch (ov_key_action(ev->key)) {              /* what each key does is set in Settings > Keys */
-    case KEYACT_PAUSE:                             /* start; during a ride: pause and mini menu */
-        if (ride_mode() == RIDE_IDLE) {
-            if (!ov_pages_active()) ov_pages_forget_route();   /* from Home the key starts clean; from a page the route chosen there stays */
-            ride_toggle();
-        } else ui_open_mini();
-        break;
-    case KEYACT_LAP: manual_lap(); break;
-    case KEYACT_PAGE: ui_next_page(); break;
-    default: break;
-    }
-    if (ev->key == KEY_LAP) manual_lap();
-    if (ev->key == KEY_PREV_PAGE) ui_prev_page();
+    static const ov_keyflow_ops_t ops = { .power_off = power_off, .end_ride = end_ride, .start_clean = ov_pages_forget_route,
+                                          .usb_active = usb_msc_active, .usb_leave = usb_msc_leave_and_restart };
+    ov_keyflow(&ops, ev->key, ev->event);
 }
 
 static void inject_key(uint8_t key, uint8_t evt)
@@ -494,6 +437,7 @@ void app_main(void)
     ui_set_actions(ride_start, enter_usb_mode, apply_backlight);
     ui_set_usb_reboot_cb(usb_msc_leave_and_restart);
     ui_set_power_off_cb(power_off);
+    ui_set_restart_cb(restart_unit);
     ui_set_unplugged_cb(power_off);
     ui_power_init(screen_power, power_off, power_busy);
     ui_set_end_ride_cb(end_ride);

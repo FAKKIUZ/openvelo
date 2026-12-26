@@ -31,6 +31,9 @@ class AppCfgVersion(unittest.TestCase):
         self.assertRegex(self.src, r"tmp\.version < 44\) tmp\.auto_update = 1")
         self.assertRegex(self.src, r"c->auto_update = 1;")
 
+    def test_keys_of_home_and_menus(self):   # made from the ride keys, which version 25 fills in: after that line
+        self.assertRegex(self.src, r"(?s)tmp\.version < 25\).*tmp\.version < 45\) ov_keys_from_ride\(tmp\.key_act, tmp\.key_home, tmp\.key_menu\)")
+
     def test_layers_go_through_stored_layers(self):
         mv = (MAIN / "mapview.c").read_text(encoding="utf-8")
         reads = [l for l in mv.splitlines() if "map_layers" in l and not l.lstrip().startswith("/*")]

@@ -6,6 +6,7 @@
 #include <string.h>
 #include "ant.h"
 #include "config.h"
+#include "ov_keys.h"
 #include "fields.h"
 #include "l10n.h"
 #include "ov_bikes.h"
@@ -99,6 +100,12 @@ int main(void)
     config_load();
     kept();
     assert(c->version == now && c->wifi_on == 0 && c->auto_update == 1);
+
+    stored(44, 484, offsetof(app_cfg_t, key_home));   /* one action for each key: Home and the other pages as they worked */
+    config_load();
+    kept();
+    assert(c->version == now && c->key_home[OV_KEY_RIGHT] == KEYHOME_START && c->key_home[OV_KEY_POWER] == KEYHOME_SCREEN_OFF);
+    assert(c->key_menu[OV_KEY_LEFT] == KEYMENU_BACK && c->key_menu[OV_KEY_RIGHT] == KEYMENU_START && c->key_menu[OV_KEY_POWER] == KEYMENU_SCREEN_OFF);
 
     c->auto_update = 0;   /* switched off: still off at the next start */
     assert(config_save() == ESP_OK);

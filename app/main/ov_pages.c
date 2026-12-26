@@ -321,6 +321,26 @@ void ov_pages_close_all(void)
     while (s_depth) pop();
 }
 
+static void key_back(void)
+{
+    if (s_st[s_depth - 1].build == mflow_build) mflow_back();
+    else if (s_st[s_depth - 1].build == uflow_build) uflow_back_async(NULL);
+    else if (!edit_deselect()) async_pop(NULL);   /* as the arrow: the page below shows what arrived meanwhile */
+}
+
+/* All the pages at once; with a ride paused, down to the pause page. One step back only in the first start, which cannot
+ * be skipped, and over a map or an update being fetched, whose pages ask before stopping. */
+static void key_home(void)
+{
+    bool step = s_st[0].build == first_lang_build;
+    for (int i = 0; i < s_depth; i++) step = step || s_st[i].build == mflow_build || s_st[i].build == uflow_build;
+    if (step) { key_back(); return; }
+    int keep = s_st[0].build == pause_build ? 1 : 0;
+    while (s_depth > keep) pop();
+    if (s_depth) rebuild_top();
+    s_fresh_below = false;
+}
+
 bool ov_pages_key(uint8_t key, uint8_t evt)
 {
     if (ov_pages_news_open() && key == KEY_NEXT_PAGE && evt == KEY_EVT_CLICK) {   /* left key: "Dopo" */
@@ -334,21 +354,23 @@ bool ov_pages_key(uint8_t key, uint8_t evt)
             ride_resume();
             ov_pages_close_all();
         }
-        return key != KEY_RIDE || evt != KEY_EVT_LONG_RELEASE;   /* a long hold still ends the ride */
+        return key != KEY_RIDE || evt == KEY_EVT_CLICK;   /* a long hold still ends the ride */
     }
-    if (s_st[0].build == first_lang_build && (s_depth == 1 || key == KEY_RIDE)) return true;   /* first boot: nothing to go back to, no ride before it is done */
+    bool first = s_st[0].build == first_lang_build;
+    if (first && (s_depth == 1 || key == KEY_RIDE)) return true;   /* first boot: nothing to go back to, no ride before it is done */
     if (s_st[s_depth - 1].build == diag_build) return true;   /* the keys are only shown there (leave with the back arrow) */
-    if (key == KEY_RIDE) {                      /* the ride key starts a ride from any page, but that would stop a download */
-        if (ride_mode() != RIDE_IDLE || ov_mapnet_state() != OV_MAPNET_DOWNLOADING || ov_key_action(key) != KEYACT_PAUSE) return false;
-        if (evt == KEY_EVT_CLICK) ui_toast_icon(UI_TOAST_INFO, "Download in corso. Esci dalla pagina per partire.");
+    if (evt != KEY_EVT_CLICK) return key != KEY_RIDE;   /* a long hold still ends the ride */
+    switch (ov_key_do(key, OV_KEYS_MENU)) {
+    case OV_DO_RIDE:                            /* starts a ride from any page, but that would stop a download */
+        if (first) return true;
+        if (ride_mode() != RIDE_IDLE || ov_mapnet_state() != OV_MAPNET_DOWNLOADING) return false;
+        ui_toast_icon(UI_TOAST_INFO, "Download in corso. Esci dalla pagina per partire.");
         return true;
+    case OV_DO_SCREEN_OFF: return false;
+    case OV_DO_HOME: if (!s_dlg) key_home(); return true;
+    case OV_DO_BACK: if (!s_dlg) key_back(); return true;
+    default: return true;
     }
-    if (evt == KEY_EVT_CLICK && key == KEY_NEXT_PAGE && !s_dlg) {   /* left key: back */
-        if (s_st[s_depth - 1].build == mflow_build) mflow_back();
-        else if (s_st[s_depth - 1].build == uflow_build) uflow_back_async(NULL);
-        else if (!edit_deselect()) async_pop(NULL);   /* as the arrow: the page below shows what arrived meanwhile */
-    }
-    return true;
 }
 
 static void title_bar(lv_obj_t *root, const char *text)
@@ -3433,7 +3455,8 @@ static void step_async(void *u) { push(stepper_build, (int)(intptr_t)u, NULL, pa
 static void step_cb(lv_event_t *e) { lv_async_call(step_async, lv_event_get_user_data(e)); }
 
 /* choices ---------------------------------------------------------------------- */
-enum { PK_THEME, PK_SEX, PK_ZONES, PK_TURNS, PK_LANG, PK_KEY_LEFT, PK_KEY_RIGHT, PK_KEY_POWER, PK_DIST, PK_CLOCK };   /* PK_KEY_* in this order = OV_KEY_* */
+enum { PK_THEME, PK_SEX, PK_ZONES, PK_TURNS, PK_LANG, PK_DIST, PK_CLOCK, PK_KEY_RIDE, PK_KEY_HOME = PK_KEY_RIDE + OV_KEY_COUNT,
+       PK_KEY_MENU = PK_KEY_HOME + OV_KEY_COUNT, PK_COUNT = PK_KEY_MENU + OV_KEY_COUNT };   /* each PK_KEY_*: three, in the order of OV_KEY_* */
 
 static int theme_choice(void)   /* 0 light, 1 dark, 2 follow the sun */
 {
@@ -3447,21 +3470,43 @@ typedef struct {
     const char *name[LANG_COUNT > 4 ? LANG_COUNT : 4], *sub[LANG_COUNT > 4 ? LANG_COUNT : 4];
 } picker_t;
 
-static const picker_t k_picker[] = {
+/* the actions of the keys, by the value stored */
+#define KEYS_RIDE KEYACT_COUNT, {"Nessuna azione", "Cambia pagina", "Pausa", "Giro"}, {NULL}
+#define KEYS_HOME KEYHOME_COUNT, {"Nessuna azione", "Inizia corsa", "Spegni schermo", "Centro di controllo"}, {NULL}
+#define KEYS_MENU KEYMENU_COUNT, {"Nessuna azione", "Indietro", "Vai alla Home", "Inizia corsa", "Spegni schermo"}, {NULL}
+_Static_assert(KEYACT_COUNT == 4 && KEYHOME_COUNT == 4 && KEYMENU_COUNT == 5, "a name for every action");
+
+static const picker_t k_picker[PK_COUNT] = {
+    [PK_KEY_RIDE + OV_KEY_LEFT] = {"Tasto sinistro", KEYS_RIDE},
+    [PK_KEY_RIDE + OV_KEY_RIGHT] = {"Tasto destro", KEYS_RIDE},
+    [PK_KEY_RIDE + OV_KEY_POWER] = {"Tasto accensione", KEYS_RIDE},
+    [PK_KEY_HOME + OV_KEY_LEFT] = {"Tasto sinistro", KEYS_HOME},
+    [PK_KEY_HOME + OV_KEY_RIGHT] = {"Tasto destro", KEYS_HOME},
+    [PK_KEY_HOME + OV_KEY_POWER] = {"Tasto accensione", KEYS_HOME},
+    [PK_KEY_MENU + OV_KEY_LEFT] = {"Tasto sinistro", KEYS_MENU},
+    [PK_KEY_MENU + OV_KEY_RIGHT] = {"Tasto destro", KEYS_MENU},
+    [PK_KEY_MENU + OV_KEY_POWER] = {"Tasto accensione", KEYS_MENU},
     [PK_THEME] = {"Tema", 3, {"Chiaro", "Scuro", "Automatico"}, {NULL, NULL, NULL}},
     [PK_SEX] = {"Sesso", 2, {"Uomo", "Donna"}, {NULL, NULL}},
     [PK_ZONES] = {"Zone cardio", 2, {"% della FC massima", "% della soglia FC"}, {NULL, NULL}},
     [PK_LANG] = {"Lingua", LANG_COUNT, {NULL}, {NULL}},   /* names: l10n_name() */
-    [PK_KEY_LEFT] = {"Tasto sinistro", 4, {"Nessuna azione", "Cambia pagina", "Pausa", "Giro"}, {NULL, NULL, NULL, NULL}},
-    [PK_KEY_RIGHT] = {"Tasto destro", 4, {"Nessuna azione", "Cambia pagina", "Pausa", "Giro"}, {NULL, NULL, NULL, NULL}},
-    [PK_KEY_POWER] = {"Tasto accensione", 4, {"Nessuna azione", "Cambia pagina", "Pausa", "Giro"}, {NULL, NULL, NULL, NULL}},
     [PK_DIST] = {"Distanza", 2, {"Chilometri", "Miglia"}, {NULL, NULL}},
     [PK_CLOCK] = {"Formato ora", 2, {"24 ore", "12 ore"}, {NULL, NULL}},
     [PK_TURNS] = {"Indicazioni", 3, {"Spente", "Solo freccia", "Con nomi delle strade"}, {NULL, NULL, NULL}},
 };
 
+static uint8_t *pk_key(int kind)   /* the setting of a PK_KEY_*, NULL for the others */
+{
+    app_cfg_t *c = config_get();
+    if (kind < PK_KEY_RIDE) return NULL;
+    if (kind < PK_KEY_HOME) return &c->key_act[kind - PK_KEY_RIDE];
+    if (kind < PK_KEY_MENU) return &c->key_home[kind - PK_KEY_HOME];
+    return &c->key_menu[kind - PK_KEY_MENU];
+}
+
 static int pk_get(int kind)
 {
+    if (pk_key(kind)) return *pk_key(kind);
     switch (kind) {
     case PK_THEME: return theme_choice();
     case PK_SEX: return config_get()->sex;
@@ -3469,7 +3514,6 @@ static int pk_get(int kind)
     case PK_LANG: return config_get()->language;
     case PK_DIST: return config_get()->imperial;
     case PK_CLOCK: return config_get()->clock12;
-    case PK_KEY_LEFT: case PK_KEY_RIGHT: case PK_KEY_POWER: return config_get()->key_act[kind - PK_KEY_LEFT];
     default: return config_get()->hr_zone_mode;
     }
 }
@@ -3486,7 +3530,7 @@ static void pk_set(int kind, int v)
     }
     else if (kind == PK_DIST) { c->imperial = (uint8_t)v; }
     else if (kind == PK_CLOCK) { c->clock12 = (uint8_t)v; }
-    else if (kind >= PK_KEY_LEFT && kind <= PK_KEY_POWER) { c->key_act[kind - PK_KEY_LEFT] = (uint8_t)v; }
+    else if (pk_key(kind)) { *pk_key(kind) = (uint8_t)v; }
     else if (kind == PK_TURNS) { ov_nav_set_mode((ov_nav_mode_t)v); return; }   /* kept by ov_nav */
     else if (v == 2) {
         c->theme_auto = 1;
@@ -5596,20 +5640,20 @@ static void screen_set_cb(lv_event_t *e) { (void)e; lv_async_call(screen_set_asy
 static void bikes_cb(lv_event_t *e) { (void)e; lv_async_call(bikes_async, NULL); }
 
 /* keys ------------------------------------------------------------------------------ */
-static const char *key_action_name(int v)
-{
-    static const char *const k[] = { "Nessuna", "Cambia pagina", "Pausa", "Giro" };
-    return k[v >= 0 && v < KEYACT_COUNT ? v : 0];
-}
-
 static void keys_build(lv_obj_t *root, int arg)
 {
     (void)arg;
     title_bar(root, "Pulsanti");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
     static const char *const k_title[] = { "Sinistro", "Destro", "Accensione" };
-    for (int i = 0; i < OV_KEY_COUNT; i++)
-        val_row(list, k_title[i], NULL, key_action_name(config_get()->key_act[i]), pick_open_cb, (void *)(intptr_t)(PK_KEY_LEFT + i));
+    static const struct { const char *name; int kind; } k_place[] = { { "In corsa", PK_KEY_RIDE }, { "Home", PK_KEY_HOME }, { "Altre pagine", PK_KEY_MENU } };
+    for (int p = 0; p < 3; p++) {
+        note(list, k_place[p].name);
+        for (int i = 0; i < OV_KEY_COUNT; i++) {
+            int kind = k_place[p].kind + i, v = pk_get(kind);
+            val_row(list, k_title[i], v ? k_picker[kind].name[v] : "Nessuna", "", pick_open_cb, (void *)(intptr_t)kind);   /* below: side by side the longer ones do not fit */
+        }
+    }
     info(root, "Sinistro e destro sono sul bordo inferiore, accensione su quello superiore. Tenendo premuto: accensione spegne, destro termina la corsa.");
 }
 
@@ -5964,4 +6008,10 @@ void ov_pages_open_control_center(void)
     lv_obj_set_style_radius(grip, 2, 0);
     lv_obj_set_style_bg_color(grip, theme_colors()->line, 0);
     lv_obj_set_style_bg_opa(grip, LV_OPA_COVER, 0);
+}
+
+void ov_pages_toggle_control_center(void)
+{
+    if (s_cc) cc_close();
+    else ov_pages_open_control_center();
 }

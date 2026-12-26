@@ -20,6 +20,7 @@ void ov_pages_open_history(void);
 void ov_pages_open_goal(void);        /* Allenamento: the goal of the ride */
 void ov_pages_open_first_run(void);   /* language, then the personal data */
 void ov_pages_open_control_center(void);   /* pulled down from the status bar */
+void ov_pages_toggle_control_center(void);   /* the same from a key: a second press closes it */
 void ov_pages_open_settings(void);   /* Impostazioni: the list of the design canvas */
 void ov_pages_set_usb_cb(void (*cb)(void));   /* the USB disk page of Sistema */
 void ov_pages_set_backlight_cb(void (*cb)(void));   /* called after each brightness change */

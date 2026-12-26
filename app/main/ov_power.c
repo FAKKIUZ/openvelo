@@ -37,6 +37,12 @@ static void sleep_now(void)
     if (s_screen) s_screen(false);
 }
 
+void ov_power_sleep(void)
+{
+    if (s_cover || ride_mode() == RIDE_RIDING || (s_busy && s_busy())) return;
+    sleep_now();
+}
+
 static void tick_cb(lv_timer_t *t)
 {
     (void)t;

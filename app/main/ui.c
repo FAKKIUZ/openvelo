@@ -511,8 +511,8 @@ static void popup_timeout_cb(lv_timer_t *t)
 }
 
 /* buttons of a dialog: what they do when touched */
-enum { DA_OK, DA_DISCARD, DA_CANCEL, DA_RESUME, DA_RECOVER, DA_DROP, DA_PAIR_YES, DA_PAIR_NO };
-static ui_action_cb_t s_on_recover, s_on_drop;
+enum { DA_OK, DA_DISCARD, DA_CANCEL, DA_RESUME, DA_RECOVER, DA_DROP, DA_PAIR_YES, DA_PAIR_NO, DA_RESTART };
+static ui_action_cb_t s_on_recover, s_on_drop, s_on_restart;
 
 static void popup_btn_cb(lv_event_t *e)
 {
@@ -530,11 +530,13 @@ static void popup_btn_cb(lv_event_t *e)
     else if (act == DA_RESUME) cb = ride_resume;
     else if (act == DA_RECOVER) cb = s_on_recover;
     else if (act == DA_DROP) cb = s_on_drop;
+    else if (act == DA_RESTART) cb = s_on_restart;
     ui_hide_popup();
     if (cb) cb();
 }
 
 void ui_set_power_off_cb(ui_action_cb_t cb) { s_on_power_off = cb; }
+void ui_set_restart_cb(ui_action_cb_t cb) { s_on_restart = cb; }
 void ui_set_end_ride_cb(ui_action_cb_t cb) { s_on_end_ride = cb; }
 void ui_set_discard_ride_cb(ui_action_cb_t cb) { s_on_discard_ride = cb; }
 
@@ -765,13 +767,21 @@ void ui_toast_icon(ui_toast_kind_t kind, const char *text)
     ui_unlock();
 }
 
+void ui_show_restarting(void)
+{
+    ui_lock();
+    ui_toast_icon(UI_TOAST_INFO, "Riavvio in corso");
+    lv_refr_now(NULL);   /* the caller keeps the LVGL task until the restart */
+    ui_unlock();
+}
+
 void ui_toast(const char *text) { ui_toast_icon(UI_TOAST_TEXT, text); }
 
 void ui_show_power_popup(void)
 {
-    static const dlg_btn_t b[] = { { "Spegni", B_RED, DA_OK }, { "Annulla", B_SOFT, DA_CANCEL } };
+    static const dlg_btn_t b[] = { { "Spegni", B_RED, DA_OK }, { "Riavvia", B_SOFT, DA_RESTART }, { "Annulla", B_SOFT, DA_CANCEL } };
     show_popup(UI_POPUP_POWER, "Spegnere?",
-               ride_mode() != RIDE_IDLE ? "La corsa in corso viene salvata prima dello spegnimento." : "", b, 2);
+               ride_mode() != RIDE_IDLE ? "La corsa in corso viene salvata prima." : "", b, 3);
 }
 
 /* "52.4 km" / "0.3 km" from metres */
@@ -1695,6 +1705,20 @@ void ui_next_page(void)
 {
     ui_lock();
     step_page(1);
+    ui_unlock();
+}
+
+void ui_screen_off(void)
+{
+    ui_lock();
+    ov_power_sleep();
+    ui_unlock();
+}
+
+void ui_control_center(void)
+{
+    ui_lock();
+    if (!ov_lock_active()) ov_pages_toggle_control_center();   /* it would open over the touch lock and answer the fingers */
     ui_unlock();
 }
 

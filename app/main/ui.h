@@ -47,6 +47,8 @@ typedef struct {
     bool key_held[5]; uint32_t key_until_ms[5];   /* held now / pressed until this lv_tick */
 } ui_diag_t;
 void ui_diag_get(ui_diag_t *out);
+void ui_screen_off(void);       /* now, until a touch or a key; not while riding */
+void ui_control_center(void);   /* opens it, or closes it when it is open; not with the touch locked */
 void ui_prev_page(void);   /* KEY_PREV_PAGE (C706) */
 void ui_set_mode(ride_mode_t mode);
 void ui_maps_changed(void);   /* after mapview_init(): adds the map page to the key-0 ring */
@@ -74,6 +76,7 @@ void ui_set_actions(ui_action_cb_t on_start, ui_action_cb_t on_usb, ui_action_cb
  * The key that opened it confirms, any other key / Cancel / 8 s dismisses. */
 typedef enum { UI_POPUP_NONE, UI_POPUP_POWER, UI_POPUP_END_RIDE, UI_POPUP_BATTERY, UI_POPUP_ARRIVAL, UI_POPUP_RECOVER, UI_POPUP_MOVING, UI_POPUP_BTPAIR } ui_popup_t;
 void ui_set_power_off_cb(ui_action_cb_t cb);
+void ui_set_restart_cb(ui_action_cb_t cb);   /* "Riavvia" in the power off popup */
 void ui_set_end_ride_cb(ui_action_cb_t cb);
 void ui_set_discard_ride_cb(ui_action_cb_t cb);   /* the "Scarta" button: end the ride and delete its file */
 void ui_show_power_popup(void);
@@ -94,6 +97,7 @@ void ui_toast(const char *text);
 /* The same with an icon over the text (the panel look). Text is the Italian key, translated. */
 typedef enum { UI_TOAST_TEXT, UI_TOAST_TRASH, UI_TOAST_UNDO, UI_TOAST_OK, UI_TOAST_WARN, UI_TOAST_INFO, UI_TOAST_SDCARD } ui_toast_kind_t;
 void ui_toast_icon(ui_toast_kind_t kind, const char *text);
+void ui_show_restarting(void);   /* drawn at once: call it in the LVGL task, just before the restart */
 int ui_strip_bottom(void);   /* lower edge of the warning strip under the status bar, 0 with none */
 void ui_show_lap(uint32_t n);   /* strip after a manual lap */
 /* Phone notification (docs/NOTIFICHE.md, F1 step 3): queued from any task, shown by the LVGL timer as a band at the

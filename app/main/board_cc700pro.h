@@ -23,8 +23,8 @@
 #undef LCD_BUF_LINES
 #define LCD_BUF_LINES        30
 
-/* openvelo: left key changes page, right key pauses and opens the mini menu. On the ride pages a short press of the
- * power key does nothing (the settings menu still selects with it), and there is no manual lap key. That index 1 is the left key is not verified on the device. */
+/* openvelo: what a click of the three keys does is a setting, see ov_keys.h; KEY_NEXT_PAGE is only the name of the left
+ * one, and no key is reserved to the manual lap. That index 1 is the left key is not verified on the device. */
 #undef KEY_NEXT_PAGE
 #define KEY_NEXT_PAGE        1
 #undef KEY_LAP

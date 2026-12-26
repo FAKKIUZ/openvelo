@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  *   sim_app CARD_DIR TRACK.txt      CARD_DIR stands for the eMMC, TRACK.txt ("lat lon" lines) is ridden
- * Commands on stdin:  p X Y DOWN (pointer) | k KEY LONG | v KMH (0 = stand still) | t 0|1 (night / day)
+ * Commands on stdin:  p X Y DOWN (pointer) | k KEY HOW (key_cmd) | v KMH (0 = stand still) | t 0|1 (night / day)
  *                     h BPM W FTP (heart rate, power, 0 = no sensor; FTP of the profile)
  *                     s 0|1 (fake heart rate sensor off / on) | r (restart the track) | f (reply: 240*320*2 bytes of RGB565) */
 #include <dirent.h>
@@ -37,7 +37,7 @@
 #include "ov_hist.h"
 #include "l10n.h"
 #include "mapview.h"
-#include "ov_keys.h"
+#include "ov_keyflow.h"
 #include "ov_upload.h"
 #include "ride.h"
 #include "route.h"
@@ -273,47 +273,25 @@ static bool s_off;           /* "switched off": black screen until the power key
 static char **s_argv;
 static void power_off_sim(void) { ov_pages_save_now(); s_off = true; }   /* saves as main.c */
 
-static void key(uint8_t k, bool held)
+static void restart_sim(void) { ov_pages_save_now(); ui_show_restarting(); ride_end(); fprintf(stderr, "sim: restart\n"); fflush(stdout); execv(s_argv[0], s_argv); }
+
+/* one frame of the nRF: the keys work as in the firmware, but the route of the simulator stays when a ride starts */
+static void key(uint8_t k, uint8_t evt)
 {
+    static const ov_keyflow_ops_t ops = { .power_off = power_off_sim, .end_ride = end_ride };
     if (s_off) {   /* power on: the firmware starts again from the boot screen */
         if (k == KEY_POWER) { fflush(stdout); execv(s_argv[0], s_argv); }
         return;
     }
-    if (ui_boot_active() && ui_popup_active() != UI_POPUP_POWER && !(k == KEY_POWER && held)) return;   /* as main.c */
-    if (ui_key_wake(k, held ? KEY_EVT_LONG_RELEASE : KEY_EVT_CLICK)) return;   /* screen was off: only wake it */
-    if (held && k == KEY_POWER && ui_popup_active() == UI_POPUP_NONE) {
-        ui_show_power_popup();   /* as main.c: hold the power key, over any page or window */
-        return;
-    }
-    uint8_t evt = held ? KEY_EVT_LONG_RELEASE : KEY_EVT_CLICK;
-    ui_key_event(k, evt);
-    ui_popup_t popup = ui_popup_active();
-    if (popup == UI_POPUP_RECOVER) return;
-    if (popup != UI_POPUP_NONE) {
-        if (!held) {
-            ui_hide_popup();
-            if (popup == UI_POPUP_END_RIDE && k == KEY_RIDE) end_ride();
-            if (popup == UI_POPUP_MOVING && k == KEY_RIDE) ride_resume();
-            if (popup == UI_POPUP_POWER && k == KEY_POWER) power_off_sim();
-        }
-        return;
-    }
-    if (ui_summary_active()) { if (!held) ui_hide_summary(); return; }
-    if (ui_menu_active() && ui_menu_key(k, evt)) return;
-    if (held) {
-        if (k == KEY_RIDE && ride_mode() != RIDE_IDLE) ui_show_end_ride_popup();
-        return;
-    }
-    switch (ov_key_action(k)) {   /* as main.c */
-    case KEYACT_PAUSE: if (ride_mode() == RIDE_IDLE) ride_toggle(); else ui_open_mini(); break;
-    case KEYACT_PAGE: ui_next_page(); break;
-    case KEYACT_LAP:
-        if (ride_mode() != RIDE_IDLE) {
-            ui_show_lap(trip_lap_manual());
-        }
-        break;
-    default: break;
-    }
+    ov_keyflow(&ops, k, evt);
+}
+
+/* k <key> 0 = click, 1 = held and let go, 2 = held, still down, 3 = let go */
+static void key_cmd(uint8_t k, int how)
+{
+    if (how == 0) key(k, KEY_EVT_CLICK);
+    if (how == 1 || how == 2) key(k, KEY_EVT_LONG_START);
+    if (how == 1 || how == 3) key(k, KEY_EVT_LONG_RELEASE);
 }
 
 /* ---- the simulated ride ----------------------------------------------------- */
@@ -405,7 +383,7 @@ static void command(char *line, lv_display_t *d)
     int n = sscanf(line + 1, "%d %d %d", &a, &b, &c);
     ui_lock();
     if (line[0] == 'p' && n == 3) { s_px = a; s_py = b; s_down = c != 0; lv_timer_handler(); usleep(15000); lv_timer_handler(); }
-    else if (line[0] == 'k' && n == 2) key((uint8_t)a, b != 0);
+    else if (line[0] == 'k' && n == 2) key_cmd((uint8_t)a, b);
     else if (line[0] == 'v' && n == 1 && a >= 0 && a <= 100) s_kmh = a;
     else if (line[0] == 't' && n == 1) { config_get()->theme_auto = 0; config_get()->theme = a ? THEME_LIGHT : THEME_DARK; theme_set(config_get()->theme); }
     else if (line[0] == 'd' && n == 2) route_from_phone(a, b);
@@ -511,6 +489,7 @@ int main(int argc, char **argv)
     ui_create();
     ui_set_actions(start_ride, nothing, nothing);
     ui_set_power_off_cb(power_off_sim);
+    ui_set_restart_cb(restart_sim);
     ui_power_init(sim_screen, power_off_sim, NULL);
     ui_set_end_ride_cb(end_ride);
     ui_set_discard_ride_cb(discard_ride);

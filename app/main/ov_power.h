@@ -9,3 +9,4 @@
 void ov_power_init(void (*screen)(bool on), void (*off)(void), bool (*busy)(void));
 bool ov_power_asleep(void);
 void ov_power_wake(void);
+void ov_power_sleep(void);   /* screen off now, on request: not while riding, nor when busy() */
