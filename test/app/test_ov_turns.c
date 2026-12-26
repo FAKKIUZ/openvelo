@@ -113,6 +113,22 @@ int main(void)
     assert(!strcmp(ov_turn_text(-112), "Svolta a sinistra") && !strcmp(ov_turn_text(-113), "Tornante a sinistra"));
     assert(!strcmp(ov_turn_text(157), "Tornante a destra") && !strcmp(ov_turn_text(158), "Torna indietro"));
     assert(!strcmp(ov_turn_text(0), "Tieni la destra"));
+    /* announced in sight and at 50 m; a turn that becomes the next one within 200 m is announced too, within 100 m once */
+    ov_announce_t an = { 0 };
+    assert(!ov_announce_step(&an, false, 1000, 250, 100, 50));
+    assert(ov_announce_step(&an, true, 1000, 198, 100, 50) && !an.near);
+    assert(!ov_announce_step(&an, true, 1000, 90, 100, 50) && !an.near);      /* the same turn, closer: nothing at 100 m */
+    assert(ov_announce_step(&an, true, 1000, 50, 100, 50) && an.near);
+    assert(!ov_announce_step(&an, true, 1000, 0, 100, 50) && an.near);
+    assert(ov_announce_step(&an, true, 1150, 139, 100, 50) && !an.near);      /* the next one, 150 m further on */
+    assert(!ov_announce_step(&an, true, 1150, 60, 100, 50));
+    assert(ov_announce_step(&an, true, 1150, 49, 100, 50) && an.near);
+    assert(ov_announce_step(&an, true, 1210, 49, 100, 50) && an.near);        /* 60 m further on: at once, though both are near */
+    assert(ov_announce_step(&an, true, 1300, 80, 100, 50) && an.near);        /* one tone, and the card stays */
+    assert(!ov_announce_step(&an, true, 1300, 49, 100, 50) && an.near);
+    assert(!ov_announce_step(&an, true, 1308, 57, 100, 50) && an.near);       /* the same one, found again a little off */
+    assert(!ov_announce_step(&an, false, 0, 0, 100, 50));
+    assert(ov_announce_step(&an, true, 1300, 180, 100, 50) && !an.near);      /* lost and found again */
     /* card closed by a tap: hidden for that turn, back at 50 m if closed further away */
     ov_dismiss_t dm = { false, 0, 0 };
     assert(!ov_dismiss_step(&dm, true, 1000, 190, 230, 50));
@@ -134,6 +150,11 @@ int main(void)
     assert(!ov_dismiss_step(&dm, true, 1028, 18, 230, 50));      /* 28 m further on: another turn, though the distance rose by 13 m only */
     ov_dismiss_tap(&dm);
     assert(ov_dismiss_step(&dm, true, 1030, 20, 230, 50));       /* the same one, found again a little off */
+    ov_dismiss_tap(&dm);
+    assert(!ov_dismiss_step(&dm, true, 1110, 80, 230, 200));     /* the next one, 80 m away: announced once */
+    ov_dismiss_tap(&dm);
+    assert(ov_dismiss_step(&dm, true, 1110, 52, 230, 200));
+    assert(ov_dismiss_step(&dm, true, 1110, 48, 230, 200));      /* it stays closed at 50 m */
     puts("turns: ok");
     return 0;
 }

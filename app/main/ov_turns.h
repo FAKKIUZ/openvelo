@@ -52,6 +52,12 @@ const char *ov_arms_name(const ov_arms_t *a, float out);
  * The texts are Italian keys of ov_tr.inc; they fit a 20 character line. */
 const char *ov_turn_text(float angle);
 
+/* When a turn is announced (a tone; away from the map also the card for some seconds): as it comes in sight, and again at
+ * near_m. A turn that is already within soon_m when it becomes the next one is announced once, and its card stays. */
+typedef struct { bool on, near, stay; float at_m; } ov_announce_t;
+/* Call at every tick; `close`: a turn is in sight and a ride is on. Returns true when the turn is announced now. */
+bool ov_announce_step(ov_announce_t *a, bool close, float at_m, float dist_m, float soon_m, float near_m);
+
 /* A card closed by a tap stays hidden for that turn. It comes back when the turn is at near_m or less (if it was
  * closed further away), and is forgotten when there is no turn, the turn is beyond far_m, or another turn takes its
  * place: at_m (metres from the start of the route) changes, or the distance jumps up (the same turn, a lap later). */

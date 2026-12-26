@@ -145,8 +145,23 @@ const char *ov_turn_text(float angle)
     return "Torna indietro";
 }
 
-#define DISMISS_OTHER_M 12.0f  /* another turn: two are never closer than 15 m; a "straight on" found again may move a little */
+#define OTHER_M        12.0f   /* another turn: two are never closer than 15 m; a "straight on" found again may move a little */
 #define DISMISS_JUMP_M 30.0f   /* a rise of this much between two ticks is another turn, not GPS noise */
+
+bool ov_announce_step(ov_announce_t *a, bool close, float at_m, float dist_m, float soon_m, float near_m)
+{
+    if (!close) {
+        *a = (ov_announce_t){ 0 };
+        return false;
+    }
+    bool other = !a->on || fabsf(at_m - a->at_m) > OTHER_M;
+    if (other) a->stay = dist_m <= soon_m;
+    bool near = a->stay || dist_m <= near_m, now = other || (near && !a->near);
+    a->on = true;
+    a->near = near;
+    a->at_m = at_m;
+    return now;
+}
 
 void ov_dismiss_tap(ov_dismiss_t *d)
 {
@@ -160,7 +175,7 @@ bool ov_dismiss_step(ov_dismiss_t *d, bool active, float at_m, float dist_m, flo
         d->last_m = 1e9f;
         return false;
     }
-    if (dist_m > far_m || dist_m > d->last_m + DISMISS_JUMP_M || fabsf(at_m - d->last_at_m) > DISMISS_OTHER_M) d->hidden = false;
+    if (dist_m > far_m || dist_m > d->last_m + DISMISS_JUMP_M || fabsf(at_m - d->last_at_m) > OTHER_M) d->hidden = false;
     if (d->last_m > near_m && dist_m <= near_m) d->hidden = false;   /* closed further away: it comes back near the turn */
     d->last_m = dist_m;
     d->last_at_m = at_m;

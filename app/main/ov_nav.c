@@ -39,6 +39,7 @@
 #define THEN_M       100.0f  /* a second turn this close to the first is on the same card */
 #define BRIEF_MS     8000     /* away from the map: at SHOW_M; from NEAR_M the card stays */
 #define NEAR_M       50.0f
+#define SOON_M       100.0f  /* a turn that becomes the next one this close: one tone, and the card stays */
 #define GPS_STALE_MS 5000    /* no fresh fix for this long: the "GPS perso" strip shows, so the way-back card hides (its arrow is old) */
 
 typedef ov_nav_next_t nav_t;
@@ -561,7 +562,7 @@ static void then_show(float gap_m, float angle)
 static void ui_cb(lv_timer_t *t)
 {
     static uint32_t brief_until;
-    static bool was_far, was_near;
+    static ov_announce_t ann;
     portENTER_CRITICAL(&s_mux);
     nav_t n = s_nav;
     portEXIT_CRITICAL(&s_mux);
@@ -569,16 +570,15 @@ static void ui_cb(lv_timer_t *t)
     uint32_t now = lv_tick_get();
     bool close = ahead && n.dist_m <= SHOW_M && ride_mode() != RIDE_IDLE;   /* only during a ride */
     mapview_turn_zoom(ahead && n.dist_m <= ZOOM_M);
-    if (close && (!was_far || (n.dist_m <= NEAR_M && !was_near))) {
+    if (ov_announce_step(&ann, close, n.at_m, n.dist_m, SOON_M, NEAR_M)) {
         brief_until = now + BRIEF_MS;
         if (!config_get()->turn_mute) ov_beep_alert(OV_TONE_START);   /* turn in sight, then at the turn */
     }
-    was_far = close;
-    was_near = close && n.dist_m <= NEAR_M;
     bool back = back_card();
-    bool away = ov_pages_active() || !ui_map_visible();   /* a menu, or a page without the map: the card shows 8 s, then stays from the turn point on (NEAR_M) */
-    bool show = !back && close && (!away || n.dist_m <= NEAR_M || (int32_t)(brief_until - now) > 0);
-    bool dismissed = ov_dismiss_step(&s_turn_dismiss, ahead && ride_mode() != RIDE_IDLE, n.at_m, n.dist_m, SHOW_M + 30.0f, NEAR_M);
+    bool away = ov_pages_active() || !ui_map_visible();   /* a menu, or a page without the map: the card shows 8 s, then stays from the turn point on (NEAR_M, SOON_M) */
+    bool show = !back && close && (!away || ann.near || (int32_t)(brief_until - now) > 0);
+    bool dismissed = ov_dismiss_step(&s_turn_dismiss, ahead && ride_mode() != RIDE_IDLE, n.at_m, n.dist_m, SHOW_M + 30.0f,
+                                     ann.stay ? SHOW_M : NEAR_M);   /* announced once: closed, it does not come back at 50 m */
     show = show && !dismissed && !ui_turn_cell_visible();   /* the page has the turn in a cell of its own */
     mapview_compass_low(show || (back && !s_back_dismissed));
     if (!show) {

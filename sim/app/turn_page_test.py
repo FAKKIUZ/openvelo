@@ -23,6 +23,10 @@ import phone_page_test as p
 ROUTE = ((45.6940, 9.6600), (45.6967, 9.6600), (45.6967, 9.66385), (45.6994, 9.66385))
 # the same with 40 m between the two corners
 CLOSE = ((45.6940, 9.6600), (45.6967, 9.6600), (45.6967, 9.660513), (45.6994, 9.660513))
+# and with 90 m, 150 m
+SOON = ((45.6940, 9.6600), (45.6967, 9.6600), (45.6967, 9.661155), (45.6994, 9.661155))
+CHAIN = ((45.6940, 9.6600), (45.6967, 9.6600), (45.6967, 9.661925), (45.6994, 9.661925))
+TONE = 1                                               # OV_TONE_START in app/main/ov_beep.h
 CELL = (204, 254)                                      # the rows of the arrow in a ride, third row of the page
 
 
@@ -44,10 +48,16 @@ class Sim(p.Sim):
         track = os.path.join(self.tmp.name, "track.txt")
         with open(track, "w") as f:
             f.write("".join("%f %f\n" % q for q in (route[::-1] if backwards else route)))
-        self.p = g.subprocess.Popen([os.path.join(g.APP, "sim_app"), self.tmp.name, track], stdin=g.subprocess.PIPE,
-                                    stdout=g.subprocess.PIPE, stderr=g.subprocess.DEVNULL, cwd=g.ROOT,
-                                    env=dict(os.environ, OV_SIM_ROUTE="bends.gpx"))
+        self.log = os.path.join(self.tmp.name, "log.txt")   # the simulator writes its tones here
+        with open(self.log, "w") as log:
+            self.p = g.subprocess.Popen([os.path.join(g.APP, "sim_app"), self.tmp.name, track], stdin=g.subprocess.PIPE,
+                                        stdout=g.subprocess.PIPE, stderr=log, cwd=g.ROOT,
+                                        env=dict(os.environ, OV_SIM_ROUTE="bends.gpx"))
         self.cmd("v 0")
+
+    def tones(self):                                   # of the turns; the start of a ride has the same one
+        with open(self.log) as f:
+            return f.read().split("\n").count("beep %d" % TONE)
 
 
 def cell(raw): return e.blue(raw, 6, 54, *CELL) > 0.4   # the blue square of the arrow
@@ -132,8 +142,33 @@ def ride_pair(s, second):                              # to the card in sight of
         s.tap(120, 282)
     s.key(2)                                           # the ride starts
     s.cmd("r")
+    s.wait(5)
+    s.quiet = s.tones()                                # the start
     s.cmd("v 40")
-    s.until("both turns on the card", lambda r: card(r) and second(r), 300)
+    if second:
+        s.until("both turns on the card", lambda r: card(r) and second(r), 300)
+
+
+def heard(s, n):
+    s.wait(3)
+    if s.tones() - s.quiet != n:
+        raise AssertionError("tones: %d, not %d" % (s.tones() - s.quiet, n))
+
+
+def chain(s):                                          # corners 150 m apart: the second has its own 8 s and its own tones
+    ride_pair(s, None)
+    s.until("the first turn", card, 300)
+    never(s, "a second turn on the card", then, 5)
+    s.until("no card after its 8 seconds", lambda r: not card(r), 150)
+    s.until("the card at the first corner", card, 200)
+    heard(s, 2)
+    s.until("the tone of the second turn", lambda r: s.tones() - s.quiet == 3, 200)
+    s.cmd("v 20")
+    s.until("the card of the second turn", card, 10)
+    s.until("no card after its 8 seconds", lambda r: not card(r), 150)
+    heard(s, 3)
+    s.until("the card at the second corner", card, 300)
+    heard(s, 4)
 
 
 def pair(s, second=then):                              # one card for both, then the second alone
@@ -141,7 +176,10 @@ def pair(s, second=then):                              # one card for both, then
     s.shot_to("both")
     s.cmd("v 15")
     s.until("the second turn alone", lambda r: card(r) and not second(r), 900)
+    heard(s, 3)                                        # in sight, at the corner, and one for the second turn
     s.shot_to("second")
+    never(s, "the card gone before the second corner", lambda r: not card(r), 20)
+    heard(s, 3)
 
 
 def pair_small(s): pair(s, then_small)                 # the card with the arrow only
@@ -155,6 +193,16 @@ def pair_tap(s):                                       # the card closed just be
     s.tap(120, 60)
     s.until("closed by the tap", lambda r: not card(r), 5)
     s.until("the second turn alone", lambda r: card(r) and not then(r), 400)
+
+
+def soon_tap(s):                                       # a second turn 90 m on has one tone: its card, once closed, stays closed
+    ride_pair(s, then)
+    s.until("the second turn alone", lambda r: card(r) and not then(r), 400)
+    s.cmd("v 10")
+    s.tap(120, 60)
+    s.until("closed by the tap", lambda r: not card(r), 5)
+    never(s, "the card again at 50 m", card, 150)      # 15 s at 10 km/h: from about 70 m to 30 m
+    heard(s, 3)
 
 
 def off(s):                                            # directions off: the cell works, no card anywhere
@@ -196,7 +244,8 @@ def backwards(s):                                      # from the end of the rou
 
 
 def run(case, bad):
-    s = Sim({off: b"0", pair_small: b"1"}.get(case, b"2"), case is backwards, CLOSE if case in (pair, pair_small, pair_tap) else ROUTE)
+    route = {pair: CLOSE, pair_small: CLOSE, pair_tap: CLOSE, soon_tap: SOON, chain: CHAIN}.get(case, ROUTE)
+    s = Sim({off: b"0", pair_small: b"1"}.get(case, b"2"), case is backwards, route)
     s.shot_to = lambda name: (s.wait(8), g.png(s.step(), os.path.join(OUT, "turn_page_%s_%s.png" % (case.__name__, name))))
     try:
         case(s)
@@ -212,7 +261,7 @@ OUT = g.APP                                            # pictures to look at: bu
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (on, brief, pair, pair_small, pair_tap, off, messages, backwards)]
+    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (on, brief, pair, pair_small, pair_tap, soon_tap, chain, off, messages, backwards)]
     for j in jobs:
         j.start()
     for j in jobs:
