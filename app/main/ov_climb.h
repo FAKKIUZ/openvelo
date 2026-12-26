@@ -33,9 +33,8 @@ int ov_climb_wpts(ov_climb_wpt_t out[OV_WPT_MAX]);
  * ascent_remaining. on_route == false invalidates them and returns 0. */
 uint32_t ov_climb_at(float along_m, bool on_route);
 
-/* The first climb not yet finished at `along_m` that starts within `within_m` or is going on: its index, else -1.
- * *inside tells whether we are already in it. */
-int ov_climb_near(float along_m, float within_m, bool *inside);
+/* The first climb not yet finished at `along_m` that starts within `within_m` or is going on: its index, else -1. */
+int ov_climb_near(float along_m, float within_m);
 
 /* The first climb not yet finished at `along_m`, whatever its distance: what the climb page and its fields show. */
 typedef struct {

@@ -44,6 +44,7 @@
 #include "ov_back.h"
 #include "ov_power.h"
 #include "ov_season.h"
+#include "ov_climbauto.h"
 #include "utc.h"
 #include "route.h"
 #include "ov_ui_priv.h"
@@ -78,6 +79,7 @@ static ui_action_cb_t s_on_discard_ride;
 #define PROG_H 4                   /* route progress bar on the bottom edge; the data pages end above it */
 static lv_obj_t *s_prog, *s_prog_fill;
 static bool s_prog_on;             /* the data pages were built with room for it */
+static ov_climbauto_t s_climbauto = OV_CLIMBAUTO_INIT;
 static int s_climb_page = -1;      /* index of the climb page, -1 while the route has no climbs */
 /* the climb page is in the ring when the route has climbs and the activity keeps it on */
 static bool climb_wanted(void) { return ov_ride_has_climbs() && ov_climbpage_get()->enabled; }
@@ -230,6 +232,8 @@ static int add_data_page(lv_obj_t *scr, int p, const page_cfg_t *pc, const char 
 static void build_data_pages(lv_obj_t *scr)
 {
     mapview_detach();   /* it lives in one of the pages deleted below */
+    bool on_climb = s_climb_page >= 0 && s_page_idx == s_climb_page;
+    int back = s_climbauto.prev, back_dp = back >= PAGE_FIRST_DATA && back < s_npages ? s_dp_of_page[back] : -1;
     for (int p = 0; p <= CFG_PAGES; p++) {
         if (s_dp[p].cont) datapage_delete(&s_dp[p]);
     }
@@ -258,6 +262,12 @@ static void build_data_pages(lv_obj_t *scr)
     s_climb_page = -1;
     s_climb_gen = ov_climbpage_generation();
     if (climb_wanted()) s_climb_page = add_data_page(scr, CFG_PAGES, ov_climbpage_get(), "S");   /* last */
+    back = -1;   /* the same page under its new number; switched off meanwhile: the first one */
+    for (int i = PAGE_FIRST_DATA; i < s_npages; i++) {
+        if (i != s_climb_page && s_dp_of_page[i] >= 0 && (back < 0 || s_dp_of_page[i] == back_dp)) back = i;
+    }
+    if (on_climb) s_page_idx = s_climb_page >= 0 ? s_climb_page : back;   /* the callers show it (set_ring) */
+    ov_climbauto_pages_rebuilt(&s_climbauto, back);
     if (s_prog) {   /* above the new pages, in the colours of the theme */
         lv_obj_delete(s_prog);
         prog_build(scr);
@@ -298,30 +308,30 @@ static void home_route_refresh(void)
 }
 
 /* The ride page with the climb (the first of ov_ride) opens by itself shortly before a climb of the route and goes
- * back to the page it came from when the climb is over. A page chosen by hand in the meantime is left alone. */
+ * back to the page it came from when the climb is over, also after a pause. A page chosen by hand in the meantime is left
+ * alone (ov_climbauto.c). */
 static void show_page(int idx);
-static int s_cl_idx = -1;    /* the climb it was opened for */
-static int s_cl_prev = -1;   /* page to go back to, -1 = not opened by us */
 static void climb_auto_tick(void)
 {
     const app_cfg_t *c = config_get();
-    if (!c->climb_page || c->climb_off || ride_mode() != RIDE_RIDING || s_climb_page < 0) {
-        s_cl_idx = s_cl_prev = -1;
+    if (!c->climb_page || c->climb_off || ride_mode() == RIDE_IDLE || s_climb_page < 0) {
+        ov_climbauto_reset(&s_climbauto);
         return;
     }
-    bool inside = false;
-    int i = ov_ride_climb_near(c->climb_warn_100m * 100.0f, &inside);
-    if (s_cl_prev >= 0 && s_page_idx != s_climb_page) s_cl_prev = -1;   /* the rider moved on */
-    if (s_cl_prev >= 0 && i != s_cl_idx) {
-        show_page(s_cl_prev);
-        s_cl_prev = -1;
+    if (ride_mode() != RIDE_RIDING) {
+        ov_climbauto_pause(&s_climbauto);
+        return;
     }
-    if (i < 0) { s_cl_idx = -1; return; }
-    if (i == s_cl_idx || ui_popup_active() != UI_POPUP_NONE) return;
-    s_cl_idx = i;
-    if (s_page_idx == s_climb_page || s_page_idx < PAGE_FIRST_DATA) return;   /* already there, or not on a data page */
-    s_cl_prev = s_page_idx;
-    show_page(s_climb_page);
+    ov_climbauto_in_t in = {
+        .climb = ov_ride_climb_near(c->climb_warn_100m * 100.0f),
+        .route = route_generation(),
+        .page = s_page_idx,
+        .climb_page = s_climb_page,
+        .can_open = s_page_idx >= PAGE_FIRST_DATA && ui_popup_active() == UI_POPUP_NONE,
+        .now_ms = lv_tick_get(),
+    };
+    int to = ov_climbauto_step(&s_climbauto, &in);
+    if (to >= 0) show_page(to);
 }
 
 static void set_ring(bool keep_page);

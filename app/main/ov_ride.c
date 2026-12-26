@@ -13,6 +13,7 @@
 #include "gps.h"
 #include "ov_cell.h"
 #include "ov_climb.h"
+#include "ov_climbauto.h"
 #include "ovclimb.h"
 #include "ov_profile.h"
 #include "ov_ride.h"
@@ -245,14 +246,14 @@ bool ov_ride_has_climbs(void)
     return t && t->climb_count > 0;
 }
 
-int ov_ride_climb_near(float within_m, bool *inside)
+int ov_ride_climb_near(float within_m)
 {
     climb_sync();
     float left = 0, off = 0;
-    if (inside) *inside = false;
-    if (route_backwards()) return -1;   /* the climbs ahead on the route are behind the rider */
-    if (!ov_climb_track() || !route_remaining(&left, &off) || off > OFF_ROUTE_M) return -1;
-    return ov_climb_near(route_length_m() - left, within_m, inside);
+    if (route_backwards()) return OV_CLIMBAUTO_NONE;   /* the climbs ahead on the route are behind the rider */
+    if (!ov_climb_track() || !route_remaining(&left, &off)) return OV_CLIMBAUTO_NONE;
+    if (off > OFF_ROUTE_M) return OV_CLIMBAUTO_OFF;
+    return ov_climb_near(route_length_m() - left, within_m);
 }
 
 bool ov_ride_next_point(const char **name, float *metres)

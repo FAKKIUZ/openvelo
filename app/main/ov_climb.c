@@ -278,18 +278,15 @@ uint32_t ov_climb_at(float along_m, bool on_route)
     return here;
 }
 
-int ov_climb_near(float along_m, float within_m, bool *inside)
+int ov_climb_near(float along_m, float within_m)
 {
-    if (inside) *inside = false;
     if (!s_n || along_m < 0) return -1;
     float cm = along_m * 100.0f;
     uint32_t here = cm >= (float)s_track.total_cm ? s_track.total_cm : (uint32_t)cm;
     for (uint32_t i = 0; i < s_track.climb_count; i++) {
         const ovr_climb_t *c = &s_climbs[i];
         if (c->end_distance_cm <= here) continue;
-        bool in = c->start_distance_cm <= here;
-        if (!in && (c->start_distance_cm - here) / 100.0f > within_m) return -1;   /* the next one is still too far */
-        if (inside) *inside = in;
+        if (c->start_distance_cm > here && (c->start_distance_cm - here) / 100.0f > within_m) return -1;   /* the next one is still too far */
         return (int)i;
     }
     return -1;
