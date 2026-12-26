@@ -31,8 +31,8 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: models-fit-test cell-test theme-zone-test datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test turn-page-test graph-page-test laps-page-test keys-page-test backwards-page-test climbauto-page-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test track-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test keys-test season-test climbauto-test eta-test hist-test ride-time-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test track-test fit-test fitread-test
+.PHONY: models-fit-test cell-test theme-zone-test datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test turn-page-test graph-page-test laps-page-test keys-page-test backwards-page-test elev-page-test climbauto-page-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test elev-test fit-test fitread-test route-test size-test scan-test track-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test keys-test season-test climbauto-test eta-test hist-test ride-time-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test track-test elev-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -92,6 +92,12 @@ $(BUILD)/test_route_track: test/app/test_route_track.c app/main/route.h $(ROUTE_
 track-test: $(BUILD)/test_route_track
 	mkdir -p $(BUILD)/track_test
 	$(BUILD)/test_route_track $(BUILD)/track_test
+
+elev-test: $(BUILD)/test_ov_elev
+	$(BUILD)/test_ov_elev
+
+$(BUILD)/test_ov_elev: test/app/test_ov_elev.c app/main/ov_elev.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_elev.c
 
 fit-test: $(BUILD)/test_ov_fit
 	$(BUILD)/test_ov_fit
@@ -301,6 +307,11 @@ laps-page-test:
 backwards-page-test:
 	sh sim/app/build.sh
 	python3 -B sim/app/backwards_page_test.py
+
+# the elevation chart on the page of a route and of a ride, in the firmware simulator (about 40 seconds)
+elev-page-test:
+	sh sim/app/build.sh
+	python3 -B sim/app/elev_page_test.py
 
 # the climb page over a pause, a short detour and a change of route, in the firmware simulator (about a minute)
 climbauto-page-test:

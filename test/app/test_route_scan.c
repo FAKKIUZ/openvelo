@@ -111,7 +111,9 @@ static void same(const route_info_t *a, const route_info_t *b)
     assert(a->len_m == b->len_m && a->climb_m == b->climb_m && a->descent_m == b->descent_m);
     assert(a->min_ele_m == b->min_ele_m && a->max_ele_m == b->max_ele_m);
     assert(a->min_lat == b->min_lat && a->max_lat == b->max_lat && a->min_lon == b->min_lon && a->max_lon == b->max_lon);
-    for (size_t i = 0; i < a->n; i++) assert(a->x20[i] == b->x20[i] && a->y20[i] == b->y20[i] && a->ele[i] == b->ele[i]);
+    for (size_t i = 0; i < a->n; i++) assert(a->x20[i] == b->x20[i] && a->y20[i] == b->y20[i] && a->ele[i] == b->ele[i] && a->dist_m[i] == b->dist_m[i]);
+    assert(a->dist_m[0] == 0 && a->dist_m[a->n - 1] == a->len_m);   /* up to the end, however few the points */
+    for (size_t i = 1; i < a->n; i++) assert(a->dist_m[i] >= a->dist_m[i - 1]);
 }
 
 static void sliced(const char *name, size_t max_points, size_t slice, route_info_t *out, int *steps)
@@ -139,7 +141,12 @@ int main(int argc, char **argv)
     for (const char *const *nm = (const char *[]){ "ele.gpx", "flat.gpx", "NAVIGATION/route_7.bin", NULL }; *nm; nm++) {
         for (unsigned p = 0; p < 3; p++) {
             route_info_t whole;
-            assert(route_scan(*nm, points[p], &whole) == 0 && whole.npoints > 100);
+            assert(route_scan(*nm, points[p], &whole) == 0 && whole.npoints > 100 && whole.n <= points[p]);
+            route_info_t all;                                            /* every point: the thinned track ends in the same place */
+            assert(route_scan(*nm, 4000, &all) == 0 && all.n == all.npoints);
+            assert(all.x20[all.n - 1] == whole.x20[whole.n - 1] && all.y20[all.n - 1] == whole.y20[whole.n - 1]);
+            assert(all.ele[all.n - 1] == whole.ele[whole.n - 1]);
+            route_info_free(&all);
             for (unsigned k = 0; k < 4; k++) {
                 route_info_t part;
                 int steps;

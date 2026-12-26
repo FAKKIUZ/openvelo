@@ -46,6 +46,7 @@ typedef struct {
     int32_t min_lat, min_lon, max_lat, max_lon;   /* microdegrees */
     uint16_t tile_size;
     bool debug;                                    /* debug signatures present */
+    bool ours;                                     /* made by tools/maps/build_map.sh (the comment in the header says it) */
     uint8_t n_zoom;
     mapfile_zoom_interval_t zoom[MAPFILE_MAX_ZOOM_INTERVALS];
     uint16_t n_way_tags;

@@ -83,6 +83,7 @@ typedef struct {
     int32_t min_lat, min_lon, max_lat, max_lon;   /* microdegrees */
     int32_t *x20, *y20;               /* thinned points, zoom-20 pixels (PSRAM) */
     int32_t *ele;                    /* elevation in cm of the same points, INT32_MIN = none */
+    float *dist_m;                   /* distance of the same points from the start */
     size_t n;
     bool is_fit;
     fit_summary_t fit;                /* ride summary when the file is a FIT activity */

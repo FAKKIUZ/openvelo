@@ -93,6 +93,30 @@ static void test_roads(void)
     s_snap = false;
 }
 
+/* What the filter lets through, before the points of a way are decoded. */
+static bool passes(const char *tag, uint8_t zoom)
+{
+    char *tags[] = { (char *)tag };
+    map_t map = { .mf = { .n_way_tags = 1, .way_tags = tags }, .zoom = zoom };
+    map_apply_layers(&map, ~0u);
+    const uint16_t id = 0;
+    bool ok = way_filter(&id, 1, &map);
+    free(map.tag_style);
+    return ok;
+}
+
+static void test_snapshot_filter(void)
+{
+    assert(passes("highway=residential", 14) && passes("natural=wood", 14) && passes("highway=track", 14));   /* the live map: all */
+    s_snap = true;
+    assert(!passes("highway=residential", 14) && !passes("highway=track", 14) && passes("highway=residential", 15));
+    for (uint8_t z = OV_FIT_ZMIN; z <= OV_FIT_ZMAX; z++) {
+        assert(!passes("natural=wood", z) && !passes("landuse=meadow", z));
+        assert(passes("highway=primary", z) && passes("highway=tertiary", z) && passes("natural=water", z) && passes("waterway=river", z));
+    }
+    s_snap = false;
+}
+
 /* The route is at least as wide as any road under it. */
 static void test_route(void)
 {
@@ -338,6 +362,7 @@ int main(void)
     test_view();
     test_low_place();
     test_roads();
+    test_snapshot_filter();
     test_route();
     test_ridden();
     test_done();

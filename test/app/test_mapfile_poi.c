@@ -34,6 +34,9 @@ int main(void)
     assert(strlen(s_got[1]) == 63);
     assert(!strcmp(s_got[2], ""));
     assert(!strcmp(s_got[3], "Mozzo"));
+    const char *own = "OpenVelo viaggio, OpenStreetMap contributors (ODbL)", *other = "Another map";
+    assert(our_comment((const uint8_t *)own, (uint32_t)strlen(own)) && !our_comment((const uint8_t *)other, (uint32_t)strlen(other)));
+    assert(!our_comment((const uint8_t *)own, 8) && !our_comment((const uint8_t *)own, 0));
     puts("test_mapfile_poi: ok");
     return 0;
 }

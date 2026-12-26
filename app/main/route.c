@@ -74,6 +74,7 @@ typedef struct {
     unsigned stride, skip;     /* decimation: keep one point in `stride` */
     uint32_t total;
     double last_lat, last_lon;
+    int32_t last_ele;          /* of the latest point, cm, INT32_MIN = none */
     double len_m;
     int32_t min_lat, min_lon, max_lat, max_lon;
     bool has_ele;
@@ -93,6 +94,7 @@ static void add_point(build_t *b, double lat, double lon)
     if (b->total) b->len_m += haversine_m(b->last_lat, b->last_lon, lat, lon);
     b->last_lat = lat;
     b->last_lon = lon;
+    b->last_ele = INT32_MIN;
     int32_t ulat = (int32_t)(lat * 1e6), ulon = (int32_t)(lon * 1e6);
     if (!b->total) { b->min_lat = b->max_lat = ulat; b->min_lon = b->max_lon = ulon; }
     if (ulat < b->min_lat) b->min_lat = ulat;
@@ -126,7 +128,8 @@ static void add_point(build_t *b, double lat, double lon)
  * elevation has moved ELE_HYST_M away from the last counted level. */
 static void add_ele(build_t *b, double ele)
 {
-    if (b->ele && b->last_kept && ele > -500 && ele < 9000) b->ele[b->n - 1] = (int32_t)lrint(ele * 100);
+    if (ele > -500 && ele < 9000) b->last_ele = (int32_t)lrint(ele * 100);
+    if (b->ele && b->last_kept) b->ele[b->n - 1] = b->last_ele;
     if (!b->has_ele) {
         b->has_ele = true;
         b->ele_ref = ele;
@@ -308,6 +311,13 @@ esp_err_t route_load(const char *name, bool reverse)
 /* The summary of a finished scan; the thinned points pass to `info`, the rest of `b` is released. */
 static void finish_info(const char *name, build_t *b, route_info_t *info)
 {
+    if (b->n && !b->last_kept && b->cap > 1) {   /* thinned out: the summary still ends where the track ends */
+        if (b->n == b->cap) b->n--;
+        b->x[b->n] = (int32_t)mapfile_lon_to_px(b->last_lon, 20);
+        b->y[b->n] = (int32_t)mapfile_lat_to_py(b->last_lat, 20);
+        b->cum[b->n] = (float)b->len_m;
+        b->ele[b->n++] = b->last_ele;
+    }
     info->npoints = b->total;
     info->len_m = (float)b->len_m;
     info->has_ele = b->has_ele;
@@ -316,8 +326,7 @@ static void finish_info(const char *name, build_t *b, route_info_t *info)
     info->min_ele_m = b->min_ele;
     info->max_ele_m = b->max_ele;
     info->min_lat = b->min_lat; info->min_lon = b->min_lon; info->max_lat = b->max_lat; info->max_lon = b->max_lon;
-    info->x20 = b->x; info->y20 = b->y; info->ele = b->ele; info->n = b->n;
-    free(b->cum);
+    info->x20 = b->x; info->y20 = b->y; info->ele = b->ele; info->dist_m = b->cum; info->n = b->n;
     b->x = b->y = b->ele = NULL;
     b->cum = NULL;
     ESP_LOGI(TAG, "%s: %lu points, %.1f km, %s+%.0f/-%.0f m", name, (unsigned long)info->npoints, b->len_m / 1000,
@@ -410,8 +419,9 @@ void route_scan_cancel(route_scan_t *s)
 
 void route_info_free(route_info_t *info)
 {
-    free(info->x20); free(info->y20); free(info->ele);
+    free(info->x20); free(info->y20); free(info->ele); free(info->dist_m);
     info->x20 = info->y20 = info->ele = NULL;
+    info->dist_m = NULL;
     info->n = 0;
 }
 

@@ -263,7 +263,7 @@ static SemaphoreHandle_t s_job_mtx;
 static snap_job_t s_job;
 static bool s_job_pending;
 /* True only while a snapshot is drawn (under s_mtx, so never during a live render): thin roads without casing,
- * minor roads only from zoom 15, no street names. The live map is not touched. */
+ * minor roads only from zoom 15, no woods and meadows, no street names. The live map is not touched. */
 static bool s_snap;
 static bool s_visible;
 
@@ -562,6 +562,16 @@ static void map_apply_layers(map_t *map, uint32_t layers)
     }
 }
 
+#define SNAP_MINOR_ZOOM 15   /* below this zoom a snapshot leaves out residential and service roads */
+
+/* A snapshot is only the ground of a track: no woods and meadows, and main roads only on a long one (this also drops
+ * dashed tracks, shown from zoom 14). */
+static bool snap_skips(const map_t *map, const uint16_t *tags, int ntags)
+{
+    const style_t *st = look_of_tags(map, tags, ntags);
+    return st->area ? st->prio == P_GREEN : st->prio == P_MINOR && map->zoom < SNAP_MINOR_ZOOM;
+}
+
 /* mapfile filter: a way is drawn when the layer group of its style is
  * enabled; ways without a styled tag count as "Other" */
 static bool way_filter(const uint16_t *tags, int ntags, void *ctx)
@@ -570,6 +580,7 @@ static bool way_filter(const uint16_t *tags, int ntags, void *ctx)
     if (!map->tag_style) return true;   /* no memory for the style table: everything plain, not an empty map */
     const style_t *st = style_of_tags(map, tags, ntags);
     if (map->zoom < k_layer_min_zoom[st->layer]) return false;
+    if (s_snap && snap_skips(map, tags, ntags)) return false;   /* here, before the points are decoded */
     return (map->layers & (1u << st->layer)) && st->prio;
 }
 
@@ -698,8 +709,6 @@ static void joint_disc(float fx, float fy, int width, uint16_t c, uint8_t prio)
     }
 }
 
-#define SNAP_MINOR_ZOOM 15   /* below this zoom a snapshot leaves out residential and service roads */
-
 /* Line widths in pixels, casing not counted, at the zooms of the live map (scale bar 500, 200, 100, 50, 20 m): thinner
  * when zoomed out, a more important road never thinner than a lesser one, the route (route_width) on top of them all.
  * Lines not listed keep the width of their style. */
@@ -733,7 +742,6 @@ static void way_cb(const mapfile_way_t *w, void *ctx)
     const style_t *st = look_of_tags(r->map, w->tags, w->tag_count);
     r->blocks++;
     r->points += w->n_points;
-    if (s_snap && !st->area && st->prio == P_MINOR && r->zoom < SNAP_MINOR_ZOOM) return;   /* a snapshot of a long track: main roads only (this also drops dashed tracks, shown from zoom 14) */
     uint16_t color = style_color(st);
     if (st->area && st->light == 0 && st->dark == 0) color = s_dark ? k_bg_dark : k_bg_light;
     /* areas: rings of one polygon arrive as consecutive blocks, the first
@@ -939,7 +947,8 @@ static int render_map(map_t *map, double lat, double lon, uint8_t zoom, uint32_t
 
     render_t r = { .map = map, .zoom = zoom };
     const mapfile_zoom_interval_t *z = NULL;
-    for (uint8_t dz = zoom; dz > 0 && !z; dz--) {
+    /* our maps add only minor roads at zoom 11 (and ferries): a snapshot, which drops them, reads the ways of zoom 10 */
+    for (uint8_t dz = s_snap && map->mf.ours && zoom == 11 ? 10 : zoom; dz > 0 && !z; dz--) {
         z = mapfile_interval(&map->mf, dz);
         if (z) r.data_zoom = dz;
     }

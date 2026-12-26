@@ -299,6 +299,9 @@ static bool read_tag_table(pb_t *b, char ***tagsp, uint16_t *count)
     return true;
 }
 
+/* The comment tools/maps/build_map.sh writes in our maps: "OpenVelo <style>, OpenStreetMap contributors (ODbL)" */
+static bool our_comment(const uint8_t *s, uint32_t n) { return n >= 9 && !memcmp(s, "OpenVelo ", 9); }
+
 esp_err_t mapfile_open(mapfile_t *mf, const char *path)
 {
     memset(mf, 0, sizeof *mf);
@@ -354,7 +357,10 @@ esp_err_t mapfile_open(mapfile_t *mf, const char *path)
     if (flags & 0x40) { pb_u32(&b); pb_u32(&b); }   /* start position */
     if (flags & 0x20) pb_u8(&b);                     /* start zoom */
     if (flags & 0x10) pb_str(&b, &n);                /* language preference */
-    if (flags & 0x08) pb_str(&b, &n);                /* comment */
+    if (flags & 0x08) {                              /* comment */
+        const uint8_t *comment = pb_str(&b, &n);
+        mf->ours = comment && our_comment(comment, n);
+    }
     if (flags & 0x04) pb_str(&b, &n);                /* created by */
     if (b.err) goto corrupt;
 

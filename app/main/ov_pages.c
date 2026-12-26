@@ -59,6 +59,7 @@
 #include "ov_nav.h"
 #include "mapview.h"
 #include "ov_fit.h"
+#include "ov_elev.h"
 #include "route.h"
 #include "ov_vroute.h"
 #include "sun.h"
@@ -1477,8 +1478,87 @@ static void routes_build(lv_obj_t *root, int mode)   /* 0 browse, 1 choose for a
 
 void ov_pages_open_routes(void) { push(routes_build, 0, NULL, routes_close); }
 
-/* route detail: outline, distance, climb; Start asks for the activity */
-static lv_point_precise_t s_pts[100];
+/* ---- the elevation chart under the map (detail of a route or of a ride) ---- */
+#define ELEV_COLS 100                  /* 2 px each */
+#define ELEV_H    72
+#define ELEV_FLAT_CM 10000             /* the height stands for 100 m at least: a flat route looks flat */
+typedef struct { bool rev; int32_t ele[ELEV_COLS + 1]; } elev_t;
+static lv_obj_t *s_elev;               /* of the open route page, for "Percorri al contrario" */
+
+static void elev_draw_cb(lv_event_t *e)
+{
+    const elev_t *p = lv_event_get_user_data(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_current_target(e), &a);
+    int32_t lo = p->ele[0], hi = lo;
+    for (int i = 1; i <= ELEV_COLS; i++) {
+        if (p->ele[i] < lo) lo = p->ele[i];
+        if (p->ele[i] > hi) hi = p->ele[i];
+    }
+    int32_t span = hi - lo > ELEV_FLAT_CM ? hi - lo : ELEV_FLAT_CM, room = lv_area_get_height(&a) - 6;
+    lv_draw_rect_dsc_t dsc;
+    lv_draw_rect_dsc_init(&dsc);
+    dsc.bg_color = theme_colors()->accent;
+    for (int i = 0; i < ELEV_COLS; i++) {
+        int32_t l = p->ele[p->rev ? ELEV_COLS - i : i], r = p->ele[p->rev ? ELEV_COLS - i - 1 : i + 1];
+        int32_t yl = a.y2 - 3 - (int32_t)((int64_t)(l - lo) * room / span), yr = a.y2 - 3 - (int32_t)((int64_t)(r - lo) * room / span);
+        lv_area_t line = { a.x1 + 2 * i, LV_MIN(yl, yr) - 1, a.x1 + 2 * i + 1, LV_MAX(yl, yr) };
+        lv_area_t under = { line.x1, line.y2 + 1, line.x2, a.y2 };
+        dsc.bg_opa = LV_OPA_20;
+        lv_draw_rect(layer, &dsc, &under);
+        dsc.bg_opa = LV_OPA_COVER;
+        lv_draw_rect(layer, &dsc, &line);
+    }
+}
+
+static void elev_free_cb(lv_event_t *e) { lv_free(lv_event_get_user_data(e)); }
+
+/* Adds the chart to `list`; NULL (nothing added) for a track without elevations. */
+static lv_obj_t *elev_add(lv_obj_t *list, const route_info_t *info)
+{
+    elev_t *p = lv_malloc_zeroed(sizeof *p);
+    if (!p) return NULL;
+    if (!info->has_ele || !ov_elev_columns(info->dist_m, info->ele, info->n, p->ele, ELEV_COLS)) { lv_free(p); return NULL; }
+    lv_obj_t *box = plain(list);
+    lv_obj_set_size(box, LV_PCT(100), ELEV_H);
+    lv_obj_add_style(box, &theme_st_panel, 0);
+    lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(box, R_BOX, 0);
+    lv_obj_t *g = plain(box);
+    lv_obj_set_size(g, 2 * ELEV_COLS, ELEV_H - 2 * GAP);
+    lv_obj_center(g);
+    lv_obj_set_user_data(g, p);
+    lv_obj_add_event_cb(g, elev_draw_cb, LV_EVENT_DRAW_MAIN, p);
+    lv_obj_add_event_cb(g, elev_free_cb, LV_EVENT_DELETE, p);
+    return g;
+}
+
+/* The chart takes DETAIL_PTS points, the outline SNAP_PTS at most: thins x20 and y20 in place (first and last stay) and
+ * returns how many are left. The other arrays of `info` are not touched. */
+#define DETAIL_PTS 200
+#define SNAP_PTS   100
+static size_t outline_thin(route_info_t *info)
+{
+    size_t n = info->n;
+    if (n <= SNAP_PTS) return n;
+    for (size_t i = 0; i < SNAP_PTS; i++) {
+        size_t from = i * (n - 1) / (SNAP_PTS - 1);
+        info->x20[i] = info->x20[from];
+        info->y20[i] = info->y20[from];
+    }
+    return SNAP_PTS;
+}
+
+static void elev_reverse(lv_obj_t *g, bool rev)
+{
+    elev_t *p = lv_obj_get_user_data(g);
+    p->rev = rev;
+    lv_obj_invalidate(g);
+}
+
+/* route detail: outline, elevation, distance, climb; Start asks for the activity */
+static lv_point_precise_t s_pts[SNAP_PTS];
 static bool s_rev;   /* ride the route from its end to its start */
 
 #define MK_START theme_status(TS_GREEN)
@@ -1493,6 +1573,7 @@ static void rev_paint(void)
     if (s_mk_last) lv_obj_set_style_bg_color(s_mk_last, (s_rev ? MK_START : MK_END), 0);
     if (s_up_lbl) lv_label_set_text(s_up_lbl, s_rev ? s_down_txt : s_up_txt);
     if (s_down_lbl) lv_label_set_text(s_down_lbl, s_rev ? s_up_txt : s_down_txt);
+    if (s_elev) elev_reverse(s_elev, s_rev);
 }
 
 static void rev_cb(lv_event_t *e)
@@ -1608,7 +1689,6 @@ static lv_obj_t *marker(lv_obj_t *parent, int x, int y, lv_color_t col)
  * the outline is placed again at the zoom of the map. No map there: nothing changes.
  * One picture buffer and s_pts serve every detail page, so only one such page may be on screen at a time (they are
  * opened one from the list, never one over another); snap_close, run when a page goes or is built again, drops what is late. */
-#define SNAP_PTS    100
 #define SNAP_PX_MAX (LCD_H_RES * 110)   /* the biggest box: full width, 110 px high */
 _Static_assert((SNAP_PX_MAX * 2) % 4 == 0, "the point arrays follow the picture");
 static struct {
@@ -1702,7 +1782,7 @@ static void route_detail_build(lv_obj_t *root, int idx)
     char name[ROUTE_NAME_MAX];
     route_label(s_routes[idx], name, sizeof name);
     title_bar(root, name);
-    s_mk_first = s_mk_last = s_up_lbl = s_down_lbl = NULL;
+    s_mk_first = s_mk_last = s_up_lbl = s_down_lbl = s_elev = NULL;
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H - PIN_H);
     if (s_in_ride) pinned_button(root, B_MAIN, &ov_icon_route_17, "Applica", route_apply_cb, (void *)(intptr_t)idx);
     else pinned_button(root, B_MAIN, &ov_icon_play_22, "Inizia", route_start_cb, (void *)(intptr_t)idx);
@@ -1732,9 +1812,9 @@ static void route_detail_build(lv_obj_t *root, int idx)
 
     route_info_t info;
     memset(&info, 0, sizeof info);
-    if (route_scan(s_routes[idx], 100, &info) == ESP_OK && info.n >= 2) {
+    if (route_scan(s_routes[idx], DETAIL_PTS, &info) == ESP_OK && info.n >= 2) {
         int32_t x0 = info.x20[0], x1 = x0, y0 = info.y20[0], y1 = y0;
-        size_t n = info.n < 100 ? info.n : 100;
+        size_t n = outline_thin(&info);
         for (size_t i = 1; i < n; i++) {
             if (info.x20[i] < x0) x0 = info.x20[i];
             if (info.x20[i] > x1) x1 = info.x20[i];
@@ -1757,6 +1837,8 @@ static void route_detail_build(lv_obj_t *root, int idx)
         s_mk_first = marker(box, s_pts[0].x, s_pts[0].y, MK_START);
         s_mk_last = marker(box, s_pts[n - 1].x, s_pts[n - 1].y, MK_END);
         snap_start(box, ln, s_mk_first, s_mk_last, info.x20, info.y20, n);
+        s_elev = elev_add(list, &info);
+        if (s_elev) lv_obj_move_to_index(lv_obj_get_parent(s_elev), lv_obj_get_index(box) + 1);   /* above the switch */
         rcell_t sum[2], ele[3];
         rc_num(&sum[0], "Distanza", units_label("km"), true, "%.1f", units_conv("km", info.len_m / 1000.0));
         rc_num(&sum[1], "Salita", units_label("m"), info.has_ele, "%.0f", units_conv("m", info.climb_m));
@@ -2186,7 +2268,7 @@ static void ride_build(lv_obj_t *root, int idx)
 {
     const history_entry_t *h = &s_hist[idx];
     route_info_free(&s_ride);
-    bool ok = route_scan(h->name, 100, &s_ride) == ESP_OK;
+    bool ok = route_scan(h->name, DETAIL_PTS, &s_ride) == ESP_OK;
     const fit_summary_t *f = &s_ride.fit;
     const ov_profile_t *a = ok ? ride_activity(f->sport_name) : NULL;
     char when[48];
@@ -2203,7 +2285,7 @@ static void ride_build(lv_obj_t *root, int idx)
         lv_obj_add_style(box, &theme_st_panel, 0);
         lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
         lv_obj_set_style_radius(box, R_BOX, 0);
-        size_t n = s_ride.n < 100 ? s_ride.n : 100;
+        size_t n = outline_thin(&s_ride);
         int32_t x0 = s_ride.x20[0], x1 = x0, y0 = s_ride.y20[0], y1 = y0;
         for (size_t i = 1; i < n; i++) {
             if (s_ride.x20[i] < x0) x0 = s_ride.x20[i];
@@ -2226,6 +2308,7 @@ static void ride_build(lv_obj_t *root, int idx)
         lv_obj_t *mk_a = marker(box, s_pts[0].x, s_pts[0].y, MK_START);
         lv_obj_t *mk_b = marker(box, s_pts[n - 1].x, s_pts[n - 1].y, MK_END);
         snap_start(box, ln, mk_a, mk_b, s_ride.x20, s_ride.y20, n);
+        elev_add(list, &s_ride);
     }
 
     if (ok) {
@@ -2279,7 +2362,7 @@ static void ride_build(lv_obj_t *root, int idx)
     lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     if (ok && s_ride.n >= 2)
-        lv_obj_set_width(ov_button(bar, B_SOFT, NULL, "Usa percorso", BTN_H, ride_route_cb, (void *)(intptr_t)idx), h->vendor ? 220 : 128);
+        lv_obj_set_width(ov_button(bar, B_MAIN, NULL, "Usa percorso", BTN_H, ride_route_cb, (void *)(intptr_t)idx), h->vendor ? 220 : 128);
     if (!h->vendor) lv_obj_set_width(ov_button(bar, B_RED, NULL, "Elimina", BTN_H, ride_del_cb, (void *)(intptr_t)idx), ok && s_ride.n >= 2 ? 86 : 220);
 }
 
