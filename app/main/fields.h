@@ -72,6 +72,9 @@ enum {
     FIELD_PWR_3S,          /* openvelo: average power of the last 3, 10 and 30 seconds (ov_hist.c) */
     FIELD_PWR_10S,
     FIELD_PWR_30S,
+    FIELD_HR_GRAPH,        /* openvelo: the cell draws the last 18 minutes (ov_graph.c); as a text, the live value */
+    FIELD_PWR_GRAPH,
+    FIELD_SPEED_GRAPH,
     FIELD_COUNT
 };
 

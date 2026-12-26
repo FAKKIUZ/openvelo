@@ -3,7 +3,7 @@
 
 #define B GRID_BIT
 
-/* groups of formats: a plain value, a text that does not shrink, the map, the climb and route profiles */
+/* groups of formats: a plain value, a text that does not shrink, the map, the profiles and the graphs */
 #define FMT_VALUE (B(GRID_1x1) | B(GRID_2x1) | B(GRID_1x2) | B(GRID_2x2) | B(GRID_2x3))
 #define FMT_TEXT  (B(GRID_2x1) | B(GRID_2x2))
 #define FMT_MAP   (B(GRID_2x2) | B(GRID_2x3) | B(GRID_2x4) | B(GRID_2x5))   /* saved pages may have 1x2: ov_pagefmt_convert() */
@@ -19,6 +19,9 @@ static const struct { field_id_t id; grid_mask_t mask; uint8_t pref; bool unique
     { FIELD_HR_ZONE_BAR,   B(GRID_2x1), GRID_2x1, false },
     { FIELD_PWR_ZONE_BAR,  B(GRID_2x1), GRID_2x1, false },
     { FIELD_NEXT_TURN,     FMT_TEXT,  GRID_2x1, true },
+    { FIELD_HR_GRAPH,      FMT_PROF,  GRID_2x2, false },
+    { FIELD_PWR_GRAPH,     FMT_PROF,  GRID_2x2, false },
+    { FIELD_SPEED_GRAPH,   FMT_PROF,  GRID_2x2, false },
 };
 #define N_SPECIAL ((int)(sizeof k_special / sizeof k_special[0]))
 

@@ -1,4 +1,4 @@
-/* The cells of a data page as LVGL objects: clock without seconds, missing data, name of the next point, zone bars, next turn.
+/* The cells of a data page as LVGL objects: clock without seconds, missing data, name of the next point, zone bars, next turn, graphs.
  * Values and names are made up here; the geometry is tested in test_ov_cell.c. SPDX-License-Identifier: GPL-3.0-or-later */
 #include <stdio.h>
 #include <string.h>
@@ -33,6 +33,17 @@ lv_obj_t *ov_zonebar_create(lv_obj_t *parent, field_id_t f, int w, int h)
     return o;
 }
 void ov_zonebar_update(lv_obj_t *o) { for (int i = 0; i < 2; i++) if (s_bar[i].obj == o) s_bar[i].updates++; }
+
+static struct { lv_obj_t *obj; field_id_t field; int w, h, updates; } s_graph[3];
+static int s_graphs;
+lv_obj_t *ov_graph_create(lv_obj_t *parent, field_id_t f, int w, int h)
+{
+    lv_obj_t *o = lv_obj_create(parent);
+    if (s_graphs < 3) { s_graph[s_graphs].obj = o; s_graph[s_graphs].field = f; s_graph[s_graphs].w = w; s_graph[s_graphs].h = h; }
+    s_graphs++;
+    return o;
+}
+void ov_graph_update(lv_obj_t *o) { for (int i = 0; i < 3; i++) if (s_graph[i].obj == o) s_graph[i].updates++; }
 
 static int s_turns;
 static bool s_alone;
@@ -115,6 +126,21 @@ int main(void)
         CHECK(s_bar[i].updates == before + 1);
     }
     CHECK(!dp.cell[1].zones && shows(dp.cell[1].val, "145"));
+
+    /* the graphs: the same, two rows each */
+    static const page_cfg_t graphs[2] = { { 1, 2, { { FIELD_HR_GRAPH, 0, 0, GRID_2x2 }, { FIELD_PWR_GRAPH, 0, 2, GRID_2x3 } } },
+                                          { 1, 1, { { FIELD_SPEED_GRAPH, 0, 0, GRID_2x2 } } } };
+    for (int p = 0; p < 2; p++) {
+        datapage_build(&dp, lv_screen_active(), &graphs[p], 0, 28, 240, 292);
+        CHECK(s_graphs == (p ? 3 : 2));
+        for (int c = 0; c < dp.nwidgets; c++) {
+            int i = 2 * p + c, was = s_graph[i].updates;
+            CHECK(dp.cell[c].graph == s_graph[i].obj && s_graph[i].field == graphs[p].w[c].field && !dp.cell[c].val);
+            CHECK(s_graph[i].w == 240 && s_graph[i].h == dp.cell[c].h && lv_obj_get_parent(s_graph[i].obj) == dp.cell[c].box);
+            datapage_refresh(&dp);
+            CHECK(s_graph[i].updates == was + 1);
+        }
+    }
 
     /* the next turn: known to the page, followed at every refresh */
     CHECK(!datapage_has_turn(&dp));

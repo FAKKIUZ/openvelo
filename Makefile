@@ -31,7 +31,7 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: models-fit-test cell-test theme-zone-test datapage-test climbprof-test routeprof-test zonebar-test turncell-test turn-page-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+.PHONY: models-fit-test cell-test theme-zone-test datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test turn-page-test graph-page-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test fit-test fitread-test route-test size-test scan-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
 test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test season-test eta-test hist-test ride-time-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
@@ -267,6 +267,11 @@ turn-page-test:
 	sh sim/app/build.sh
 	python3 -B sim/app/turn_page_test.py
 
+# a graph chosen in the editor, then in a ride and in pause, in the firmware simulator (about a minute; needs the same as phone-page-test)
+graph-page-test:
+	sh sim/app/build.sh
+	python3 -B sim/app/graph_page_test.py
+
 # when the window of a new version opens over Home, and when it must not, in the firmware simulator (under a minute; needs the same as phone-page-test)
 newver-page-test:
 	sh sim/app/build.sh
@@ -491,7 +496,7 @@ TZ_SRCS := test/app/test_theme_zone.c app/main/theme.c firmware/components/ui_en
 $(BUILD)/test_theme_zone: $(TZ_SRCS) app/main/theme.h firmware/components/ui_engine/include/ov_theme.h | $(BUILD)
 	$(CC) -std=gnu11 -O1 -g -Wall -DLV_CONF_SKIP -ffunction-sections -fdata-sections -Wl,--gc-sections -Iapp/main -Ifirmware/components/ui_engine/include -isystem build/deps/lvgl -o $@ $(TZ_SRCS) $(addprefix build/deps/lvgl/src/misc/,lv_color.c lv_palette.c lv_style_gen.c) -lm
 
-# The cells of a page as LVGL objects (clock, missing data, name of the next point, zone bars, next turn). Uses the simulator build, not part of `make check`.
+# The cells of a page as LVGL objects (clock, missing data, name of the next point, zone bars, next turn, graphs). Uses the simulator build, not part of `make check`.
 # `make san` builds these with the sanitizers in a folder of its own: the simulator in build/appsim stays without
 APPSIM ?= build/appsim
 SIMSAN = $(if $(filter build/appsim,$(APPSIM)),,$(SANFLAGS))
@@ -520,6 +525,13 @@ zonebar-test: | $(BUILD)
 	O=$(APPSIM) EXTRA="$(SIMSAN)" sh sim/app/build.sh
 	$(CC) -std=gnu11 -O1 -g -Wall $(SIMSAN) -D_GNU_SOURCE -DLV_CONF_INCLUDE_SIMPLE -I$(APPSIM) -Isim/app/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $(BUILD)/test_zonebar test/app/test_zonebar.c $(ZB_OBJS) $(APPSIM)/liblvgl.a -lm
 	$(BUILD)/test_zonebar
+
+# The graph cells: scale, gaps, colours, names in every language, both themes. Uses the simulator build, not part of `make check`.
+GR_OBJS := $(addprefix $(APPSIM)/obj/,ov_graph.o ov_cell.o theme.o ov_theme.o l10n.o ui_fonts.o ov_fonts.o font_*.o)
+graph-test: | $(BUILD)
+	O=$(APPSIM) EXTRA="$(SIMSAN)" sh sim/app/build.sh
+	$(CC) -std=gnu11 -O1 -g -Wall $(SIMSAN) -D_GNU_SOURCE -DLV_CONF_INCLUDE_SIMPLE -I$(APPSIM) -Isim/app/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $(BUILD)/test_graph test/app/test_graph.c $(GR_OBJS) $(APPSIM)/liblvgl.a -lm
+	$(BUILD)/test_graph $(GRAPH_PICTURES)
 
 # The next turn cell: messages, arrow, distance, long names, all languages. Uses the simulator build, not part of `make check`.
 TC_OBJS := $(addprefix $(APPSIM)/obj/,ov_turncell.o ov_cell.o ov_tr.o theme.o ov_theme.o l10n.o ui_fonts.o ov_fonts.o font_*.o)
@@ -632,7 +644,7 @@ SAN_IMAGE ?= localhost/openvelo-san
 san:
 	podman build --build-arg IDF_IMAGE=$(IDF_IMAGE) -t $(SAN_IMAGE) tools/san
 	podman run --rm --network=none --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(SAN_IMAGE) test gen-check SAN=1 BUILD=build/san
-	podman run --rm --network=none --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(SAN_IMAGE) datapage-test climbprof-test routeprof-test zonebar-test turncell-test SAN=1 BUILD=build/san APPSIM=build/san/appsim
+	podman run --rm --network=none --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(SAN_IMAGE) datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test SAN=1 BUILD=build/san APPSIM=build/san/appsim
 	podman run --rm --network=none --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(SAN_IMAGE) tsan SAN=0 BUILD=build/tsan
 
 budget:
