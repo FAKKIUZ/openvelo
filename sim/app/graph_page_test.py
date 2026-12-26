@@ -6,6 +6,7 @@
 No maps needed. The cases run at the same time. Standard library only. SPDX-License-Identifier: GPL-3.0-or-later
 """
 import os
+import re
 import sys
 import threading
 
@@ -15,12 +16,49 @@ import guide_shots as g
 import turn_page_test as t
 
 
+def row_of(field, group):                              # its row in a group of the data list, from the table in fields.c
+    with open(os.path.join(g.ROOT, "app/main/fields.c")) as f:
+        table = re.search(r"\b%s\[\]\s*=\s*\{(.*?)\};" % group, f.read(), re.S).group(1)
+    names = re.sub(r"ALL4\((\w+)\)", r"\1, \1, \1, \1", table)     # current, average, maximum, minimum
+    return re.findall(r"\w+", names).index(field)
+
+
+SPEED, HEART, POWER = row_of("FIELD_SPEED_GRAPH", "k_g_ride"), row_of("FIELD_HR_GRAPH", "k_g_train"), row_of("FIELD_PWR_GRAPH", "k_g_train")
+
+
 def columns(raw):                                      # the colours of the columns of the graph in a ride, the newest first
     row = [g.px(raw, x, 309) for x in range(226, 10, -2)]     # 108 columns of 2 pixels, over the line at the foot
     return [c for c in row if c != g.px(raw, 6, 309)]
 
 
-def add(s, group, y, drags=1):                         # the graph in place of four values of the first page
+def rows(raw):                                         # the whole rows of a list: middle, letters
+    edge = [g.px(raw, 16, y) != g.px(raw, 2, y) for y in range(68, 320)] + [False]
+    found, top = [], 0
+    for i, on in enumerate(edge):
+        if on:
+            continue
+        if i - top == 44:                              # 46 less the round corners; a row cut by the title or by the end is left out
+            y = 68 + (top + i) // 2
+            found.append((y, tuple(g.px(raw, x, j) for j in range(y - 10, y + 11) for x in range(20, 200))))
+        top = i + 1
+    return found
+
+
+def pick_row(s, n):                                    # the row n of a list, from 0: a drag does not always go as far
+    seen = []
+    for _ in range(20):
+        now = rows(s.step())
+        if seen and not any(k in seen for _, k in now):
+            raise AssertionError("the list went past rows never seen")
+        seen += [k for _, k in now if k not in seen]
+        if len(seen) > n:
+            s.press(120, next(y for y, k in now if k == seen[n]))
+            return
+        s.drag(120, 250, 120, 160)                     # less than the list shows: some rows stay
+    raise AssertionError("no row %d in the list" % n)
+
+
+def add(s, group, row):                                # the graph in place of four values of the first page
     e.open_page(s, 95)
     for cy in (200, 245):
         for x in (60, 180):
@@ -32,10 +70,8 @@ def add(s, group, y, drags=1):                         # the graph in place of f
     s.until("the groups", e.picker)
     s.press(*group)
     s.until("the data of the group", lambda r: not e.picker(r))
-    for _ in range(drags):
-        s.drag(120, 280, 120, 60)
-        s.wait(5)
-    s.press(120, y)
+    s.wait(5)
+    pick_row(s, row)
     s.until("the page with the graph", e.undo)
     s.shot_to("editor")
 
@@ -49,7 +85,7 @@ def ride(s):
 
 
 def speed(s):                                          # a column every 10 seconds in one colour, none in pause
-    add(s, e.RIDE, 107)
+    add(s, e.RIDE, SPEED)
     ride(s)
     s.until("the second column, both blue", lambda r: len(columns(r)) == 2 and all(c[2] > 27 and c[0] < 8 for c in columns(r)), 200)
     s.shot_to("ride")
@@ -62,7 +98,7 @@ def speed(s):                                          # a column every 10 secon
 
 
 def heart(s):                                          # the colour of the zone
-    add(s, e.TRAINING, 130)
+    add(s, e.TRAINING, HEART)
     ride(s)
     s.cmd("h 185 200 250")
     s.until("the second column in another colour", lambda r: len(set(columns(r))) == 2, 200)
@@ -70,7 +106,7 @@ def heart(s):                                          # the colour of the zone
 
 
 def power(s):                                          # the colour of the zone, of the FTP of 250 W
-    add(s, e.TRAINING, 229, 4)
+    add(s, e.TRAINING, POWER)
     ride(s)
     s.cmd("h 150 400 250")
     s.until("the second column in another colour", lambda r: len(set(columns(r))) == 2, 200)
@@ -84,7 +120,7 @@ def title(raw, y0, y1, x1):                            # the letters of a name a
 
 
 def units(s):                                          # miles chosen after the page was made: "Speed mph" as in the first cell
-    add(s, e.RIDE, 107)
+    add(s, e.RIDE, SPEED)
     km = title(s.step(), 33, 47, 236)
     s.tap(30, 298)                                     # back to Home: the pages of the ride are made
     for _ in range(4):

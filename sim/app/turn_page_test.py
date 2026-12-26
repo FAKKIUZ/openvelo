@@ -64,7 +64,7 @@ def never(s, what, test, frames):                      # a screen that must not 
 def ride_for(s, seconds):                              # by the clock, as the rider moves: on a busy computer a frame takes longer
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        s.wait(1)
+        never(s, "a card on the page with the cell", card, 1)
 
 
 def ride(s):                                           # the cell in place of the two values of the third row, then the ride
@@ -95,7 +95,17 @@ def on(s):                                             # the card stays away fro
     s.until("still in the cell", cell)
     s.shot_to("near")
     s.cmd("k 1 0")
-    s.until("the card on another page", card)
+    s.cmd("v 40")                                      # without the map the card shows 8 s from 200 m, then from 50 m on
+    s.until("the card on another page", card, 200)
+
+
+def brief(s):                                          # a page without the map and the cell: the card comes at 200 m, for 8 s
+    ride(s)
+    s.cmd("k 1 0")
+    s.cmd("v 40")
+    s.until("the card in sight of the turn", card, 200)
+    s.cmd("v 0")                                       # far from the 50 m where it stays
+    s.until("no card after its 8 seconds", lambda r: not card(r), 150)
 
 
 def off(s):                                            # directions off: the cell works, no card anywhere
@@ -140,7 +150,7 @@ OUT = g.APP                                            # pictures to look at: bu
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (on, off, messages)]
+    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (on, brief, off, messages)]
     for j in jobs:
         j.start()
     for j in jobs:
