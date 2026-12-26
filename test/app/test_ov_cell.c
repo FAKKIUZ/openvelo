@@ -84,7 +84,7 @@ int main(void)
             fields_init();
             CHECK(strstr(field_name(FIELD_CLIMB_GRADE), imp ? " 330 " : " 100 "), "%s: %s", l10n_name((language_t)l), field_name(FIELD_CLIMB_GRADE));
             for (int f = 1; f < FIELD_COUNT; f++) {
-                if (f == FIELD_MAP || f == FIELD_CLIMB_PROFILE || f == FIELD_ROUTE_PROFILE || f == FIELD_NEXT_TURN || f >= FIELD_HR_GRAPH || !field_name((field_id_t)f)[0]) continue;   /* drawn, not written; free ids */
+                if (f == FIELD_MAP || f == FIELD_CLIMB_PROFILE || f == FIELD_ROUTE_PROFILE || f == FIELD_NEXT_TURN || (f >= FIELD_HR_GRAPH && f <= FIELD_SPEED_GRAPH) || !field_name((field_id_t)f)[0]) continue;   /* drawn, not written; free ids */
                 for (int fmt = 0; fmt < GRID_FMT_COUNT; fmt++) {
                     if (!(field_formats((field_id_t)f) & GRID_BIT(fmt))) continue;
                     for (int p = 0; p < 3; p++) {
