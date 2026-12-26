@@ -1097,6 +1097,24 @@ static void draw_ahead(ahead_t *a, float x0, float y0, float x1, float y1, int r
     }
 }
 
+/* Is the place LOOK_M further on a road already ridden? Only for a rider who is off the screen (map dragged away), where
+ * there are no pixels to look at: it goes over all the ridden points. */
+#define LOOK_M 60.0f
+static bool ahead_ridden(const int32_t *x, const int32_t *y, const float *cum, size_t n, float done_m, float near)
+{
+    size_t k = 1;
+    while (k + 1 < n && cum[k] < done_m + LOOK_M) k++;
+    float seg = cum[k] - cum[k - 1], t = seg > 0 ? LV_CLAMP(0.0f, (done_m + LOOK_M - cum[k - 1]) / seg, 1.0f) : 1;
+    float qx = x[k - 1] + t * (x[k] - x[k - 1]), qy = y[k - 1] + t * (y[k] - y[k - 1]);
+    for (size_t i = 0; i + 1 < n && cum[i] < done_m; i++) {
+        float ax = x[i] - qx, ay = y[i] - qy, dx = x[i + 1] - x[i], dy = y[i + 1] - y[i], l2 = dx * dx + dy * dy;
+        float most = cum[i + 1] > done_m ? (done_m - cum[i]) / (cum[i + 1] - cum[i]) : 1;
+        float u = l2 > 0 ? LV_CLAMP(0.0f, -(ax * dx + ay * dy) / l2, most) : 0;
+        if (hypotf(ax + u * dx, ay + u * dy) <= near) return true;
+    }
+    return false;
+}
+
 /* The route: grey up to `done_m`, blue from there on (draw_ahead). The blue comes later, so it covers the grey. */
 static void draw_route(double cx20, double cy20, uint8_t zoom, double dx, double dy, float done_m)
 {
@@ -1112,6 +1130,7 @@ static void draw_route(double cx20, double cy20, uint8_t zoom, double dx, double
     float run = 0;               /* pixels since the last direction arrow */
     arrows.n = 0;
     ahead_t ahead = { .lead = true, .over = true };
+    bool rider = false;          /* passed */
     for (size_t i = 0; i < n; i++) {
         int sx, sy;
         screen_point(x[i], y[i], cx20, cy20, scale, dx, dy, &sx, &sy);
@@ -1122,6 +1141,11 @@ static void draw_route(double cx20, double cy20, uint8_t zoom, double dx, double
             float mx = px + t * (sx - px), my = py + t * (sy - py);
             draw_line(px, py, sx, sy, RGB(0xff, 0xff, 0xff), rw + 2, P_ROUTE_CASING);
             if (t > 0) draw_line(px, py, mx, my, grey, rw, P_ROUTE);
+            if (t < 1 && !rider) {
+                rider = true;
+                if (done_m > 0 && (mx < 0 || my < 0 || mx >= s_w || my >= s_h))
+                    ahead.over = ahead_ridden(x, y, cum, n, done_m, rw / scale);
+            }
             if (t < 1) draw_ahead(&ahead, mx, my, sx, sy, rw);
             for (float at = ARROW_STEP - run; len > 0 && at <= len; at += ARROW_STEP) {
                 if (t >= 1 || at < t * len) continue;

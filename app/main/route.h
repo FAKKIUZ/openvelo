@@ -60,6 +60,9 @@ void route_bbox(int32_t *min_lat, int32_t *min_lon, int32_t *max_lat, int32_t *m
  * it changes only after some fixes against it. course_deg counts above
  * 3 km/h, < 0 = unknown. */
 void route_track(double lat, double lon, float course_deg, float speed_kmh);
+/* openvelo: a ride starts. Close to the start of the route the rider is not at the end of a loop that finishes
+ * there; anywhere else the place stays as it is. A route just loaded starts the same way. */
+void route_ride_start(void);
 bool route_remaining(float *remaining_m, float *off_track_m);
 /* openvelo: false when the last fix put on the route is older than `ms`: route_remaining() keeps the last value */
 bool route_tracked_within(uint32_t ms);

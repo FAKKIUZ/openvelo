@@ -1224,9 +1224,10 @@ static void strips_tick_cb(lv_timer_t *t)
     strip_render();
     notif_tick();
 
-    /* the end of the route: ask once per ride, only after some riding in this ride (a loop starts where it ends) */
+    /* the end of the route: ask once per lap, only after some riding in this ride (a loop starts where it ends) */
     if (s_mode == RIDE_IDLE) arrived_shown = false;
     float len = route_length_m();
+    if (on_route && left > len / 2) arrived_shown = false;   /* on another lap: its end is an arrival too */
     if (on_route && !arrived_shown && !s_popup && len > 1000.0f && left < 30.0f && trip_distance_m() >= 200.0f) {
         arrived_shown = true;
         static const dlg_btn_t b[] = { { "Termina la corsa", B_MAIN, DA_OK }, { "Continua", B_SOFT, DA_CANCEL } };

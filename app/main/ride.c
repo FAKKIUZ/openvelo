@@ -8,6 +8,7 @@
 #include "tracklog.h"
 #include "trip.h"
 #include "trail.h"
+#include "route.h"
 #include "health.h"
 #include "config.h"
 
@@ -49,6 +50,7 @@ void ride_start(void)
     trail_reset();
     health_reset();
     ov_hist_reset();
+    route_ride_start();
     if (tracklog_start() != ESP_OK) {
         ESP_LOGW(TAG, "no track file (SD?) - riding without recording");
     }

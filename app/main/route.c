@@ -40,6 +40,10 @@ static struct {                        /* where the rider is on it */
     float along_m, off_m;
     uint32_t at_ms;
     unsigned along_n, against_n;       /* fixes in a row along the route, against it */
+    bool start;                        /* just started here: not at the end of a loop, see route_ride_start() */
+    unsigned again_n;                  /* fixes in a row on the first metres after the end: another lap */
+    int32_t qx, qy;                    /* the last fix, zoom-20 pixels */
+    float m_per_px;
 } s_prog;
 
 static void lock(void)
@@ -417,7 +421,7 @@ void route_clear(void)
     s_x = s_y = NULL;
     s_cum = NULL;
     s_n = 0;
-    s_prog.valid = false;
+    s_prog.valid = s_prog.start = false;
     s_name[0] = 0;
     s_len_m = 0;
     s_gen++;
@@ -459,6 +463,10 @@ size_t route_profile(const float **cum_m, const int32_t **ele_cm)
 #define SURE_FIXES     3      /* fixes in a row along the match: sure */
 #define AGAINST_FIXES  5      /* fixes in a row against it: no more sure, the whole route is searched */
 #define ON_TRACK_M     25.0f
+#define KEEP_M         10.0f  /* further than that from the route the place stays, unless another is nearer by this much */
+#define START_M        50.0f  /* a ride that starts this close to the first point starts the route */
+#define START_ROUTE_M  150.0f /* the end of the route left out then; the first metres, for another lap */
+#define AGAIN_M        5.0f   /* another lap: the first metres are nearer than the end by this much */
 
 typedef struct { size_t seg; float t, d_m, cost, against; } match_t;   /* against: 0 along the route .. 1 the other way */
 
@@ -518,6 +526,54 @@ static match_t best_match(int32_t qx, int32_t qy, float m_per_px, size_t from, s
     return m;
 }
 
+/* The last point within `m` metres from the start, at least the second one. */
+static size_t point_within(float m)
+{
+    size_t i = 1;
+    while (i + 1 < s_n && s_cum[i + 1] <= m) i++;
+    return i;
+}
+
+/* The route is finished and the rider goes on along its first metres: a loop ridden again. */
+static bool another_lap(int32_t qx, int32_t qy, float m_per_px, float course_deg, float end_d_m, match_t *m)
+{
+    size_t seg = s_prog.seg;
+    s_prog.seg = 0;                                      /* where the search begins */
+    match_t a = best_match(qx, qy, m_per_px, 0, point_within(START_ROUTE_M), course_deg, 0, 0);
+    s_prog.seg = seg;
+    s_prog.again_n = a.against == 0 && a.d_m <= ON_TRACK_M && a.d_m + AGAIN_M < end_d_m ? s_prog.again_n + 1 : 0;
+    if (s_prog.again_n < SURE_FIXES) return false;
+    *m = a;
+    return true;
+}
+
+/* The best place among the points around the last one. */
+static match_t match_near(int32_t qx, int32_t qy, float m_per_px, float course_deg, float free_m, float jump_max)
+{
+    size_t from = s_prog.seg > TRACK_WINDOW ? s_prog.seg - TRACK_WINDOW : 0;
+    size_t to = s_prog.seg + TRACK_WINDOW < s_n - 1 ? s_prog.seg + TRACK_WINDOW : s_n - 1;
+    return best_match(qx, qy, m_per_px, from, to, course_deg, free_m, jump_max);
+}
+
+static float to_start_m(void) { return hypotf((float)(s_x[0] - s_prog.qx), (float)(s_y[0] - s_prog.qy)) * s_prog.m_per_px; }
+
+void route_ride_start(void)
+{
+    lock();
+    if (s_n >= 2 && s_prog.valid) {
+        float d = to_start_m();
+        s_prog.start = d <= START_M;
+        if (s_prog.start) {
+            s_prog.along_m = 0;
+            s_prog.seg = 0;
+            s_prog.off_m = d;
+            s_prog.sure = false;
+            s_prog.along_n = s_prog.against_n = s_prog.again_n = 0;
+        }
+    }
+    unlock();
+}
+
 void route_track(double lat, double lon, float course_deg, float speed_kmh)
 {
     lock();
@@ -531,19 +587,35 @@ void route_track(double lat, double lon, float course_deg, float speed_kmh)
         s_prog.along_m = 0;
         s_prog.seg = 0;
         s_prog.sure = false;
-        s_prog.along_n = s_prog.against_n = 0;
+        s_prog.along_n = s_prog.against_n = s_prog.again_n = 0;
+        s_prog.start = true;
         s_prog.at_ms = now;
     }
     float free_m = JUMP_FREE_M + (heading ? speed_kmh / 3.6f * (float)(uint32_t)(now - s_prog.at_ms) / 1000 : 0);
+    s_prog.qx = qx;
+    s_prog.qy = qy;
+    s_prog.m_per_px = m_per_px;
+    if (s_prog.start && (s_prog.sure || to_start_m() > START_M)) s_prog.start = false;
     match_t m = { .d_m = INFINITY };
-    if (s_prog.valid && s_prog.sure) {
-        size_t from = s_prog.seg > TRACK_WINDOW ? s_prog.seg - TRACK_WINDOW : 0;
-        size_t to = s_prog.seg + TRACK_WINDOW < s_n - 1 ? s_prog.seg + TRACK_WINDOW : s_n - 1;
-        m = best_match(qx, qy, m_per_px, from, to, course_deg, free_m, JUMP_MAX_M);
+    if (s_prog.start) {
+        size_t to = point_within(fmaxf(START_ROUTE_M, s_len_m - START_ROUTE_M));
+        if (s_prog.seg >= to) s_prog.seg = 0;
+        m = best_match(qx, qy, m_per_px, 0, to, course_deg, free_m, JUMP_LOST_M);
+    } else if (s_prog.valid && s_prog.sure) {
+        m = match_near(qx, qy, m_per_px, course_deg, free_m, JUMP_MAX_M);
     }
     if (!(m.d_m <= TRACK_STICK_M)) {
         s_prog.sure = false;
         m = best_match(qx, qy, m_per_px, 0, s_n - 1, course_deg, free_m, JUMP_LOST_M);
+        if (s_prog.valid && m.d_m > ON_TRACK_M) {        /* riding away, the course says nothing about the way of the route */
+            match_t near = match_near(qx, qy, m_per_px, -1, free_m, 0);
+            if (near.d_m <= m.d_m + KEEP_M) m = near;
+        }
+    }
+    if (heading && s_cum[m.seg] + m.t * (s_cum[m.seg + 1] - s_cum[m.seg]) >= s_len_m - ON_TRACK_M) {
+        if (another_lap(qx, qy, m_per_px, course_deg, m.d_m, &m)) s_prog.sure = false;
+    } else {
+        s_prog.again_n = 0;
     }
     if (heading) {                                       /* standing still says nothing: the counts wait */
         bool on = m.d_m <= ON_TRACK_M;

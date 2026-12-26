@@ -14,8 +14,8 @@ int64_t esp_timer_get_time(void) { return 0; }
 void mapnames_begin(const char *name) { (void)name; }
 void mapnames_point(float x, float y) { (void)x; (void)y; }
 
-static int32_t route_x[4], route_y[4];
-static float route_cum[4];
+static int32_t route_x[5], route_y[5];
+static float route_cum[5];
 static size_t route_n = 2;
 void route_lock(void) {}
 void route_unlock(void) {}
@@ -178,6 +178,32 @@ static void test_ridden(void)
         draw_route(0, 0, Z, 0, 0, 250);
         for (int i = 0; i < W * H; i++) assert(prio[i] != P_ROUTE || buf[i] != again);
         assert(buf[(H / 2 + 50) * W + W / 2] == grey && route_at(60) == blue && route_at(180) == blue);
+
+        /* out to column 120, a loop above, and home: on the loop the way home is paler, back on it full blue */
+        route_n = 5;
+        route_x[0] = route_x[4] = -120 * U; route_y[0] = route_y[4] = 0;
+        route_x[1] = route_x[3] = 0; route_y[1] = route_y[3] = 0;
+        route_x[2] = 0; route_y[2] = -100 * U;
+        route_cum[1] = 120; route_cum[2] = 220; route_cum[3] = 320; route_cum[4] = 440;
+        route_x[2] = 80 * U;
+        clear();
+        draw_route(0, 0, Z, 0, 0, 160);
+        assert(route_at(20) == again && route_at(90) == again);
+        clear();
+        draw_route(0, 0, Z, 0, 0, 350);
+        assert(route_at(20) == blue && route_at(110) == grey);
+
+        /* there and back, the map dragged away from the rider, who is off the screen to the right */
+        route_n = 3;
+        route_x[0] = route_x[2] = -120 * U; route_x[1] = 1000 * U;
+        route_y[0] = route_y[1] = route_y[2] = 0;
+        route_cum[1] = 1120; route_cum[2] = 2240;
+        clear();
+        draw_route(0, 0, Z, 0, 0, 600);
+        assert(route_at(20) == again && route_at(190) == again);
+        clear();
+        draw_route(0, 0, Z, 0, 0, 1640);
+        assert(route_at(20) == blue && route_at(190) == blue);
     }
     s_dark = false;
     route_n = 2;

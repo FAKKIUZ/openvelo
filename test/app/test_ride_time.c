@@ -25,6 +25,8 @@ void tracklog_resume(void) { }
 void tracklog_stop(void) { }
 void trip_reset(void) { }
 void trail_reset(void) { }
+static int s_route_starts;
+void route_ride_start(void) { s_route_starts++; }
 void health_reset(void) { }
 double units_conv(const char *unit, double v) { (void)unit; return v; }   /* only stats_format() asks */
 
@@ -42,6 +44,7 @@ int main(void)
     ride_pause(); wait_s(5); check(15, 10);        /* a pause counts in the total only */
     ride_resume(); wait_s(2); check(17, 12);
     ride_end(); wait_s(100); check(17, 12);        /* both stand still after the end */
+    assert(s_route_starts == 1);                   /* once for a ride, not after a pause */
     ride_start(); check(0, 0);                     /* a new ride starts from zero */
     wait_s(3); ride_pause(); wait_s(4);
     ride_end(); wait_s(9); check(7, 3);            /* ended from the pause */

@@ -153,6 +153,15 @@ int main(int argc, char **argv)
     a = ride("skip, home on the return leg", skip, 6, 5, skipped, 60);
     expect("  the end is the end", a > route_length_m() - 40);
 
+    /* leaving the road, the way back is as near as the way out: the place stays; many times, the noise decides */
+    int moved = 0;
+    for (int k = 0; k < 50; k++) {
+        load(oab, 4, 20);
+        for (double e = 0; e < 800; e += 20) fix((pt_t){ e, 0 }, 90 + noise(10), 72, 5);
+        for (double n = 0; n < 300; n += 6) moved += fabs(fix((pt_t){ 800, n }, noise(20), 21.6, 5) - 800) > 60;
+    }
+    expect("leaving the road, the place stays", !moved);
+
     /* the route crosses itself */
     static const pt_t eight[] = { { 0, 0 }, { 1000, 0 }, { 1000, 500 }, { 500, 500 }, { 500, -500 }, { 0, -500 } };
     load(eight, 6, 20);
@@ -166,6 +175,72 @@ int main(int argc, char **argv)
     expect("loop, standing at the start", a <= 60);
     a = ride("loop", loop, 6, 5, same, 60);
     expect("  the end is the end", a > route_length_m() - 40);
+
+    /* the same loop again with a new ride: at its start from the first moment */
+    route_ride_start();
+    float left;
+    expect("loop, a second ride", route_remaining(&left, &s_off) && left == route_length_m());
+    ride("  the first 300 m", (pt_t[]){ { 0, 3 }, { 300, 3 } }, 2, 5, same, 30);
+
+    /* a ride that starts on the last stretch, 25 m before the end; also with no fix before it */
+    static const pt_t square[] = { { 0, 0 }, { 0, 1000 }, { 1000, 1000 }, { 1000, 0 }, { 0, 0 } };
+    for (int first = 0; first < 2; first++) {
+        load(square, 5, 20);
+        if (!first) fix((pt_t){ 25, 0 }, 0, 0, 0);
+        route_ride_start();
+        a = 0;
+        for (int i = 0; i < 5; i++) a = fmaxf(a, fix((pt_t){ 25, 0 }, 0, 0, 3));
+        for (double e = 25; e > 0; e -= 6) a = fmaxf(a, fix((pt_t){ e, 0 }, 270, 21, 3));
+        for (double n = 0; n < 200; n += 6) { float at = fix((pt_t){ 0, n }, 0, 21, 3); if (fabs(at - n) > 15) a = 1e9f; }
+        expect(first ? "start near the end, no fix before" : "start near the end of the loop", a < 15);
+    }
+    /* a ride that starts far from the start keeps the place: home on the return leg after a stop */
+    load(oab, 4, 20);
+    ride("way out and turn", oab, 3, 0, same, 60);
+    for (double e = 1998; e > 1000; e -= 6) a = fix((pt_t){ e, 4 }, 270, 21, 0);
+    route_ride_start();
+    expect("  a new ride there", fabsf(fix((pt_t){ 1000, 4 }, 0, 0, 0) - a) < 15);
+    /* a new ride without a position, the first one far from the start */
+    load(oab, 4, 20);
+    route_ride_start();
+    expect("  the first fix far away", fabsf(fix((pt_t){ 1000, 0 }, 90, 21, 0) - 1000) < 15);
+    /* a route loaded in a ride, on the last stretch of the loop */
+    route_ride_start();
+    load(square, 5, 20);
+    a = 0;
+    for (double e = 25; e > 0; e -= 6) a = fmaxf(a, fix((pt_t){ e, 0 }, 270, 21, 3));
+    for (double n = 0; n < 100; n += 6) a = fmaxf(a, fabsf(fix((pt_t){ 0, n }, 0, 21, 3) - n));
+    expect("loop, loaded during the ride", a < 15);
+    /* out and back finished, then out again: another lap */
+    static const pt_t back[] = { { 0, 0 }, { 1000, 0 }, { 0, 0 } };
+    load(back, 3, 20);
+    a = ride("there and back", back, 3, 2, same, 60);
+    expect("  the end is the end", a > 1960);
+    for (double e = 0; e < 60; e += 6) a = fix((pt_t){ e, 0 }, 90, 21, 2);
+    expect("  out again: another lap", fabsf(a - 54) < 15);
+    /* a loop ridden twice in one ride: the end first, then the start again soon after it */
+    load(square, 5, 20);
+    ride("one lap", square, 5, 5, same, 60);
+    a = fix((pt_t){ 0, 0 }, 270, 21, 0);
+    expect("  the end is the end", a > 3990);
+    for (int i = 0; i < 20; i++) a = fix((pt_t){ 0, 0 }, rand() % 360, 1, 4);
+    expect("  also standing there", a > 3990);
+    int late = 0;
+    for (double n = 0; n < 300; n += 6) if (fabs(fix((pt_t){ 0, n }, 0, 21, 2) - n) > 15) late++;
+    expect("  the second lap within 30 m", late <= 5);
+    /* a small loop: a ride that starts on a stretch in the middle, 40 m from the start */
+    static const pt_t small[] = { { 0, 0 }, { 0, 200 }, { 40, 200 }, { 40, -200 }, { 0, -200 }, { 0, 0 } };
+    load(small, 6, 20);
+    route_ride_start();
+    a = 0;
+    for (double n = 30; n > -30; n -= 6) a = fix((pt_t){ 40, n }, 180, 21, 2);
+    expect("small loop, from the middle", fabsf(a - 464) < 15);
+
+    /* starts at the start, then goes off another way */
+    load(square, 5, 20);
+    route_ride_start();
+    for (double e = 0; e < 300; e += 6) a = fix((pt_t){ e, 0 }, 90, 21, 0);
+    expect("loop, ridden backwards", fabsf(a - (4000 - 294)) < 15);
 
     /* two laps: the first is the first */
     static const pt_t laps[] = { { 0, 0 }, { 500, 0 }, { 500, 500 }, { 0, 500 }, { 0, 0 }, { 500, 0 }, { 500, 500 }, { 0, 500 }, { 0, 0 } };
