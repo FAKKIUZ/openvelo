@@ -11,7 +11,6 @@ Standard library only. SPDX-License-Identifier: GPL-3.0-or-later
 """
 import os
 import sys
-import threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import guide_shots as g
@@ -144,11 +143,7 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (key_update, key_area, list_joining, list_linked)]
-    for j in jobs:
-        j.start()
-    for j in jobs:
-        j.join()
+    g.together(run, [(c,) for c in (key_update, key_area, list_joining, list_linked)], bad)
     if bad:
         sys.exit("FAIL " + "; ".join(bad))
     print("PASS: keys during a download, texts while the list loads")

@@ -9,7 +9,6 @@ Standard library only. SPDX-License-Identifier: GPL-3.0-or-later
 import os
 import sys
 import tempfile
-import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -153,11 +152,7 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (forgets, fails, updates_row)]
-    for j in jobs:
-        j.start()
-    for j in jobs:
-        j.join()
+    g.together(run, [(c,) for c in (forgets, fails, updates_row)], bad)
     if bad:
         sys.exit("FAIL " + "; ".join(bad))
     print("PASS: phone page, automatic updates row")

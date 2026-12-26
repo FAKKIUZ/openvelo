@@ -10,7 +10,6 @@ import os
 import struct
 import sys
 import tempfile
-import threading
 import time
 import zlib
 
@@ -261,9 +260,5 @@ OUT = g.APP                                            # pictures to look at: bu
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (on, brief, pair, pair_small, pair_tap, soon_tap, chain, off, messages, backwards)]
-    for j in jobs:
-        j.start()
-    for j in jobs:
-        j.join()
+    g.together(run, [(c,) for c in (on, brief, pair, pair_small, pair_tap, soon_tap, chain, off, messages, backwards)], bad)
     sys.exit("\n".join(bad) if bad else 0)

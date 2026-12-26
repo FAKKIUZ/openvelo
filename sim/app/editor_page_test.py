@@ -8,7 +8,6 @@ No maps needed; the cases run at the same time. Standard library only. SPDX-Lice
 import os
 import struct
 import sys
-import threading
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -517,9 +516,5 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (free_cell, model_place, empty_place, climb_page, groups, strip, in_ride, move, swap, swap_drawn, stay, nowhere, wide, choose, formats, saves, climb_unique, power_off, old_format, undo_steps, undo_format, undo_limit)]
-    for j in jobs:
-        j.start()
-    for j in jobs:
-        j.join()
+    g.together(run, [(c,) for c in (free_cell, model_place, empty_place, climb_page, groups, strip, in_ride, move, swap, swap_drawn, stay, nowhere, wide, choose, formats, saves, climb_unique, power_off, old_format, undo_steps, undo_format, undo_limit)], bad)
     sys.exit("\n".join(bad) if bad else 0)

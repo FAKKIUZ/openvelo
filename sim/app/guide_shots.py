@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zlib
 
@@ -124,6 +125,19 @@ def climb_page_open(raw):                              # the orange climb profil
     n = sum(1 for y in range(200, 300) for x in range(240)
             if (lambda c: c[0] > 26 and 16 < c[1] < 36 and c[2] < 8)(px(raw, x, y)))
     return n > 1500
+
+
+def together(run, cases, bad):                         # run(*case, bad) for every case at the same time
+    def one(case):
+        try:
+            run(*case, bad)
+        except (Exception, SystemExit) as x:           # no simulator, it is gone, or an exit: a thread that dies must not pass
+            bad.append("%s: %r" % (getattr(case[0], "__name__", case[0]), x))
+    jobs = [threading.Thread(target=one, args=(c,)) for c in cases]
+    for j in jobs:
+        j.start()
+    for j in jobs:
+        j.join()
 
 
 def first_start_storage(out):                          # the first start on a card with no openvelo/

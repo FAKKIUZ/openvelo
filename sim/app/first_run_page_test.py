@@ -12,7 +12,6 @@ import os
 import resource
 import sys
 import tempfile
-import threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import guide_shots as g
@@ -203,12 +202,7 @@ def run(case, limit, bad):
 
 if __name__ == "__main__":
     bad = []
-    runs = [threading.Thread(target=run, args=(c, size, bad))
-            for c, size in ((first_start, 0), (first_not_saved, 0), (not_ours, 0), (kept, 0), (not_saved, SMALL))]
-    for t in runs:
-        t.start()
-    for t in runs:
-        t.join()
+    g.together(run, ((first_start, 0), (first_not_saved, 0), (not_ours, 0), (kept, 0), (not_saved, SMALL)), bad)
     if bad:
         sys.exit("\n".join(bad))
     print("first run pages: ok")

@@ -8,7 +8,6 @@ No maps needed. The cases run at the same time. Standard library only. SPDX-Lice
 import os
 import re
 import sys
-import threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import editor_page_test as e
@@ -139,7 +138,7 @@ def units(s):                                          # miles chosen after the 
 
 
 def run(case, bad):
-    s = t.Sim(True)
+    s = t.Sim()
     s.shot_to = lambda name: (s.wait(3), g.png(s.step(), os.path.join(g.APP, "graph_page_%s_%s.png" % (case.__name__, name))))
     try:
         case(s)
@@ -153,9 +152,5 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (speed, heart, power, units)]
-    for j in jobs:
-        j.start()
-    for j in jobs:
-        j.join()
+    g.together(run, [(c,) for c in (speed, heart, power, units)], bad)
     sys.exit("\n".join(bad) if bad else 0)

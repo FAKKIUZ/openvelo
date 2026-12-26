@@ -9,7 +9,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 import os
 import sys
 import tempfile
-import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -150,9 +149,5 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (forwards, backwards, values)]
-    for j in jobs:
-        j.start()
-    for j in jobs:
-        j.join()
+    g.together(run, [(c,) for c in (forwards, backwards, values)], bad)
     sys.exit("\n".join(bad) if bad else 0)
