@@ -64,6 +64,10 @@ void route_track(double lat, double lon, float course_deg, float speed_kmh);
  * there; anywhere else the place stays as it is. A route just loaded starts the same way. */
 void route_ride_start(void);
 bool route_remaining(float *remaining_m, float *off_track_m);
+/* openvelo: the rider goes along the route the other way: what comes next on it is behind. True after 10 fixes against it
+ * within 25 m, with no other stretch that goes the right way; false again after 3 fixes along it (within 50 m), more
+ * than 50 m away from it, and with a new ride or route. */
+bool route_backwards(void);
 /* openvelo: false when the last fix put on the route is older than `ms`: route_remaining() keeps the last value */
 bool route_tracked_within(uint32_t ms);
 

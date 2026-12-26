@@ -525,6 +525,7 @@ T("La pagina salita di %s prende il posto di questa.", "The climb page of %s rep
 T("Compare solo se il percorso ha salite. Vale solo per questa attività.", "Shown only when the route has climbs. Applies to this activity only.", "Показывается, только если на маршруте есть подъёмы. Только для этой активности.", "Solo aparece si la ruta tiene subidas. Vale solo para esta actividad.", "Affichée seulement si le parcours a des montées. Pour cette activité seulement.", "Nur bei Routen mit Anstiegen. Gilt nur für diese Aktivität.", "Zobrazí se, jen když má trasa stoupání. Platí jen pro tuto aktivitu.")
 T("Nessuna salita", "No climbs", "Нет подъёмов", "Sin subidas", "Aucune montée", "Keine Anstiege", "Žádná stoupání")
 T("Nessuna svolta vicina", "No turn nearby", "Поворотов рядом нет", "Sin giros cerca", "Aucun virage proche", "Keine Abbiegung nah", "Žádná odbočka blízko")
+T("Senso contrario", "Wrong way", "Неверное направление", "Sentido contrario", "Sens inverse", "Gegenrichtung", "Opačný směr")
 T("Quote assenti", "No elevations", "Нет высот", "Sin altitudes", "Sans altitudes", "Keine Höhen", "Chybí výšky")
 T("Salite finite", "Climbs done", "Подъёмы закончились", "Subidas acabadas", "Montées finies", "Anstiege geschafft", "Stoupání hotova")
 T("cima %d %s", "top %d %s", "верх %d %s", "cima %d %s", "sommet %d %s", "Gipfel %d %s", "vrchol %d %s")

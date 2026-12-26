@@ -148,6 +148,7 @@ static const char *message(ov_nav_state_t s)
     case OV_NAV_NO_ROUTE: return ov_tr("Nessun percorso");
     case OV_NAV_NO_GPS:   return ov_tr("Cerco il GPS...");
     case OV_NAV_OFF_ROUTE: return ov_tr("Fuori percorso");
+    case OV_NAV_BACKWARDS: return ov_tr("Senso contrario");
     case OV_NAV_NONE:     return ov_tr("Nessuna svolta vicina");
     default:              return "--";   /* the search has just begun */
     }

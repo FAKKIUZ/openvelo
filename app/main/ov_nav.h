@@ -12,7 +12,7 @@ void ov_nav_set_mode(ov_nav_mode_t mode);
 
 /* The next turn for a cell of a data page (ov_turncell.c), also with the directions switched off: the search then runs only
  * while such a cell asks: the page of the ride has it, also under a menu, or the editor shows it. */
-typedef enum { OV_NAV_SEARCH, OV_NAV_NO_ROUTE, OV_NAV_NO_GPS, OV_NAV_OFF_ROUTE, OV_NAV_NONE, OV_NAV_TURN } ov_nav_state_t;
+typedef enum { OV_NAV_SEARCH, OV_NAV_NO_ROUTE, OV_NAV_NO_GPS, OV_NAV_OFF_ROUTE, OV_NAV_BACKWARDS, OV_NAV_NONE, OV_NAV_TURN } ov_nav_state_t;
 typedef struct {
     ov_nav_state_t state;
     float dist_m, angle;       /* of OV_NAV_TURN; + = right, 0 = straight on */

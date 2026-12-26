@@ -41,6 +41,8 @@ static struct {                        /* where the rider is on it */
     uint32_t at_ms;
     unsigned along_n, against_n;       /* fixes in a row along the route, against it */
     bool start;                        /* just started here: not at the end of a loop, see route_ride_start() */
+    unsigned backwards_n, right_n;     /* fixes against the route since the last one along it; in a row along it, also further off */
+    bool backwards;                    /* the route is ridden the other way, see route_backwards() */
     unsigned again_n;                  /* fixes in a row on the first metres after the end: another lap */
     int32_t qx, qy;                    /* the last fix, zoom-20 pixels */
     float m_per_px;
@@ -462,6 +464,7 @@ size_t route_profile(const float **cum_m, const int32_t **ele_cm)
 #define JUMP_LOST_M    10.0f  /* the same while not sure of it */
 #define SURE_FIXES     3      /* fixes in a row along the match: sure */
 #define AGAINST_FIXES  5      /* fixes in a row against it: no more sure, the whole route is searched */
+#define BACKWARDS_FIXES 10    /* fixes against the route: ridden backwards; the search has had time to find another stretch */
 #define ON_TRACK_M     25.0f
 #define KEEP_M         10.0f  /* further than that from the route the place stays, unless another is nearer by this much */
 #define START_M        50.0f  /* a ride that starts this close to the first point starts the route */
@@ -560,6 +563,8 @@ static float to_start_m(void) { return hypotf((float)(s_x[0] - s_prog.qx), (floa
 void route_ride_start(void)
 {
     lock();
+    s_prog.backwards = false;
+    s_prog.backwards_n = s_prog.right_n = 0;
     if (s_n >= 2 && s_prog.valid) {
         float d = to_start_m();
         s_prog.start = d <= START_M;
@@ -588,6 +593,8 @@ void route_track(double lat, double lon, float course_deg, float speed_kmh)
         s_prog.seg = 0;
         s_prog.sure = false;
         s_prog.along_n = s_prog.against_n = s_prog.again_n = 0;
+        s_prog.backwards = false;
+        s_prog.backwards_n = s_prog.right_n = 0;
         s_prog.start = true;
         s_prog.at_ms = now;
     }
@@ -623,6 +630,17 @@ void route_track(double lat, double lon, float course_deg, float speed_kmh)
         s_prog.against_n = on && m.against == 1 ? s_prog.against_n + 1 : 0;
         if (s_prog.along_n >= SURE_FIXES) s_prog.sure = true;
         if (s_prog.against_n >= AGAINST_FIXES) s_prog.sure = false;
+        /* Its own look at the direction: further than ON_TRACK_M the match may have left it out. Across the route says nothing. */
+        float against = against_at(m.seg, course_deg);
+        s_prog.right_n = against == 0 ? s_prog.right_n + 1 : 0;
+        if (against == 0) s_prog.backwards_n = 0;
+        else if (on && against == 1) s_prog.backwards_n++;
+        if (s_prog.backwards_n >= BACKWARDS_FIXES) s_prog.backwards = true;
+        if (s_prog.right_n >= SURE_FIXES) s_prog.backwards = false;
+    }
+    if (m.d_m > TRACK_STICK_M) {                         /* off the route: nothing to say about its direction */
+        s_prog.backwards = false;
+        s_prog.backwards_n = 0;
     }
     s_prog.seg = m.seg;
     s_prog.along_m = s_cum[m.seg] + m.t * (s_cum[m.seg + 1] - s_cum[m.seg]);
@@ -638,6 +656,14 @@ bool route_tracked_within(uint32_t ms)
     bool ok = s_prog.valid && (uint32_t)(esp_timer_get_time() / 1000) - s_prog.at_ms <= ms;
     unlock();
     return ok;
+}
+
+bool route_backwards(void)
+{
+    lock();
+    bool back = s_prog.valid && s_prog.backwards;
+    unlock();
+    return back;
 }
 
 bool route_remaining(float *remaining_m, float *off_track_m)

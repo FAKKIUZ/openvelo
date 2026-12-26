@@ -127,6 +127,77 @@ static void search_like_the_plain_one(void)
     expect("search with steps, as the plain one", !bad);
 }
 
+/* route_backwards(): fixes from `from` to `to` east on the road at `north`, 6 m each; how many say backwards. */
+static int told(double from, double to, double north, double jitter)
+{
+    int n = 0;
+    double way = to > from ? 6 : -6;
+    for (double e = from; way > 0 ? e < to : e > to; e += way) {
+        fix((pt_t){ e, north }, (way > 0 ? 90 : 270) + noise(10), 21.6, jitter);
+        n += route_backwards();
+    }
+    return n;
+}
+
+static void the_other_way(void)
+{
+    static const pt_t line[] = { { 0, 0 }, { 3000, 0 } }, oab[] = { { 0, 0 }, { 2000, 0 }, { 2000, 4 }, { 0, 4 } };
+    int n;
+    load(line, 2, 20);
+    expect("backwards: not on the way out", !told(0, 1500, 0, 5));
+    n = told(1500, 900, 0, 5);                           /* 100 fixes, the first 9 or a few more do not tell */
+    expect("  turned round: told after 10 fixes", n >= 85 && n <= 91);
+    int standing = 0;
+    for (int i = 0; i < 60; i++) { fix((pt_t){ 900, 0 }, rand() % 360, 1, 5); standing += route_backwards(); }
+    expect("  a stop: still told", standing == 60);
+    n = told(900, 1500, 0, 5);
+    expect("  the right way: over after 3 fixes", n >= 2 && n <= 6);
+    /* 35 m beside the route, a cycle path: still told the wrong way, over the right way */
+    told(1500, 1300, 0, 5);
+    n = told(1300, 1000, 35, 5);
+    expect("  beside the route: still told", n == 50);
+    n = told(1000, 1300, 35, 5);
+    expect("  beside it, the right way: over", n >= 2 && n <= 6);
+    told(1500, 1300, 0, 5);
+    bool before = route_backwards();
+    fix((pt_t){ 1300, 200 }, 0, 21.6, 0);
+    expect("  off the route: over", before && !route_backwards());
+    told(1300, 1100, 0, 5);
+    before = route_backwards();
+    route_ride_start();
+    expect("  a new ride: over", before && !route_backwards());
+    told(1100, 900, 0, 5);
+    before = route_backwards();
+    load(line, 2, 20);
+    bool loaded = route_backwards();
+    fix((pt_t){ 900, 0 }, 270, 21.6, 0);
+    expect("  a new route: over", before && !loaded && !route_backwards());
+
+    /* a road used twice has a stretch that goes the right way */
+    load(oab, 4, 20);
+    n = told(0, 2000, 0, 5) + told(2000, 0, 4, 5);
+    expect("  out and back: never told", !n);
+    load(oab, 4, 20);
+    n = told(0, 1000, 0, 5) + told(1000, 0, 0, 5);
+    expect("  turned round early: never told", !n);
+    /* bad GPS, the right way */
+    load(line, 2, 20);
+    expect("  bad GPS: never told", !told(0, 3000, 0, 25));
+    /* hairpins 80 m long, 15 m apart */
+    pt_t zig[17];
+    for (int i = 0; i < 17; i++) zig[i] = (pt_t){ (i + 1) / 2 % 2 ? 80 : 0, i / 2 * 15 };
+    load(zig, 17, 10);
+    n = 0;
+    for (int i = 0; i + 1 < 17; i++) {
+        double de = zig[i + 1].e - zig[i].e, dn = zig[i + 1].n - zig[i].n, len = hypot(de, dn);
+        for (double d = 0; d < len; d += 3) {
+            fix((pt_t){ zig[i].e + de * d / len, zig[i].n + dn * d / len }, atan2(de, dn) * 180 / M_PI, 10.8, 8);
+            n += route_backwards();
+        }
+    }
+    expect("  hairpins, slow, bad GPS: never told", !n);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -277,6 +348,7 @@ int main(int argc, char **argv)
     expect("  a stop after the turn", stays);
 
     search_like_the_plain_one();
+    the_other_way();
 
     if (s_bad) { printf("FAIL: %d\n", s_bad); return 1; }
     puts("PASS: the stretch of the route the rider is on");

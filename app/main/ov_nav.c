@@ -171,7 +171,12 @@ static void nav_task(void *arg)
         else if (!route_loaded()) out.state = OV_NAV_NO_ROUTE;
         else if (!fresh || !route_remaining(&remaining, &off)) out.state = OV_NAV_NO_GPS;
         else if (off > OFF_ROUTE_M) out.state = OV_NAV_OFF_ROUTE;
-        else out.state = OV_NAV_NONE;
+        else if (route_backwards()) {
+            out.state = OV_NAV_BACKWARDS;   /* the turns ahead on the route are behind the rider; the right way again: a new search */
+            have = false;
+            searched_to = -1;
+            s_straight_m = -1000;
+        } else out.state = OV_NAV_NONE;
         if (out.state != OV_NAV_NONE) {
             shown = out.state;
             publish(&out);

@@ -25,7 +25,7 @@ CELL = (204, 254)                                      # the rows of the arrow i
 
 
 class Sim(p.Sim):
-    def __init__(self, directions):
+    def __init__(self, directions, backwards=False):
         self.tmp = tempfile.TemporaryDirectory()
         d = os.path.join(self.tmp.name, "openvelo")
         os.makedirs(os.path.join(d, "config"))
@@ -41,7 +41,7 @@ class Sim(p.Sim):
             f.write(b"OLS1" + body + struct.pack("<I", zlib.crc32(body + mode)) + mode)
         track = os.path.join(self.tmp.name, "track.txt")
         with open(track, "w") as f:
-            f.write("".join("%f %f\n" % q for q in ROUTE))
+            f.write("".join("%f %f\n" % q for q in (ROUTE[::-1] if backwards else ROUTE)))
         self.p = g.subprocess.Popen([os.path.join(g.APP, "sim_app"), self.tmp.name, track], stdin=g.subprocess.PIPE,
                                     stdout=g.subprocess.PIPE, stderr=g.subprocess.DEVNULL, cwd=g.ROOT,
                                     env=dict(os.environ, OV_SIM_ROUTE="bends.gpx"))
@@ -51,6 +51,11 @@ class Sim(p.Sim):
 def cell(raw): return e.blue(raw, 6, 54, *CELL) > 0.4   # the blue square of the arrow
 def message(raw): return e.blue(raw, 0, 240, *CELL) == 0 and e.dark(raw, 20, 220, 226, 252) == 0 and grey(raw) > 60
 def grey(raw): return sum(1 for y in range(226, 252) for x in range(20, 220) if g.px(raw, x, y)[1] < 40)
+def width(raw):                                        # of the message: "Wrong way" 115 px, "No turn nearby" 150
+    x = [x for x in range(20, 220) if any(g.px(raw, x, y)[1] < 40 for y in range(226, 252))]
+    return x[-1] - x[0] if x else 0
+
+
 def card(raw): return e.blue(raw, 12, 54, 38, 82) > 0.4
 
 
@@ -67,7 +72,7 @@ def ride_for(s, seconds):                              # by the clock, as the ri
         never(s, "a card on the page with the cell", card, 1)
 
 
-def ride(s):                                           # the cell in place of the two values of the third row, then the ride
+def start(s, ahead=True):                              # the cell in place of the two values of the third row, then the ride
     e.open_page(s, 95)
     for x in (60, 180):
         s.tap(x, 200)
@@ -78,10 +83,14 @@ def ride(s):                                           # the cell in place of th
     s.until("the groups", e.picker)
     s.tap(*e.ROUTE)
     s.tap(120, 205)                                    # Next turn
-    s.until("the page with the cell, live", lambda r: e.undo(r) and e.blue(r, 8, 46, 182, 220) > 0.4)
+    s.until("the page with the cell, live", lambda r: e.undo(r) and (not ahead or e.blue(r, 8, 46, 182, 220) > 0.4))
     s.shot_to("editor")
     s.cmd("k 2 0")                                     # the ride starts, the menus close
     s.cmd("r")                                         # from the start of the route
+
+
+def ride(s):
+    start(s)
     s.until("the turn in the cell", cell)              # 300 m away: before the card would come
 
 
@@ -133,8 +142,21 @@ def messages(s):                                       # no satellites, then the
     s.shot_to("none")
 
 
+def backwards(s):                                      # from the end of the route to its start: every turn is behind
+    start(s, ahead=False)
+    s.cmd("v 60")
+    ride_for(s, 13)                                    # it is told after 10 s, before the first corner (18 s)
+    s.until("Wrong way in the cell", lambda r: message(r) and 105 < width(r) < 130)
+    s.shot_to("cell")
+    end = time.monotonic() + 20                        # past the first corner: before, an arrow to it came here
+    while time.monotonic() < end:
+        never(s, "a turn behind the rider in the cell", cell, 1)
+    s.cmd("k 1 0")
+    never(s, "a card for a turn behind the rider", card, 100)
+
+
 def run(case, bad):
-    s = Sim(case is not off)
+    s = Sim(case is not off, case is backwards)
     s.shot_to = lambda name: (s.wait(8), g.png(s.step(), os.path.join(OUT, "turn_page_%s_%s.png" % (case.__name__, name))))
     try:
         case(s)
@@ -150,7 +172,7 @@ OUT = g.APP                                            # pictures to look at: bu
 
 if __name__ == "__main__":
     bad = []
-    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (on, brief, off, messages)]
+    jobs = [threading.Thread(target=run, args=(c, bad)) for c in (on, brief, off, messages, backwards)]
     for j in jobs:
         j.start()
     for j in jobs:

@@ -80,7 +80,7 @@ int main(void)
             CHECK(lv_obj_get_child_count(o) == (tall ? 6u : 5u));
 
             /* without a turn: name and message, no arrow, no old distance */
-            static const char *const k_msg[] = { NULL, "Nessun percorso", "Cerco il GPS...", "Fuori percorso", "Nessuna svolta vicina" };
+            static const char *const k_msg[] = { NULL, "Nessun percorso", "Cerco il GPS...", "Fuori percorso", "Senso contrario", "Nessuna svolta vicina" };
             for (int s = OV_NAV_SEARCH; s <= OV_NAV_NONE; s++) {
                 set((ov_nav_state_t)s, 0, 0, "");
                 ov_turncell_update(o);
