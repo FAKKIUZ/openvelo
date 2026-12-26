@@ -58,7 +58,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < s_w * s_h; i++) s_back[i] = s_dark ? k_bg_dark : k_bg_light;
     mapnames_reset(s_w, s_h);
     float heading = argc > 8 ? (float)atof(argv[8]) : 0;
-    rotate_view(heading);
+    rotate_view(heading, argc > 8);
     if (!render_map(m, lat, lon, zoom, (1u << L_COUNT) - 1)) return 1;
     if (argc > 7 && strcmp(argv[7], "-") != 0) {
         FILE *f = fopen(argv[7], "r");
@@ -75,7 +75,7 @@ int main(int argc, char **argv)
     }
     mapnames_draw(s_back, s_prio, P_ROUTE_CASING, s_dark ? RGB(0xe8, 0xe8, 0xe8) : RGB(0x22, 0x22, 0x22),
                   s_dark ? k_bg_dark : k_bg_light);
-    draw_marker_compass(heading, argc > 8, s_w / 2.0f, s_h / 2.0f);
+    draw_marker_compass(heading, argc > 8, s_w / 2.0f, s_mid_y);
     FILE *out = fopen(argv[6], "wb");
     if (!out) return 1;
     fprintf(out, "P6\n%d %d\n255\n", (int)s_w, (int)s_h);

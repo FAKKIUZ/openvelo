@@ -277,12 +277,66 @@ static void test_symbols(void)
     }
 }
 
+/* Where the position is on the screen, and the map area read for it: every point that lands on the screen is inside. */
+static void test_view(void)
+{
+    for (int deg = 0; deg < 360; deg += 7) {
+        for (int ahead = 0; ahead < 2; ahead++) {
+            rotate_view((float)deg, ahead);
+            float px = W / 2.0f, py = ahead ? H * 0.75f : H / 2.0f;
+            assert(fabsf(s_mid_y - py) < 0.01f);
+            float x = px, y = py;
+            turn(&x, &y);
+            assert(fabsf(x - px) < 0.01f && fabsf(y - py) < 0.01f);      /* it stays there whatever the heading */
+            double x0, y0, x1, y1;
+            view_box(&x0, &y0, &x1, &y1);
+            int seen = 0;
+            for (int dy = -400; dy <= 400; dy += 5) {
+                for (int dx = -400; dx <= 400; dx += 5) {
+                    x = px + dx;
+                    y = py + dy;
+                    turn(&x, &y);
+                    if (x < 0 || y < 0 || x > W || y > H) continue;
+                    seen++;
+                    assert(dx >= x0 - 0.01 && dx <= x1 + 0.01 && dy >= y0 - 0.01 && dy <= y1 + 0.01);
+                }
+            }
+            assert(seen > W * H / 25 * 9 / 10);
+        }
+    }
+    rotate_view(0, false);
+}
+
+/* Recenter and the town sign: at their place when the arrow is away, else just above it; always on the map. */
+static void test_low_place(void)
+{
+    const int w = 113, h = 32;
+    assert(low_place(240, 230, 120, 60, w, h, 12) == 12);                /* the arrow is higher */
+    assert(low_place(240, 230, 120, 300, w, h, 12) == 12);               /* it left the map from below */
+    assert(low_place(240, 230, 20, 200, w, h, 12) == 12);                /* it is beside it */
+    assert(low_place(240, 230, 120, 172.5f, w, 38, 12) == 78);           /* the sign over the arrow at three quarters */
+    static const int mh[] = { 115, 172, 230, 288 };                      /* maps of 2 to 5 rows */
+    for (int m = 0; m < 4; m++) {
+        for (int ay = -40; ay < mh[m] + 40; ay++) {
+            int up = low_place(240, mh[m], 120, (float)ay, w, h, 12);
+            int top = mh[m] - up - h, sign = low_place(240, mh[m], 120, (float)ay, 222, 38, up + h + 4);
+            assert(up >= 12 && top >= 0 && mh[m] - sign - 38 >= 0);
+            assert(ay + 17 <= top || ay - 17 >= top + h);                /* Recenter never on the arrow */
+            if (m > 0) assert(sign >= up + h);                           /* room for both, but on the smallest map */
+        }
+    }
+    assert(low_place(240, 40, 120, 20, w, 60, 12) == 0);                 /* taller than the map */
+}
+
 int main(void)
 {
     s_w = W;
     s_h = H;
+    rotate_view(0, false);
     s_back = buf;
     s_prio = prio;
+    test_view();
+    test_low_place();
     test_roads();
     test_route();
     test_ridden();

@@ -278,6 +278,10 @@ static bool s_have_anchor;
 static float s_cos = 1, s_sin = 0;       /* map rotation of the current render */
 static float s_shown_heading;
 static bool s_shown_heading_up;
+/* The position arrow of the last picture: its usual row, in percent of the map height, and the px it was dragged from there.
+ * Good for a map of any size: it holds when the page changes, before the new picture. */
+static int s_arrow_pct = 50;
+static float s_arrow_dx, s_arrow_dy;
 static lv_obj_t *s_compass;              /* invisible touch area over the drawn compass */
 #define COMPASS_Y      20
 #define COMPASS_LOW_Y  56
@@ -292,19 +296,38 @@ static int compass_cy(void)
     return s_compass_is_low && low > COMPASS_Y ? low : COMPASS_Y;
 }
 
-static void rotate_view(float heading_deg)
+/* Where the position is drawn, in percent of the map height: lower in heading-up view, to see more of the road ahead. */
+#define POS_PCT_AHEAD 75
+static float s_mid_y;                    /* row of the position in the current render */
+
+static void rotate_view(float heading_deg, bool ahead)
 {
+    s_mid_y = s_h * (ahead ? POS_PCT_AHEAD : 50) / 100.0f;
     float a = heading_deg * (float)M_PI / 180.0f;
     s_cos = cosf(a);
     s_sin = sinf(a);
 }
 
-/* Turns a screen point around the screen centre (the position). */
+/* Turns a screen point around the position. */
 static inline void turn(float *x, float *y)
 {
-    float dx = *x - s_w / 2.0f, dy = *y - s_h / 2.0f;
+    float dx = *x - s_w / 2.0f, dy = *y - s_mid_y;
     *x = s_w / 2.0f + dx * s_cos + dy * s_sin;
-    *y = s_h / 2.0f - dx * s_sin + dy * s_cos;
+    *y = s_mid_y - dx * s_sin + dy * s_cos;
+}
+
+/* The map area seen from the position, in display pixels of the unturned map: x0, y0 (left, top) to x1, y1. */
+static void view_box(double *x0, double *y0, double *x1, double *y1)
+{
+    *x0 = *y0 = 1e9;
+    *x1 = *y1 = -1e9;
+    double m = s_snap ? 0 : 16;          /* the symbols reach 15 px out of their point */
+    for (int i = 0; i < 4; i++) {
+        double sx = i & 1 ? s_w / 2.0 + m : -s_w / 2.0 - m, sy = i & 2 ? s_h - s_mid_y + m : -s_mid_y - m;
+        double x = sx * s_cos - sy * s_sin, y = sx * s_sin + sy * s_cos;   /* turn() backwards */
+        *x0 = fmin(*x0, x); *x1 = fmax(*x1, x);
+        *y0 = fmin(*y0, y); *y1 = fmax(*y1, y);
+    }
 }
 
 static float angle_diff(float a, float b)
@@ -375,7 +398,7 @@ typedef struct {
     map_t *map;
     uint8_t zoom;            /* display zoom */
     uint8_t data_zoom;       /* zoom the ways are read for */
-    double cx, cy;           /* global pixel coordinates (display zoom) of the screen centre */
+    double cx, cy;           /* global pixel coordinates (display zoom) of the position */
     /* per base tile: linearised projection around the tile origin */
     float ox, oy;            /* screen coordinates of the tile origin */
     float sx, sy;            /* pixels per microdegree */
@@ -931,11 +954,10 @@ static int render_map(map_t *map, double lat, double lon, uint8_t zoom, uint32_t
     r.cy = mapfile_lat_to_py(lat, zoom);
     /* base tiles covering the screen */
     double f = ldexp(1.0, (int)z->base_zoom - (int)zoom) / 256.0;   /* display px -> base tile */
-    /* a turned view reaches as far as the half diagonal in every direction */
-    double hx = s_w / 2.0, hy = s_h / 2.0;
-    if (s_sin != 0) hx = hy = hypot(s_w, s_h) / 2.0;
-    double tx0 = floor((r.cx - hx) * f), tx1 = floor((r.cx + hx) * f);
-    double ty0 = floor((r.cy - hy) * f), ty1 = floor((r.cy + hy) * f);
+    double bx0, by0, bx1, by1;
+    view_box(&bx0, &by0, &bx1, &by1);
+    double tx0 = floor((r.cx + bx0) * f), tx1 = floor((r.cx + bx1) * f);
+    double ty0 = floor((r.cy + by0) * f), ty1 = floor((r.cy + by1) * f);
     if (tx0 < 0) tx0 = 0;
     if (ty0 < 0) ty0 = 0;
     int tiles = 0;
@@ -957,7 +979,7 @@ static int render_map(map_t *map, double lat, double lon, uint8_t zoom, uint32_t
             r.olat = (int32_t)(olat_deg * 1e6);
             r.olon = (int32_t)(olon_deg * 1e6);
             r.ox = (float)(mapfile_lon_to_px(r.olon / 1e6, zoom) - r.cx + s_w / 2.0);
-            r.oy = (float)(mapfile_lat_to_py(r.olat / 1e6, zoom) - r.cy + s_h / 2.0);
+            r.oy = (float)(mapfile_lat_to_py(r.olat / 1e6, zoom) - r.cy + s_mid_y);
             double map_px = 256.0 * ldexp(1.0, zoom);
             r.sx = (float)(map_px / 360e6);
             r.sy = (float)(map_px / 360e6 / cos(mid_lat * M_PI / 180.0));
@@ -985,7 +1007,7 @@ static void screen_point(double x, double y, double cx20, double cy20, float sca
                          int *sx, int *sy)
 {
     float fx = (float)(x - cx20 + dx) * scale + s_w / 2.0f;
-    float fy = (float)(y - cy20 + dy) * scale + s_h / 2.0f;
+    float fy = (float)(y - cy20 + dy) * scale + s_mid_y;
     turn(&fx, &fy);
     *sx = (int)lroundf(fx);
     *sy = (int)lroundf(fy);
@@ -1243,7 +1265,7 @@ static int mask_at(const lv_image_dsc_t *m, float x, float y)
     return (int)(v + 0.5f);
 }
 
-/* Position arrow in the centre, drawn into the frame (the compass is drawn after it).
+/* Position arrow, drawn into the frame (the compass is drawn after it).
  * openvelo: position pointer from the two icon masks (ov_icons: white halo, light fill, then the blue outline),
  * drawn turned by `deg` around (cx, cy); the masks point up. */
 static void draw_pointer(float cx, float cy, float deg, uint16_t fill, uint16_t line, uint16_t halo)
@@ -1286,6 +1308,8 @@ static void draw_marker_compass(float heading, bool heading_up, float cx, float 
 }
 
 static void pick_maps(double lat, double lon);
+static void recenter_place(void);
+static void sign_place(void);
 
 /* The rider has dragged the map this far from a picture centred on (lat, lon): draw again now, without waiting for the
  * timer of refresh_cb. */
@@ -1313,7 +1337,7 @@ static void snapshot_run(const snap_job_t *j)
     double cx, cy;
     uint8_t zoom = ov_fit_view(j->x0, j->x1, j->y0, j->y1, j->w, j->h, OV_FIT_MARGIN, OV_FIT_ZMIN, OV_FIT_ZMAX, &cx, &cy);
     double lat = mapfile_py_to_lat(cy, 20), lon = mapfile_px_to_lon(cx, 20);
-    rotate_view(0);
+    rotate_view(0, false);
     pick_maps(lat, lon);
     uint32_t layers = (stored_layers() | LAYERS_ALWAYS) & ~LAYERS_NEVER;
     uint16_t bg = s_dark ? k_bg_dark : k_bg_light;
@@ -1361,7 +1385,7 @@ again:
         s_dark = theme_current() == THEME_DARK;
         float heading = s_heading;
         bool heading_up = s_heading_up;
-        rotate_view(heading_up ? heading : 0);
+        rotate_view(heading_up ? heading : 0, heading_up);
         pick_maps(lat, lon);
         uint32_t stored = stored_layers(), layers = (stored | LAYERS_ALWAYS) & ~LAYERS_NEVER;
         int64_t t0 = esp_timer_get_time();
@@ -1390,8 +1414,8 @@ again:
         if (route_loaded()) draw_waypoints(mapfile_lon_to_px(lon, 20), mapfile_lat_to_py(lat, 20), zoom, gcj_dx, gcj_dy);
         draw_back(mapfile_lon_to_px(lon, 20), mapfile_lat_to_py(lat, 20), zoom, gcj_dx, gcj_dy);
         mapnames_draw(s_back, s_prio, P_ROUTE_CASING, s_dark ? RGB(0xe8, 0xe8, 0xe8) : RGB(0x22, 0x22, 0x22), bg);
-        float mx = w / 2.0f, my = h / 2.0f;
-        if (s_panned) {   /* the arrow stays on the real position, which is no longer in the middle */
+        float mx = w / 2.0f, my = s_mid_y;
+        if (s_panned) {   /* the arrow stays on the real position, which is no longer at its usual place */
             double dx = mapfile_lon_to_px(s_gps_lon, zoom) - mapfile_lon_to_px(lon, zoom);
             double dy = mapfile_lat_to_py(s_gps_lat, zoom) - mapfile_lat_to_py(lat, zoom);
             double th = heading_up ? heading * M_PI / 180.0 : 0;
@@ -1410,6 +1434,9 @@ again:
             s_shown_zoom = zoom;
             s_shown_heading = heading;
             s_shown_heading_up = heading_up;
+            s_arrow_pct = heading_up ? POS_PCT_AHEAD : 50;
+            s_arrow_dx = mx - w / 2.0f;
+            s_arrow_dy = my - s_mid_y;
             s_shown_dark = s_dark;
             s_shown_layers = stored;
             s_shown_names = names_off();
@@ -1421,6 +1448,8 @@ again:
             snprintf(s_status, sizeof s_status, "z%u %lu w %d ms%s", zoom, (unsigned long)ways, ms,
                      tiles || !s_nmaps ? "" : " off map");
             if (s_canvas) lv_obj_invalidate(s_canvas);
+            recenter_place();   /* the arrow may have moved */
+            sign_place();
             s_tiles = tiles > 0;
             if (s_nomap) lv_obj_set_hidden(s_nomap, s_tiles || !s_attached);
         }
@@ -1463,7 +1492,6 @@ static void off_map_show(TickType_t wait)
 }
 
 static void sync_recenter_btn(void);
-static void sign_place(void);
 static void sync_route_btn(void);
 static void sync_map_btns(void);
 
@@ -1580,6 +1608,7 @@ static void pan_cb(lv_event_t *e)
     xSemaphoreGive(s_mtx);
     if (s_task && !s_busy && s_shown && dragged_from(s_shown_lat, s_shown_lon)) xTaskNotifyGive(s_task);
     if (s_panned && s_attached && s_btn_recenter) lv_obj_remove_flag(s_btn_recenter, LV_OBJ_FLAG_HIDDEN);
+    recenter_place();
     sign_place();   /* the town sign moves above Recenter */
 }
 
@@ -1643,6 +1672,7 @@ static void sync_recenter_btn(void)
     bool panned = s_panned;
     xSemaphoreGive(s_mtx);
     lv_obj_set_hidden(s_btn_recenter, !(panned && s_attached));
+    recenter_place();
     sign_place();
 }
 
@@ -1666,23 +1696,49 @@ static void sign_tap_cb(lv_event_t *e)
     if (s_sign) lv_obj_delete_async(s_sign);
 }
 
+/* An object of w x h in the middle of a map of mw x mh, `up` px above its lower edge: the px that keep it off the position
+ * arrow, centred on (ax, ay). It goes just above the arrow when it would cover it, and never over the top of the map. */
+static int32_t low_place(int32_t mw, int32_t mh, float ax, float ay, int32_t w, int32_t h, int32_t up)
+{
+    enum { ARROW_R = 17 };               /* half of the arrow with its white edge */
+    int32_t low = mh - up, most = mh - h - 4;
+    if (fabsf(ax - mw / 2.0f) < w / 2.0f + ARROW_R && ay + ARROW_R > low - h && ay - ARROW_R < low) {
+        int32_t above = mh - (int32_t)ay + ARROW_R + 3;
+        if (above > up) up = above;
+    }
+    if (up > most) up = most;
+    return up < 0 ? 0 : up;
+}
+
+/* Puts `o` there and returns the px used (LVGL task). The size comes from the canvas: a snapshot changes s_w and s_h. */
+static int32_t place_low(lv_obj_t *o, int32_t up)
+{
+    lv_obj_update_layout(o);
+    int32_t mw = lv_obj_get_width(s_canvas), mh = lv_obj_get_height(s_canvas);
+    up = low_place(mw, mh, mw / 2.0f + s_arrow_dx, mh * s_arrow_pct / 100.0f + s_arrow_dy,
+                   lv_obj_get_width(o), lv_obj_get_height(o), up);
+    lv_obj_align_to(o, s_canvas, LV_ALIGN_BOTTOM_MID, 0, -up);
+    return up;
+}
+
+static int32_t s_recenter_up = 12;       /* px between Recenter and the lower edge of the map */
+
+static void recenter_place(void)
+{
+    if (!s_canvas || !s_btn_recenter || lv_obj_has_flag(s_btn_recenter, LV_OBJ_FLAG_HIDDEN)) return;
+    s_recenter_up = place_low(s_btn_recenter, 12);
+}
+
 /* Recenter's place, or just above that button while it is shown */
 static void sign_place(void)
 {
     if (!s_sign || !s_canvas) return;
-    static int32_t btn_h, btn_key;   /* measured again only when the label font changes (language) */
-    int32_t lift = 0;
+    int32_t up = 12;
     if (s_btn_recenter && !lv_obj_has_flag(s_btn_recenter, LV_OBJ_FLAG_HIDDEN)) {
-        lv_obj_t *lbl = lv_obj_get_child(s_btn_recenter, -1);
-        int32_t key = lbl ? lv_font_get_line_height(lv_obj_get_style_text_font(lbl, 0)) : 0;
-        if (!btn_h || key != btn_key) {
-            lv_obj_update_layout(s_btn_recenter);
-            btn_h = lv_obj_get_height(s_btn_recenter);
-            btn_key = key;
-        }
-        lift = btn_h + 4;
+        lv_obj_update_layout(s_btn_recenter);
+        up = s_recenter_up + lv_obj_get_height(s_btn_recenter) + 4;
     }
-    lv_obj_align_to(s_sign, s_canvas, LV_ALIGN_BOTTOM_MID, 0, -12 - lift);
+    place_low(s_sign, up);
     lv_obj_move_foreground(s_sign);
 }
 
@@ -1731,6 +1787,7 @@ static void place_widgets(void)
     lv_obj_set_pos(s_scale_line, s_x + 8, s_y + s_h - 10);
     lv_obj_align_to(s_scale_lbl, s_scale_line, LV_ALIGN_OUT_TOP_LEFT, 0, -2);
     lv_obj_align_to(s_btn_recenter, s_canvas, LV_ALIGN_BOTTOM_MID, 0, -12);
+    recenter_place();
     lv_obj_set_width(s_offbox, s_w - 32 > 208 ? 208 : s_w - 32);
     lv_obj_set_hidden(lv_obj_get_child(s_offbox, 0), s_h < 180);   /* a small cell drops the icon, a smaller one the text */
     lv_obj_set_hidden(lv_obj_get_child(s_offbox, 2), s_h < 130);
@@ -1922,6 +1979,7 @@ void mapview_attach(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h
     place_widgets();
     lv_obj_set_hidden(s_nomap, s_tiles);
     lv_obj_set_hidden(s_btn_recenter, !s_panned);
+    recenter_place();
     sign_place();
     s_attached = true;
     sync_route_btn();   /* the loop above un-hid it: hide it again and set its colours before the first frame */
