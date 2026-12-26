@@ -3343,11 +3343,12 @@ static void st_text(int id, int v, char *b, size_t n)
     }
 }
 
-/* the big value of a stepper page: "Auto" alone, the estimate is on the row */
+/* the big value of a stepper page: "Auto" alone, the estimate is on the row; "Not set" does not fit in every language */
 static void st_text_big(int id, int v, char *b, size_t n)
 {
     int k = id & 255;
     if (!v && (k == ST_MAXHR || k == ST_LTHR)) snprintf(b, n, "%s", ov_tr("Auto"));
+    else if (!v && (k == ST_RESTHR || k == ST_FTP)) snprintf(b, n, "--");
     else if (k == ST_TZ) snprintf(b, n, "%c%d:%02d", v < 0 ? '-' : '+', abs(v) / 60, abs(v) % 60);   /* "UTC" does not fit */
     else st_text(id, v, b, n);
 }
