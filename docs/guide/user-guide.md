@@ -6,7 +6,7 @@ Short tour of what OpenVelo does on the GEOID CC700 Pro.
 
 ## Keys and touch
 
-The device has three buttons: **Left** and **Right** on the lower edge, **Power** on the upper edge. A click does one thing during a ride, one on Home and one on the other pages (settings, routes, history and so on); each can be changed in Settings > Buttons. The defaults (from the code, not yet checked on a unit):
+The device has three buttons: **Left** and **Right** on the lower edge, **Power** on the upper edge. A click does one thing during a ride, one on Home and one on the other pages (settings, routes, history and so on); each can be changed in Settings > Buttons. The defaults:
 
 | Button | Click during a ride | Click on Home | Click on other pages | Hold |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ The device has three buttons: **Left** and **Right** on the lower edge, **Power*
 
 The choices are: during a ride *Next page*, *Pause*, *Lap*; on Home *Start ride*, *Screen off*, *Control centre*; on the other pages *Back*, *Go to Home*, *Start ride*, *Screen off*; *No action* everywhere. The holds cannot be changed. Both ask first, and the question appears while you are still holding the button. With the screen off, the first touch or click only lights it again. *Screen off* does nothing while you are riding. On the pause page Right always resumes and the other two do nothing.
 
-These separate choices, the restart and the end-of-ride question during the hold are newer than version 0.3.0. *(not yet tried on the device)*
+These separate choices, the restart and the end-of-ride question during the hold are newer than version 0.3.0. *(tried indoors on a CC700 Pro, not yet on a real ride)*
 
 On the touch screen swipe sideways for pages and tap an icon to open it. If the device hangs, c606-oss reports that holding all three buttons for a few seconds hard-resets it (not tried by this project).
 
