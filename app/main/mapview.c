@@ -805,11 +805,6 @@ static void fill_disc(int cx, int cy, int r, uint16_t c, uint8_t prio)
     }
 }
 
-static void fill_box(int x0, int y0, int w, int h, uint16_t c, uint8_t prio)
-{
-    for (int y = y0; y < y0 + h; y++) for (int x = x0; x < x0 + w; x++) put_px(x, y, c, prio);
-}
-
 /* Symbol of a point layer: coloured rounded square with a white edge, the glyph is an alpha mask (ov_icons). */
 static const struct { uint16_t color; const lv_image_dsc_t *big; } k_poi_style[L_COUNT] = {
     [L_DRINKING_WATER] = {RGB(0x00, 0x78, 0xd0), &ov_icon_poi_water_18},
