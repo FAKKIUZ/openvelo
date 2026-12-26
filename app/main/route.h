@@ -52,12 +52,14 @@ size_t route_profile(const float **cum_m, const int32_t **ele_cm);
 void route_bbox(int32_t *min_lat, int32_t *min_lon, int32_t *max_lat, int32_t *max_lon);
 
 /* Position on the loaded route. route_track() (every valid GPS fix) finds
- * the nearest point of the track — preferring the leg matched last time, so
- * an out-and-back track does not flip to the other leg — and
- * route_remaining() gives the track distance from there to the end, plus
- * how far off the track the rider is. False until a route is loaded and a
- * fix has been seen. */
-void route_track(double lat, double lon);
+ * the rider on the track and route_remaining() gives the track distance
+ * from there to the end, plus how far off the track the rider is. False
+ * until a route is loaded and a fix has been seen.
+ * openvelo: where the track uses a road twice, the stretch is the one that
+ * goes the way of the rider, then the one that goes on from the last place;
+ * it changes only after some fixes against it. course_deg counts above
+ * 3 km/h, < 0 = unknown. */
+void route_track(double lat, double lon, float course_deg, float speed_kmh);
 bool route_remaining(float *remaining_m, float *off_track_m);
 /* openvelo: false when the last fix put on the route is older than `ms`: route_remaining() keeps the last value */
 bool route_tracked_within(uint32_t ms);

@@ -193,11 +193,11 @@ int main(int argc, char **argv)
     float left, still;
     assert(!route_tracked_within(UINT32_MAX) && !route_remaining(&left, NULL));
     sim_clock_set_us(5000000);
-    route_track(45.7, 9.67);
+    route_track(45.7, 9.67, -1, 0);
     assert(route_tracked_within(0) && route_remaining(&left, NULL));
     sim_clock_advance_ms(30000);
     assert(route_tracked_within(30000) && !route_tracked_within(29999) && route_remaining(&still, NULL) && still == left);
-    route_track(45.7, 9.67);
+    route_track(45.7, 9.67, -1, 0);
     assert(route_tracked_within(0));
     route_clear();
     assert(!route_tracked_within(UINT32_MAX));

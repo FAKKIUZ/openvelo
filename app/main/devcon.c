@@ -294,7 +294,7 @@ static void handle(char *cmd)
         char *a = strtok_r(NULL, " ", &save), *b = strtok_r(NULL, " ", &save);
         if (a && b) {
             mapview_set_override(atof(a), atof(b), true);
-            route_track(atof(a), atof(b));
+            route_track(atof(a), atof(b), -1, 0);
         }
         else mapview_set_override(0, 0, false);
         printf("ok\n");

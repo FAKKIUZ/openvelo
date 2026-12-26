@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/route.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (elevation kept per point, age of the position); see UPSTREAM.md. */
+ * Modified by openvelo (elevation kept per point, age of the position, position by course and continuity); see UPSTREAM.md. */
 /* GPX route loader, see route.h. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,7 +34,13 @@ static char s_name[ROUTE_NAME_MAX];
 static float s_len_m;
 static uint32_t s_gen;
 static int32_t s_min_lat, s_min_lon, s_max_lat, s_max_lon;
-static struct { bool valid; size_t seg; float along_m, off_m; uint32_t at_ms; } s_prog;   /* where the rider is on it */
+static struct {                        /* where the rider is on it */
+    bool valid, sure;                  /* sure: riding along the stretch found, see route_track() */
+    size_t seg;
+    float along_m, off_m;
+    uint32_t at_ms;
+    unsigned along_n, against_n;       /* fixes in a row along the route, against it */
+} s_prog;
 
 static void lock(void)
 {
@@ -439,15 +445,53 @@ size_t route_profile(const float **cum_m, const int32_t **ele_cm)
 
 /* ---- position on the route ---------------------------------------------- */
 
-#define TRACK_WINDOW  32     /* points around the last match searched first */
-#define TRACK_STICK_M 50.0f  /* stay with the local match while this close */
+#define TRACK_WINDOW   32     /* points around the last match searched first */
+#define TRACK_STICK_M  50.0f  /* stay with the local match while this close */
+/* Where the route uses a road twice, both stretches are equally close. The match is the lowest of: metres from the
+ * route, plus these. */
+#define HEADING_M      30.0f  /* for a stretch that goes against the rider (from 60 to 120 degrees: in proportion) */
+#define HEADING_KMH    3.0f   /* slower than this the course means nothing */
+#define HEADING_CHORD  15.0f  /* direction of the route over at least this many metres: dense points shake */
+#define JUMP_FREE_M    60.0f  /* a move along the route up to this, plus the ground covered since the last fix, costs nothing */
+#define JUMP_SLOPE     0.05f  /* beyond it, for each metre */
+#define JUMP_MAX_M     40.0f  /* at most this: more than HEADING_M, so a match we are sure of stays */
+#define JUMP_LOST_M    10.0f  /* the same while not sure of it */
+#define SURE_FIXES     3      /* fixes in a row along the match: sure */
+#define AGAINST_FIXES  5      /* fixes in a row against it: no more sure, the whole route is searched */
+#define ON_TRACK_M     25.0f
 
-/* Nearest point of segments [from, to) to q; returns the squared pixel
- * distance and fills the segment index and the parameter along it. */
-static float nearest_seg(int32_t qx, int32_t qy, size_t from, size_t to, size_t *seg, float *t_out)
+typedef struct { size_t seg; float t, d_m, cost, against; } match_t;   /* against: 0 along the route .. 1 the other way */
+
+/* How much the route at segment i goes against the course, 0..1. */
+static float against_at(size_t i, float course_deg)
 {
-    float best = INFINITY;
-    for (size_t i = from; i < to; i++) {
+    size_t a = i, b = i + 1;
+    while (s_cum[b] - s_cum[a] < HEADING_CHORD && (a > 0 || b + 1 < s_n)) {
+        if (a > 0) a--;
+        if (b + 1 < s_n) b++;
+    }
+    float bearing = atan2f((float)(s_x[b] - s_x[a]), (float)(s_y[a] - s_y[b])) * (float)(180 / M_PI);
+    float k = (fabsf(remainderf(bearing - course_deg, 360.0f)) - 60) / 60;
+    return k < 0 ? 0 : k > 1 ? 1 : k;
+}
+
+/* The first segment after i, before `to`, that reaches further than `cum` metres along the route; steps that double, then
+ * halve: next to nothing for a short way, few points read for a long one. */
+static size_t skip_to(size_t i, size_t to, float cum)
+{
+    size_t step = 1;
+    i++;
+    while (i + step < to && s_cum[i + step] <= cum) { i += step; step *= 2; }
+    for (; step; step /= 2) if (i + step < to && s_cum[i + step] <= cum) i += step;
+    return i < to && s_cum[i + 1] <= cum ? i + 1 : i;
+}
+
+/* The best match among the segments [from, to). course_deg < 0: unknown. A jump costs jump_max at most. */
+static match_t best_match(int32_t qx, int32_t qy, float m_per_px, size_t from, size_t to, float course_deg, float free_m, float jump_max)
+{
+    match_t m = { .seg = from, .d_m = INFINITY, .cost = INFINITY };
+    /* The place of the last fix goes first: mostly near the answer, so the rest is passed over in long steps. */
+    for (size_t i = s_prog.seg, next = from; i < to; i = next, next = i + 1) {
         float ax = (float)(s_x[i] - qx), ay = (float)(s_y[i] - qy);
         float dx = (float)(s_x[i + 1] - s_x[i]), dy = (float)(s_y[i + 1] - s_y[i]);
         float l2 = dx * dx + dy * dy, t = 0;
@@ -456,33 +500,62 @@ static float nearest_seg(int32_t qx, int32_t qy, size_t from, size_t to, size_t 
             if (t < 0) t = 0;
             else if (t > 1) t = 1;
         }
-        float ex = ax + t * dx, ey = ay + t * dy, d2 = ex * ex + ey * ey;
-        if (d2 < best) { best = d2; *seg = i; *t_out = t; }
+        float ex = ax + t * dx, ey = ay + t * dy, d = sqrtf(ex * ex + ey * ey) * m_per_px;
+        if (d >= m.cost) {
+            /* The route comes nearer by no more than its own length: what is closer than that cannot be better. A tenth is
+             * kept back: the scale of the map changes a little with the latitude. */
+            next = skip_to(i, to, s_cum[i] + (d - m.cost) * 0.9f);
+            continue;
+        }
+        float along = s_cum[i] + t * (s_cum[i + 1] - s_cum[i]);
+        float jump = (fabsf(along - s_prog.along_m) - free_m) * JUMP_SLOPE;
+        float cost = d + (jump < 0 ? 0 : jump > jump_max ? jump_max : jump);
+        if (cost >= m.cost) continue;
+        float against = course_deg < 0 ? 0 : against_at(i, course_deg);
+        cost += against * HEADING_M;
+        if (cost < m.cost) m = (match_t){ i, t, d, cost, against };
     }
-    return best;
+    return m;
 }
 
-void route_track(double lat, double lon)
+void route_track(double lat, double lon, float course_deg, float speed_kmh)
 {
     lock();
     if (s_n < 2) { unlock(); return; }
     int32_t qx = (int32_t)mapfile_lon_to_px(lon, 20), qy = (int32_t)mapfile_lat_to_py(lat, 20);
     float m_per_px = (float)(156543.03392 * cos(lat * M_PI / 180.0) / (1 << 20));
-    size_t seg = 0;
-    float t = 0, d2 = INFINITY;
-    /* on an out-and-back track both legs are equally close: stay on the leg
-     * we were on (search around the last match) unless we have left it */
-    if (s_prog.valid) {
+    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    bool heading = speed_kmh > HEADING_KMH && course_deg >= 0;
+    if (!heading) course_deg = -1;
+    if (!s_prog.valid) {                                 /* a new route: at its start, if that is as good as any other place */
+        s_prog.along_m = 0;
+        s_prog.seg = 0;
+        s_prog.sure = false;
+        s_prog.along_n = s_prog.against_n = 0;
+        s_prog.at_ms = now;
+    }
+    float free_m = JUMP_FREE_M + (heading ? speed_kmh / 3.6f * (float)(uint32_t)(now - s_prog.at_ms) / 1000 : 0);
+    match_t m = { .d_m = INFINITY };
+    if (s_prog.valid && s_prog.sure) {
         size_t from = s_prog.seg > TRACK_WINDOW ? s_prog.seg - TRACK_WINDOW : 0;
         size_t to = s_prog.seg + TRACK_WINDOW < s_n - 1 ? s_prog.seg + TRACK_WINDOW : s_n - 1;
-        d2 = nearest_seg(qx, qy, from, to, &seg, &t);
-        if (sqrtf(d2) * m_per_px > TRACK_STICK_M) d2 = INFINITY;
+        m = best_match(qx, qy, m_per_px, from, to, course_deg, free_m, JUMP_MAX_M);
     }
-    if (d2 == INFINITY) d2 = nearest_seg(qx, qy, 0, s_n - 1, &seg, &t);
-    s_prog.seg = seg;
-    s_prog.along_m = s_cum[seg] + t * (s_cum[seg + 1] - s_cum[seg]);
-    s_prog.off_m = sqrtf(d2) * m_per_px;
-    s_prog.at_ms = (uint32_t)(esp_timer_get_time() / 1000);
+    if (!(m.d_m <= TRACK_STICK_M)) {
+        s_prog.sure = false;
+        m = best_match(qx, qy, m_per_px, 0, s_n - 1, course_deg, free_m, JUMP_LOST_M);
+    }
+    if (heading) {                                       /* standing still says nothing: the counts wait */
+        bool on = m.d_m <= ON_TRACK_M;
+        s_prog.along_n = on && m.against == 0 ? s_prog.along_n + 1 : 0;
+        s_prog.against_n = on && m.against == 1 ? s_prog.against_n + 1 : 0;
+        if (s_prog.along_n >= SURE_FIXES) s_prog.sure = true;
+        if (s_prog.against_n >= AGAINST_FIXES) s_prog.sure = false;
+    }
+    s_prog.seg = m.seg;
+    s_prog.along_m = s_cum[m.seg] + m.t * (s_cum[m.seg + 1] - s_cum[m.seg]);
+    s_prog.off_m = m.d_m;
+    s_prog.at_ms = now;
     s_prog.valid = true;
     unlock();
 }

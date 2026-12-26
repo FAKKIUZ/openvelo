@@ -356,7 +356,7 @@ static void ride_step(double dt)
     stats_update(STAT_SPEED, fix.speed_kmh);
     stats_update(STAT_ALTITUDE, fix.alt_m);
     sun_set_position(fix.lat, fix.lon);
-    if (fix.valid) route_track(fix.lat, fix.lon);   /* as main.c */
+    if (fix.valid) route_track(fix.lat, fix.lon, fix.course_deg, fix.speed_kmh);   /* as main.c */
     if (ride_recording()) trail_add(fix.lat, fix.lon);
     trip_gps(&fix);
     mapview_set_position(fix.lat, fix.lon, true);

@@ -432,7 +432,7 @@ static void on_gps(const gps_fix_t *fix, void *ctx)
         stats_update(STAT_SPEED, fix->speed_kmh);
         stats_update(STAT_ALTITUDE, fix->alt_m);
         sun_set_position(fix->lat, fix->lon);
-        route_track(fix->lat, fix->lon);
+        route_track(fix->lat, fix->lon, fix->course_deg, fix->speed_kmh);
         if (ride_recording()) trail_add(fix->lat, fix->lon);   /* the ridden path on the map */
     }
     trip_gps(fix);
