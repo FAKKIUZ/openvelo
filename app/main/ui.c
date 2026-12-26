@@ -816,7 +816,7 @@ void ui_diag_get(ui_diag_t *out)
 }
 
 /* Warning strips under the status bar (design canvas): one at a time, the first active in this order */
-enum { STRIP_LAP, STRIP_GOAL, STRIP_GPS, STRIP_SENSOR, STRIP_OFFROUTE, STRIP_COUNT };
+enum { STRIP_LAP, STRIP_GOAL, STRIP_GPS, STRIP_SENSOR, STRIP_OFFROUTE, STRIP_BACKWARDS, STRIP_COUNT };
 enum { SC_WARN, SC_INFO, SC_ALERT };
 typedef struct { bool on, closed; int color; char title[48], sub[112]; uint32_t until_ms; } strip_t;
 static strip_t s_strip[STRIP_COUNT];
@@ -839,6 +839,7 @@ static void strip_render(void)
     int id = -1;
     for (int i = 0; i < STRIP_COUNT; i++) {
         if (!s_strip[i].on) s_strip[i].closed = false;
+        else if (i == STRIP_BACKWARDS && s_mode != RIDE_RIDING) continue;   /* hidden in a pause, not over: see strips_tick_cb */
         else if (id < 0 && !s_strip[i].closed) id = i;
     }
     if (id < 0) {
@@ -874,8 +875,8 @@ static void strip_render(void)
         s_strip_shown = -1;
     }
     if (s_strip_shown != id) {
-        /* sensor and GPS alerts are the larger boxes of the canvas: left aligned, with an edge; GPS and off-track have an icon too */
-        bool gps = id == STRIP_GPS, off = id == STRIP_OFFROUTE, icon = gps || off, alert = st->color == SC_ALERT || icon;
+        /* sensor and GPS alerts are the larger boxes of the canvas: left aligned, with an edge; GPS, off-track and wrong way have an icon too */
+        bool gps = id == STRIP_GPS, off = id == STRIP_OFFROUTE || id == STRIP_BACKWARDS, icon = gps || off, alert = st->color == SC_ALERT || icon;
         lv_color_t bg = gps || st->color == SC_WARN ? theme_status(TS_AMBER) : st->color == SC_INFO ? theme_colors()->accent : theme_status(TS_RED);
         lv_color_t fg = gps || st->color == SC_WARN ? theme_status_fg(TS_AMBER) : lv_color_white();
         lv_obj_set_style_radius(s_gps_lost, R_PANEL, 0);
@@ -1200,6 +1201,8 @@ static void strips_tick_cb(lv_timer_t *t)
     const char *why = ov_back_fail_text(ov_back_fail());   /* second line: why there is no way back */
     if (why[0] && off_n > 0 && (size_t)off_n < sizeof off_msg) snprintf(off_msg + off_n, sizeof off_msg - (size_t)off_n, "\n%s", ov_tr(why));
     strip_set(STRIP_OFFROUTE, ov_back_enabled() && off_s >= OV_BACK_OFF_STRIP_S && !ov_back_active(),   /* only when there is no way back to show */ SC_WARN, "Fuori percorso", off_msg);
+    /* a pause does not end it, or every stop would bring back the tone and a strip closed with a tap */
+    strip_set(STRIP_BACKWARDS, route_backwards() && (riding || (s_mode == RIDE_PAUSED && s_strip[STRIP_BACKWARDS].on)), SC_WARN, "Percorso in senso contrario", "Niente svolte e salite");
     static uint32_t arrived_seen;
     static bool arrived_init;
     uint32_t arrived = ov_back_arrived();

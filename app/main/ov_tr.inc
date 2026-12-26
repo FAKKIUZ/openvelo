@@ -526,6 +526,8 @@ T("Compare solo se il percorso ha salite. Vale solo per questa attività.", "Sho
 T("Nessuna salita", "No climbs", "Нет подъёмов", "Sin subidas", "Aucune montée", "Keine Anstiege", "Žádná stoupání")
 T("Nessuna svolta vicina", "No turn nearby", "Поворотов рядом нет", "Sin giros cerca", "Aucun virage proche", "Keine Abbiegung nah", "Žádná odbočka blízko")
 T("Senso contrario", "Wrong way", "Неверное направление", "Sentido contrario", "Sens inverse", "Gegenrichtung", "Opačný směr")
+T("Percorso in senso contrario", "Wrong way on the route", "Обратное направление", "Ruta en sentido contrario", "Parcours en sens inverse", "Route in Gegenrichtung", "Trasa v opačném směru")
+T("Niente svolte e salite", "No turns or climbs", "Без поворотов и подъёмов", "Sin giros ni subidas", "Ni virages ni montées", "Keine Abbiegungen und Anstiege", "Bez odboček a stoupání")
 T("Quote assenti", "No elevations", "Нет высот", "Sin altitudes", "Sans altitudes", "Keine Höhen", "Chybí výšky")
 T("Salite finite", "Climbs done", "Подъёмы закончились", "Subidas acabadas", "Montées finies", "Anstiege geschafft", "Stoupání hotova")
 T("cima %d %s", "top %d %s", "верх %d %s", "cima %d %s", "sommet %d %s", "Gipfel %d %s", "vrchol %d %s")

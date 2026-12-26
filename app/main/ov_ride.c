@@ -232,6 +232,7 @@ void ov_ride_build(int index, lv_obj_t *obj, lv_event_cb_t menu_cb)
 bool ov_ride_climb_info(ov_climb_info_t *out)
 {
     climb_sync();
+    if (route_backwards()) return false;
     float left = 0, off = 0;
     if (!ov_climb_track() || !route_remaining(&left, &off) || off > OFF_ROUTE_M) return false;
     return ov_climb_info(route_length_m() - left, out);
@@ -249,6 +250,7 @@ int ov_ride_climb_near(float within_m, bool *inside)
     climb_sync();
     float left = 0, off = 0;
     if (inside) *inside = false;
+    if (route_backwards()) return -1;   /* the climbs ahead on the route are behind the rider */
     if (!ov_climb_track() || !route_remaining(&left, &off) || off > OFF_ROUTE_M) return -1;
     return ov_climb_near(route_length_m() - left, within_m, inside);
 }
@@ -305,6 +307,10 @@ void ov_ride_climbprof_update(lv_obj_t *obj)
     float along;
     const char *why;
     const ov_track_t *t = profile_track(&along, &why);
+    if (t && route_backwards()) {
+        t = NULL;
+        why = "Senso contrario";
+    }
     ov_climbprof_update(obj, t, s_climb_gen, ov_climb_at(along, t != NULL), why);
 }
 
