@@ -61,6 +61,12 @@ def never(s, what, test, frames):                      # a screen that must not 
         time.sleep(0.1)
 
 
+def ride_for(s, seconds):                              # by the clock, as the rider moves: on a busy computer a frame takes longer
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        s.wait(1)
+
+
 def ride(s):                                           # the cell in place of the two values of the third row, then the ride
     e.open_page(s, 95)
     for x in (60, 180):
@@ -83,7 +89,7 @@ def on(s):                                             # the card stays away fro
     ride(s)
     s.shot_to("far")
     s.cmd("v 40")
-    s.wait(130)                                        # about 145 m: within the 200 m of the card
+    ride_for(s, 13)                                    # about 145 m: within the 200 m of the card
     s.cmd("v 0")
     never(s, "the card over the cell", card, 25)
     s.until("still in the cell", cell)
@@ -95,7 +101,7 @@ def on(s):                                             # the card stays away fro
 def off(s):                                            # directions off: the cell works, no card anywhere
     ride(s)
     s.cmd("v 40")
-    s.wait(130)
+    ride_for(s, 13)
     s.cmd("v 0")
     s.until("the turn in the cell", cell)
     s.cmd("t 0")
