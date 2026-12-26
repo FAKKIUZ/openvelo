@@ -6,13 +6,17 @@ Short tour of what OpenVelo does on the GEOID CC700 Pro.
 
 ## Keys and touch
 
-The device has three buttons: **Left** and **Right** on the lower edge, **Power** on the upper edge. What each does is set in Settings > Buttons. The defaults (from the code, not yet checked on a unit):
+The device has three buttons: **Left** and **Right** on the lower edge, **Power** on the upper edge. A click does one thing during a ride, one on Home and one on the other pages (settings, routes, history and so on); each can be changed in Settings > Buttons. The defaults (from the code, not yet checked on a unit):
 
-| Button | Click | Hold |
-|---|---|---|
-| Left | next page | |
-| Right | start / pause / resume | end the ride |
-| Power | manual lap | power off |
+| Button | Click during a ride | Click on Home | Click on other pages | Hold |
+|---|---|---|---|---|
+| Left | next page | nothing | back | |
+| Right | pause | start | start | end the ride |
+| Power | manual lap | screen off | screen off | power off or restart |
+
+The choices are: during a ride *Next page*, *Pause*, *Lap*; on Home *Start ride*, *Screen off*, *Control centre*; on the other pages *Back*, *Go to Home*, *Start ride*, *Screen off*; *No action* everywhere. The holds cannot be changed. Both ask first, and the question appears while you are still holding the button. With the screen off, the first touch or click only lights it again. *Screen off* does nothing while you are riding. On the pause page Right always resumes and the other two do nothing.
+
+These separate choices, the restart and the end-of-ride question during the hold are newer than version 0.3.0. *(not yet tried on the device)*
 
 On the touch screen swipe sideways for pages and tap an icon to open it. If the device hangs, c606-oss reports that holding all three buttons for a few seconds hard-resets it (not tried by this project).
 
@@ -75,7 +79,7 @@ Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from p
 
 ## Control centre and pause menu
 
-- **Control centre**: tiles for lock, theme (day/night), sound mute (grey when all sounds are off) and power off.
+- **Control centre**: tiles for lock, theme (day/night), sound mute (grey when all sounds are off) and power off or restart.
 - **Pause menu**: route, sensors, lock, and a tile to hide or show points of interest on the map *(not yet tried on the device)*.
 
 ## Settings
@@ -135,7 +139,7 @@ OpenVelo writes only inside `openvelo/` on the eMMC. It never formats or deletes
 
 [restore.md](restore.md) puts the original software back.
 
-**An older OpenVelo version can reset your settings.** It does not read settings saved by a newer version with a different settings format: it starts from the factory values (language, brightness, climbs and so on) and **saves them by itself a few seconds after the first start**, over yours. Sensors paired with the original software come back; those added only in OpenVelo are lost. Version 0.2.0 and earlier do this with the settings of 0.3.0. Version 0.3.0 does it too when a data page of the activity in use has a cell added after it ("Total Time", "Ascent", "Time Left", "Arrival", "Route profile", "HR zone bar", "Power zone bar", "Next turn", "Power 3 s", "Power 10 s", "Power 30 s", "HR graph", "Power graph", "Speed graph"); in another activity, only the data pages of that one go back to the factory ones. Change those cells before you go back. Rides, routes and maps are not touched. *(from the code, not yet tried on the device)*
+**An older OpenVelo version can reset your settings.** It does not read settings saved by a newer version with a different settings format: it starts from the factory values (language, brightness, climbs and so on) and **saves them by itself a few seconds after the first start**, over yours. Sensors paired with the original software come back; those added only in OpenVelo are lost. Version 0.2.0 and earlier do this with the settings of 0.3.0, and version 0.3.0 does it with those of any later version, because the buttons have new settings. In 0.3.0 and earlier, the data pages of an activity also go back to the factory ones when they use a cell added after 0.3.0 ("Total Time", "Ascent", "Time Left", "Arrival", "Route profile", "HR zone bar", "Power zone bar", "Next turn", "Power 3 s", "Power 10 s", "Power 30 s", "HR graph", "Power graph", "Speed graph"): change those cells before you go back. Rides, routes and maps are not touched. *(from the code, not yet tried on the device)*
 
 - **Before you install the older version**, copy the `openvelo/config/` folder to your computer (Settings > System > USB drive) and eject the disk. After the first start it is too late. Keep the copy private and do not attach it to a bug report or a forum post: it holds your Wi-Fi passwords in plain text.
 - **When you are back on the newer version**, copy the saved files into `openvelo/config/` the same way, replacing those on the device, eject the disk and restart. Changes made in the meantime are lost.
