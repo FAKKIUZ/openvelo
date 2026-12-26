@@ -12,6 +12,14 @@ static size_t s_rn;
 void route_lock(void) {}
 void route_unlock(void) {}
 size_t route_points(const int32_t **x, const int32_t **y) { *x = s_rx; *y = s_ry; return s_rn; }
+size_t route_profile(const float **cum, const int32_t **ele)   /* nothing ridden: the metres do not matter */
+{
+    static float *zero;
+    free(zero);
+    *cum = zero = calloc(s_rn + 1, sizeof *zero);
+    *ele = NULL;
+    return s_rn;
+}
 
 SemaphoreHandle_t xSemaphoreCreateMutex(void) { return (SemaphoreHandle_t)1; }
 int xSemaphoreTake(SemaphoreHandle_t m, unsigned t) { (void)m; (void)t; return 1; }
@@ -63,7 +71,7 @@ int main(int argc, char **argv)
             s_ry[s_rn++] = (int32_t)mapfile_lat_to_py(a, 20);
         }
         fclose(f);
-        draw_route(mapfile_lon_to_px(lon, 20), mapfile_lat_to_py(lat, 20), zoom, 0, 0);
+        draw_route(mapfile_lon_to_px(lon, 20), mapfile_lat_to_py(lat, 20), zoom, 0, 0, 0);
     }
     mapnames_draw(s_back, s_prio, P_ROUTE_CASING, s_dark ? RGB(0xe8, 0xe8, 0xe8) : RGB(0x22, 0x22, 0x22),
                   s_dark ? k_bg_dark : k_bg_light);

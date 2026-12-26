@@ -14,10 +14,20 @@ int64_t esp_timer_get_time(void) { return 0; }
 void mapnames_begin(const char *name) { (void)name; }
 void mapnames_point(float x, float y) { (void)x; (void)y; }
 
-static int32_t route_x[2], route_y[2];
+static int32_t route_x[4], route_y[4];
+static float route_cum[4];
+static size_t route_n = 2;
 void route_lock(void) {}
 void route_unlock(void) {}
-size_t route_points(const int32_t **x, const int32_t **y) { *x = route_x; *y = route_y; return 2; }
+size_t route_points(const int32_t **x, const int32_t **y) { *x = route_x; *y = route_y; return route_n; }
+size_t route_profile(const float **cum, const int32_t **ele) { *cum = route_cum; *ele = NULL; return route_n; }
+static ride_mode_t mode;
+ride_mode_t ride_mode(void) { return mode; }
+static uint32_t gen = 1;
+uint32_t route_generation(void) { return gen; }
+float route_length_m(void) { return 1000; }
+static float left_m, off_m;
+bool route_remaining(float *l, float *o) { *l = left_m; *o = off_m; return true; }
 
 static uint16_t buf[W * H], want[W * H];
 static uint8_t prio[W * H];
@@ -91,7 +101,7 @@ static void test_route(void)
         int shift = 20 - z;
         for (int i = 0; i < 2; i++) { route_x[i] = (i ? 2000 : -2000) * (1 << shift); route_y[i] = 0; }
         clear();
-        draw_route(0, 0, (uint8_t)z, 0, 0);
+        draw_route(0, 0, (uint8_t)z, 0, 0, 0);
         int n = 0, x = 0;
         for (; x < W; x++) {                                             /* a column without an arrow */
             bool arrow = false;
@@ -103,6 +113,93 @@ static void test_route(void)
         assert(x < W && n == span(rw + 2));
         assert(n >= road("highway=primary", (uint8_t)z, &c));
     }
+}
+
+static int arrow_pixels(int x0, int x1)
+{
+    int n = 0;
+    for (int y = 0; y < H; y++) for (int x = x0; x < x1; x++) n += prio[y * W + x] == P_ARROW;
+    return n;
+}
+
+/* Colour of the route at column x, away from the arrows. */
+static uint16_t route_at(int x)
+{
+    while (prio[H / 2 * W + x] == P_ARROW) x++;
+    return buf[H / 2 * W + x];
+}
+
+/* What is ridden is grey, what is still to be ridden is blue, paler on a ridden road that comes back later. */
+static void test_ridden(void)
+{
+    enum { Z = 16, U = 1 << (20 - Z) };                                  /* U: one pixel of the screen */
+    for (int dark = 0; dark < 2; dark++) {
+        s_dark = dark;
+        uint16_t blue = dark ? k_route_dark : k_route_light, grey = dark ? k_trail_dark : k_trail_light, again = dark ? k_again_dark : k_again_light;
+        /* once along the road, from the left edge to the right one; a metre is a pixel */
+        route_n = 2;
+        route_x[0] = -120 * U; route_x[1] = 120 * U;
+        route_y[0] = route_y[1] = 0;
+        route_cum[1] = 240;
+        clear();
+        draw_route(0, 0, Z, 0, 0, 100);
+        assert(route_at(50) == grey && route_at(90) == grey && route_at(110) == blue && route_at(200) == blue);
+        assert(arrow_pixels(8, 95) == 0 && arrow_pixels(105, 230) > 0);  /* no arrows on the grey */
+        clear();
+        draw_route(0, 0, Z, 0, 0, 0);
+        assert(route_at(10) == blue && arrow_pixels(8, 95) > 0);
+        int once = arrow_pixels(8, 230);
+        clear();
+        draw_route(0, 0, Z, 0, 0, 240);
+        assert(route_at(10) == grey && route_at(200) == grey);
+
+        /* there and back on the same road, turning at the right edge */
+        route_n = 3;
+        route_x[2] = route_x[0]; route_y[2] = 0;
+        route_cum[2] = 480;
+        clear();
+        draw_route(0, 0, Z, 0, 0, 100);                                  /* going: the road behind comes back later */
+        assert(route_at(6) == again && route_at(50) == again && route_at(110) == blue && route_at(200) == blue);
+        clear();
+        draw_route(0, 0, Z, 0, 0, 0);                                    /* the arrows of the next passage only */
+        assert(arrow_pixels(8, 230) == once);
+        clear();
+        draw_route(0, 0, Z, 0, 0, 380);                                  /* coming back, at column 100 */
+        assert(route_at(50) == blue && route_at(110) == grey && route_at(200) == grey);
+
+        /* up along column 120, then around and across it at the middle: a crossing is not a return */
+        route_n = 4;
+        route_x[0] = 0; route_y[0] = 100 * U;
+        route_x[1] = 0; route_y[1] = -100 * U;
+        route_x[2] = -100 * U; route_y[2] = 0;
+        route_x[3] = 100 * U; route_y[3] = 0;
+        route_cum[1] = 200; route_cum[2] = 341; route_cum[3] = 541;
+        clear();
+        draw_route(0, 0, Z, 0, 0, 250);
+        for (int i = 0; i < W * H; i++) assert(prio[i] != P_ROUTE || buf[i] != again);
+        assert(buf[(H / 2 + 50) * W + W / 2] == grey && route_at(60) == blue && route_at(180) == blue);
+    }
+    s_dark = false;
+    route_n = 2;
+}
+
+static void test_done(void)
+{
+    mode = RIDE_IDLE;
+    left_m = 700;
+    assert(route_done_m() == 0);                                         /* no ride: all blue */
+    mode = RIDE_RIDING;
+    assert(route_done_m() == 300);
+    off_m = 80;
+    left_m = 100;
+    assert(route_done_m() == 300);                                       /* off the route: as it was */
+    off_m = 10;
+    assert(route_done_m() == 900);
+    mode = RIDE_PAUSED;
+    assert(route_done_m() == 900);
+    off_m = 80;
+    gen++;
+    assert(route_done_m() == 0);                                         /* another route */
 }
 
 /* The early return for joints off the screen loses no pixel. */
@@ -162,6 +259,8 @@ int main(void)
     s_prio = prio;
     test_roads();
     test_route();
+    test_ridden();
+    test_done();
     test_joints();
     test_symbols();
     puts("test_mapdraw: ok");

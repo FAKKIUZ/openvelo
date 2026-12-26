@@ -32,6 +32,7 @@
 #include "ui_port.h"
 #include "theme.h"
 #include "config.h"
+#include "ride.h"
 #include "route.h"
 #include "ov_pages.h"
 #include "ov_back.h"
@@ -222,6 +223,7 @@ static const style_t k_styles[] = {
 #define NO_STYLE 0xFF
 static const style_t k_default_style = LINE("", RGB(0x90, 0x90, 0x90), RGB(0x70, 0x70, 0x70), 1, P_OTHER, L_OTHER);
 static const uint16_t k_route_light = RGB(0x17, 0x69, 0xff), k_route_dark = RGB(0x3d, 0x8b, 0xff);
+static const uint16_t k_again_light = RGB(0x8c, 0xb8, 0xff), k_again_dark = RGB(0x25, 0x56, 0xa0);   /* ridden, comes back later */
 static const uint16_t k_trail_light = RGB(0x6c, 0x74, 0x80), k_trail_dark = RGB(0x9a, 0xa0, 0xaa);
 static const uint16_t k_bg_light = RGB(0xef, 0xee, 0xe7);
 static const uint16_t k_bg_dark  = RGB(0x16, 0x18, 0x1b);
@@ -1017,33 +1019,116 @@ static void draw_waypoints(double cx20, double cy20, uint8_t zoom, double dx, do
     }
 }
 
-static void draw_route(double cx20, double cy20, uint8_t zoom, double dx, double dy)
+#define DONE_OFF_M 50.0f     /* further than this from the route the ridden part stays as it is */
+
+/* Metres of the route already ridden, 0 out of a ride. */
+static float route_done_m(void)
 {
-    const int32_t *x, *y;
+    static uint32_t gen;
+    static float done;
+    float left, off;
+    if (gen != route_generation() || ride_mode() == RIDE_IDLE) done = 0;
+    gen = route_generation();
+    if (ride_mode() != RIDE_IDLE && route_remaining(&left, &off) && off <= DONE_OFF_M) done = route_length_m() - left;
+    return done;
+}
+
+/* Direction arrows already drawn: where the route uses a road again, only those of the next passage are shown. */
+#define ARROW_STEP 40        /* pixels along the route */
+#define ARROW_MAX  128
+typedef struct { int n; struct { int16_t x, y; } at[ARROW_MAX]; } arrows_t;
+
+/* One arrow at (x, y) pointing along the unit vector (ux, uy). */
+static void route_arrow(arrows_t *a, int x, int y, float ux, float uy, int rw)
+{
+    if (x < 0 || y < 0 || x >= s_w || y >= s_h || a->n == ARROW_MAX) return;
+    for (int i = 0; i < a->n; i++) {
+        float ex = a->at[i].x - x, ey = a->at[i].y - y;
+        if (fabsf(ex * ux + ey * uy) <= ARROW_STEP / 2 + 1 && fabsf(ex * uy - ey * ux) <= rw) return;
+    }
+    a->at[a->n].x = (int16_t)x;
+    a->at[a->n++].y = (int16_t)y;
+    for (int side = -1; side <= 1; side += 2) {   /* chevron pointing forward */
+        draw_line(x, y, x - (int)lroundf(ux * 3 - side * uy * 3), y - (int)lroundf(uy * 3 + side * ux * 3),
+                  RGB(0xff, 0xff, 0xff), 1, P_ARROW);
+    }
+}
+
+/* Is the ridden part drawn at (x, y)? 1 yes, 0 no, -1 not known: off the screen or under an arrow. */
+static int ridden_at(float x, float y)
+{
+    int ix = (int)lroundf(x), iy = (int)lroundf(y);
+    if (ix < 0 || iy < 0 || ix >= s_w || iy >= s_h) return -1;
+    int i = iy * s_w + ix;
+    if (s_prio[i] > P_ROUTE) return -1;
+    return s_prio[i] == P_ROUTE && (s_back[i] == (s_dark ? k_trail_dark : k_trail_light)
+                                    || s_back[i] == (s_dark ? k_again_dark : k_again_light));
+}
+
+#define AHEAD_STEP 6         /* pixels: the colour is chosen again this often */
+#define LEAD_OFF   40        /* pixels away from ridden roads after which the next one is a return, not the road under us */
+typedef struct {
+    bool lead;               /* still on the road we are riding: full blue, ridden before or not */
+    bool over;               /* on a road already ridden */
+    float off;               /* pixels since the last one */
+} ahead_t;
+
+/* A piece of the route still to be ridden, after the ridden part is drawn: full blue, or paler on a road already
+ * ridden that comes back later. It goes by what is on the screen: two lines side by side are two roads. */
+static void draw_ahead(ahead_t *a, float x0, float y0, float x1, float y1, int rw)
+{
+    float dx = x1 - x0, dy = y1 - y0, len = hypotf(dx, dy);
+    if (fmaxf(x0, x1) < -rw || fmaxf(y0, y1) < -rw || fminf(x0, x1) > s_w + rw || fminf(y0, y1) > s_h + rw) {
+        if (a->lead && !a->over && (a->off += len) > LEAD_OFF) a->lead = false;
+        return;
+    }
+    int n = (int)(len / AHEAD_STEP) + 1;
+    float fx = len > 0 ? dx / len * rw : 0, fy = len > 0 ? dy / len * rw : 0;
+    for (int k = 0; k < n; k++) {
+        float t0 = (float)k / n, t1 = (float)(k + 1) / n;
+        float mx = x0 + (t0 + t1) / 2 * dx, my = y0 + (t0 + t1) / 2 * dy;
+        int here = ridden_at(mx, my);
+        if (here == 0) a->over = false;
+        else if (here > 0 && ridden_at(mx + fx, my + fy) > 0) a->over = true;   /* further on too: not just a crossing */
+        a->off = a->over ? 0 : a->off + len / n;
+        if (a->off > LEAD_OFF) a->lead = false;
+        uint16_t c = a->over && !a->lead ? (s_dark ? k_again_dark : k_again_light) : (s_dark ? k_route_dark : k_route_light);
+        draw_line(x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy, c, rw, P_ROUTE);
+    }
+}
+
+/* The route: grey up to `done_m`, blue from there on (draw_ahead). The blue comes later, so it covers the grey. */
+static void draw_route(double cx20, double cy20, uint8_t zoom, double dx, double dy, float done_m)
+{
+    static arrows_t arrows;      /* under s_mtx */
+    const int32_t *x, *y, *ele;
+    const float *cum;
     route_lock();
     size_t n = route_points(&x, &y);
+    route_profile(&cum, &ele);
     float scale = ldexpf(1.0f, (int)zoom - 20);
-    uint16_t c = s_dark ? k_route_dark : k_route_light;
-    int px = 0, py = 0;
+    uint16_t grey = s_dark ? k_trail_dark : k_trail_light;
+    int px = 0, py = 0, rw = route_width(zoom);
     float run = 0;               /* pixels since the last direction arrow */
+    arrows.n = 0;
+    ahead_t ahead = { .lead = true, .over = true };
     for (size_t i = 0; i < n; i++) {
         int sx, sy;
         screen_point(x[i], y[i], cx20, cy20, scale, dx, dy, &sx, &sy);
         if (i && (sx != px || sy != py || i == n - 1)) {
-            int rw = route_width(zoom);
-            draw_line(px, py, sx, sy, RGB(0xff, 0xff, 0xff), rw + 2, P_ROUTE_CASING);
-            draw_line(px, py, sx, sy, c, rw, P_ROUTE);
             float len = hypotf((float)(sx - px), (float)(sy - py));
-            for (float at = 40 - run; len > 0 && at <= len; at += 40) {
-                if (at < 0) continue;
+            float seg = cum[i] - cum[i - 1], t = seg > 0 ? (done_m - cum[i - 1]) / seg : done_m >= cum[i];
+            t = LV_CLAMP(0.0f, t, 1.0f);           /* the part of this piece already ridden */
+            float mx = px + t * (sx - px), my = py + t * (sy - py);
+            draw_line(px, py, sx, sy, RGB(0xff, 0xff, 0xff), rw + 2, P_ROUTE_CASING);
+            if (t > 0) draw_line(px, py, mx, my, grey, rw, P_ROUTE);
+            if (t < 1) draw_ahead(&ahead, mx, my, sx, sy, rw);
+            for (float at = ARROW_STEP - run; len > 0 && at <= len; at += ARROW_STEP) {
+                if (t >= 1 || at < t * len) continue;
                 float ux = (sx - px) / len, uy = (sy - py) / len;
-                int tx = px + (int)lroundf(ux * at), ty = py + (int)lroundf(uy * at);
-                for (int side = -1; side <= 1; side += 2) {   /* chevron pointing forward */
-                    draw_line(tx, ty, tx - (int)lroundf(ux * 3 - side * uy * 3),
-                              ty - (int)lroundf(uy * 3 + side * ux * 3), RGB(0xff, 0xff, 0xff), 1, P_ARROW);
-                }
+                route_arrow(&arrows, px + (int)lroundf(ux * at), py + (int)lroundf(uy * at), ux, uy, rw);
             }
-            run = fmodf(run + len, 40);
+            run = fmodf(run + len, ARROW_STEP);
         }
         px = sx;
         py = sy;
@@ -1084,7 +1169,7 @@ static void draw_back(double cx20, double cy20, uint8_t zoom, double dx, double 
 }
 
 /* The path ridden so far (trail.h), same projection as the route; drawn
- * over the route so the covered part of it turns blue. */
+ * before the route and under it, which shows by itself what is done. */
 static void draw_trail(double cx20, double cy20, uint8_t zoom, double dx, double dy)
 {
     const int32_t *x, *y;
@@ -1096,7 +1181,7 @@ static void draw_trail(double cx20, double cy20, uint8_t zoom, double dx, double
     for (size_t i = 0; i < n; i++) {
         int sx, sy;
         screen_point(x[i], y[i], cx20, cy20, scale, dx, dy, &sx, &sy);
-        if (i && (sx != px || sy != py || i == n - 1)) draw_line(px, py, sx, sy, c, 3, P_OVERLAY);
+        if (i && (sx != px || sy != py || i == n - 1)) draw_line(px, py, sx, sy, c, 3, P_ROUTE_CASING);
         px = sx;
         py = sy;
     }
@@ -1275,9 +1360,10 @@ again:
             }
         }
         uint32_t route_gen = route_generation() + (ov_back_generation() << 16), trail_gen = trail_generation();
-        if (route_loaded()) draw_route(mapfile_lon_to_px(lon, 20), mapfile_lat_to_py(lat, 20), zoom, gcj_dx, gcj_dy);
-        if (route_loaded()) draw_waypoints(mapfile_lon_to_px(lon, 20), mapfile_lat_to_py(lat, 20), zoom, gcj_dx, gcj_dy);
         draw_trail(mapfile_lon_to_px(lon, 20), mapfile_lat_to_py(lat, 20), zoom, gcj_dx, gcj_dy);
+        if (route_loaded()) draw_route(mapfile_lon_to_px(lon, 20), mapfile_lat_to_py(lat, 20), zoom, gcj_dx, gcj_dy,
+                                       route_done_m());
+        if (route_loaded()) draw_waypoints(mapfile_lon_to_px(lon, 20), mapfile_lat_to_py(lat, 20), zoom, gcj_dx, gcj_dy);
         draw_back(mapfile_lon_to_px(lon, 20), mapfile_lat_to_py(lat, 20), zoom, gcj_dx, gcj_dy);
         mapnames_draw(s_back, s_prio, P_ROUTE_CASING, s_dark ? RGB(0xe8, 0xe8, 0xe8) : RGB(0x22, 0x22, 0x22), bg);
         float mx = w / 2.0f, my = h / 2.0f;
