@@ -1,7 +1,7 @@
 /* openvelo: the rider's activities. SPDX-License-Identifier: GPL-3.0-or-later
  * Up to OV_PROFILES_MAX, each of one of OV_TYPES types (road, gravel, MTB, trekking: icon, colour, routing
  * costs). The list is stored in the two-slot state "activities", the current one in "activity" (by id).
- * Each has its own ride pages in openvelo/config/profiles/<id>/screens/. Without a stored list there is one
+ * Each has its own data pages in openvelo/config/pages-<id> (ov_actpages.h). Without a stored list there is one
  * activity per type, with the pause and lap values the settings held before. */
 #pragma once
 #include <stdbool.h>

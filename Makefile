@@ -57,7 +57,7 @@ $(BUILD)/climbdump: test/nav/climbdump.c firmware/components/nav/src/ovclimb.c f
 climb-c-test: $(BUILD)/climbdump
 	python3 -B -I test/nav/test_climb_c.py $(BUILD)/climbdump
 
-CLIMB_SRCS := app/main/ov_climb.c firmware/components/nav/src/ovclimb.c firmware/components/nav/src/ovgpx.c firmware/components/nav/src/ovutil.c firmware/components/core/src/datasource.c sim/shim/shim.c
+CLIMB_SRCS := app/main/ov_climb.c firmware/components/nav/src/ovclimb.c firmware/components/nav/src/ovgpx.c firmware/components/nav/src/ovutil.c sim/shim/shim.c
 $(BUILD)/test_ov_climb: test/app/test_ov_climb.c app/main/ov_climb.h $(CLIMB_SRCS) | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_climb.c $(CLIMB_SRCS) $(LDLIBS) -lm
 

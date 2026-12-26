@@ -62,7 +62,7 @@ commands removed, Wi-Fi credentials not stored, NVS options off. Since then the 
 delete rides and save Wi-Fi networks, both inside `openvelo/`. Current rules in `app/README.md`.
 `ui.c` shows our ride screen first (2026-12-08).
 Mini menu and CC700 Pro key roles (2026-12-08): `main.c`, `ui.c`, `ride.c`, `board_cc700pro.h`. `menu.c`/`menu.h` (c606-oss settings menu) removed 2026-12-11: every screen was redrawn in `ov_pages.c`.
-`ui.c` shows up to ten of our pages, editable box by box (2026-12-08).
+`ui.c` shows up to ten of our pages, editable box by box (2026-12-08; removed 2026-12-26: they were never shown, the data pages cover them).
 
 openvelo changes to `usb_msc.c`: USB descriptor strings; `ov_townsign_stop()` before the card is unmounted, so that the
 background read of the town borders has no file open; `agnss_card_close()` for the

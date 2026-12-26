@@ -29,8 +29,7 @@ int ov_climb_waypoints(const char *gpx_path);
 typedef struct { int32_t lat, lon; char name[OV_WPT_NAME_LEN]; } ov_climb_wpt_t;   /* 1e-7 degrees */
 int ov_climb_wpts(ov_climb_wpt_t out[OV_WPT_MAX]);
 
-/* `along_m` = distance ridden along the route. Returns it in cm and publishes climb.active / distance_remaining /
- * ascent_remaining. on_route == false invalidates them and returns 0. */
+/* `along_m` = distance ridden along the route: the same in cm, kept within the route. 0 without a route or off it. */
 uint32_t ov_climb_at(float along_m, bool on_route);
 
 /* The first climb not yet finished at `along_m` that starts within `within_m` or is going on: its index, else -1. */

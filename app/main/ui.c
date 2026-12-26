@@ -47,7 +47,6 @@
 #include "ov_climbauto.h"
 #include "utc.h"
 #include "route.h"
-#include "ov_ui_priv.h"
 #include "ride.h"
 #include "trip.h"
 #include "tracklog.h"
@@ -57,8 +56,7 @@
 #include "ov_style.h"
 #include "ov_climbpage.h"
 
-#define MAX_PAGES (2 + OV_MAX_PAGES + CFG_PAGES + 1)   /* idle, status, our ride pages, data pages, the climb page */
-/* s_dp_of_page of our ride page n is -1 - n */
+#define MAX_PAGES (2 + CFG_PAGES + 1)   /* idle, status, data pages, the climb page */
 #define HDR_H 28
 #define PAGE_IDLE 0
 #define PAGE_STATUS 1
@@ -160,7 +158,7 @@ static void build_idle(lv_obj_t *scr)
 /* The page showing the map has its cell; any other page lets it go. Each call re-fits it (theme, layout). */
 static bool page_map_rect(int idx, int *x, int *y, int *w, int *h)
 {
-    if (idx < PAGE_FIRST_DATA || idx >= s_npages || s_dp_of_page[idx] < 0) return false;
+    if (idx < PAGE_FIRST_DATA || idx >= s_npages) return false;
     return datapage_map_rect(&s_dp[s_dp_of_page[idx]], x, y, w, h);
 }
 
@@ -245,15 +243,6 @@ static void build_data_pages(lv_obj_t *scr)
     }
     s_npages = PAGE_FIRST_DATA;
 
-    /* our ride pages come first; each has its own status bar */
-    for (int n = 0; n < ov_ride_count(); n++) {
-        int idx = s_npages++;
-        s_pages[idx] = page(scr);
-        s_dp_of_page[idx] = -1 - n;
-        ov_ride_build(n, s_pages[idx], NULL);   /* no settings button on the ride pages */
-        lv_obj_set_hidden(s_pages[idx], true);
-    }
-
     const app_cfg_t *cfg = config_get();
     s_prog_on = prog_wanted();
     for (int p = 0; p < CFG_PAGES; p++) {
@@ -264,7 +253,7 @@ static void build_data_pages(lv_obj_t *scr)
     if (climb_wanted()) s_climb_page = add_data_page(scr, CFG_PAGES, ov_climbpage_get(), "S");   /* last */
     back = -1;   /* the same page under its new number; switched off meanwhile: the first one */
     for (int i = PAGE_FIRST_DATA; i < s_npages; i++) {
-        if (i != s_climb_page && s_dp_of_page[i] >= 0 && (back < 0 || s_dp_of_page[i] == back_dp)) back = i;
+        if (i != s_climb_page && (back < 0 || s_dp_of_page[i] == back_dp)) back = i;
     }
     if (on_climb) s_page_idx = s_climb_page >= 0 ? s_climb_page : back;   /* the callers show it (set_ring) */
     ov_climbauto_pages_rebuilt(&s_climbauto, back);
@@ -356,10 +345,6 @@ static void data_refresh_cb(lv_timer_t *t)
     if (s_page_idx == PAGE_IDLE) {
         home_route_refresh();
     } else if (s_page_idx >= PAGE_FIRST_DATA && s_page_idx < s_npages) {
-        if (s_dp_of_page[s_page_idx] < 0) {
-            ov_ride_refresh(-1 - s_dp_of_page[s_page_idx]);
-            return;
-        }
         datapage_refresh(&s_dp[s_dp_of_page[s_page_idx]]);
         char ses[16];
         fmt_session(ses, sizeof ses);
@@ -432,7 +417,7 @@ static void set_ring(bool keep_page)
         s_ring[s_ring_n++] = PAGE_IDLE;   /* the status page is the diagnostics screen now (Settings > System) */
     } else {
         /* the data pages, the climb page last (it also opens by itself near a climb) */
-        for (int i = PAGE_FIRST_DATA; i < s_npages; i++) if (s_dp_of_page[i] >= 0) s_ring[s_ring_n++] = i;
+        for (int i = PAGE_FIRST_DATA; i < s_npages; i++) s_ring[s_ring_n++] = i;
         if (!s_ring_n) s_ring[s_ring_n++] = PAGE_STATUS;
     }
     int pos = 0;
@@ -1734,7 +1719,7 @@ bool ui_map_visible(void)
 bool ui_turn_cell_visible(void)
 {
     int i = s_page_idx;
-    return !ov_pages_active() && i >= PAGE_FIRST_DATA && i < s_npages && s_dp_of_page[i] >= 0 && datapage_has_turn(&s_dp[s_dp_of_page[i]]);
+    return !ov_pages_active() && i >= PAGE_FIRST_DATA && i < s_npages && datapage_has_turn(&s_dp[s_dp_of_page[i]]);
 }
 
 bool ui_home_free(void)

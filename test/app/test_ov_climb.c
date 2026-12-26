@@ -6,7 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include "datasource.h"
 #include "ov_climb.h"
 
 #define N 401          /* a point every 10 m: 1 km flat, 2 km at 6 %, 1 km down */
@@ -20,13 +19,6 @@ static const char *file(const char *name)
     k ^= 1;
     snprintf(path[k], sizeof path[k], "%s/%s", s_dir, name);
     return path[k];
-}
-
-static double num(ds_id_t id)
-{
-    ds_sample_t s;
-    ds_read(id, &s);
-    return s.state == DS_VALID ? s.value.number : -1;
 }
 
 static void load(int reverse)
@@ -145,10 +137,7 @@ int main(void)
     assert(t->at(t->ctx, t->total_cm, &p) && t->max_elevation_cm >= p.elevation_cm && t->max_elevation_cm >= 30000 && t->max_elevation_cm < 40000);
     assert(t->at(t->ctx, 200000, &p) && p.elevation_cm == 26000 && p.lon >= t->min_lon && p.lon <= t->max_lon);
 
-    assert(ov_climb_at(500, true) == 50000 && num(DS_CLIMB_DISTANCE_REM) < 0);   /* before */
-    ov_climb_at(2000, true);
-    double d = num(DS_CLIMB_DISTANCE_REM), up = num(DS_CLIMB_ASCENT_REM);
-    assert(d > 990 && d < 1010 && up > 58 && up < 61);
+    assert(ov_climb_at(500, true) == 50000 && ov_climb_at(-5, true) == 0);
     ov_climb_info_t ci;                                         /* what the climb page shows */
     assert(ov_climb_info(0, &ci) && ci.before && ci.index == 0 && ci.count == 1 && ci.category == 1);   /* +120 m: Cat. 4 */
     assert(ci.to_start_m > 900 && ci.to_start_m < 1100 && ci.left_m > 1900 && ci.left_m < 2100 && !ci.have_grade);
@@ -157,9 +146,7 @@ int main(void)
     assert(ci.have_up && ci.up_m > 58 && ci.up_m < 61 && ci.have_grade && ci.grade_pct > 5.9 && ci.grade_pct < 6.1);
     assert(ov_climb_info(2990, &ci) && !ci.have_grade && ci.left_m < 20);   /* the last 20 m: no gradient */
     assert(!ov_climb_info(3100, &ci) && !ov_climb_info(-1, &ci));          /* nothing ahead after the top */
-    ov_climb_at(2000, false);                                   /* off the route */
-    assert(num(DS_CLIMB_DISTANCE_REM) < 0 && num(DS_CLIMB_ASCENT_REM) < 0);
-    assert(ov_climb_at(9999, true) == 400000);
+    assert(ov_climb_at(2000, false) == 0 && ov_climb_at(9999, true) == 400000);   /* off the route; past its end */
 
     ov_climb_keep_gain(11000);                                  /* the user filter: +120 m stays above 110 m, goes below 130 m */
     assert(ov_climb_track()->climb_count == 1);

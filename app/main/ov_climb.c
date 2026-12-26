@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
-#include "datasource.h"
 #include "ov_climb.h"
 #include "ovclimb.h"
 #include "ovgpx.h"
@@ -190,7 +189,6 @@ int ov_climb_wpts(ov_climb_wpt_t out[OV_WPT_MAX])
 bool ov_climb_load(const int32_t *x20, const int32_t *y20, const float *cum_m, const int32_t *ele_cm, size_t n)
 {
     unload();
-    ov_climb_at(0, false);
     if (n < 2) return false;
     s_dist = malloc(n * sizeof *s_dist);
     s_ele = malloc(n * sizeof *s_ele);
@@ -248,34 +246,11 @@ void ov_climb_keep_gain(uint32_t min_ascent_cm)
     s_track.climb_count = kept;
 }
 
-static void nothing(void)
-{
-    ds_invalidate(DS_CLIMB_ACTIVE);
-    ds_invalidate(DS_CLIMB_DISTANCE_REM);
-    ds_invalidate(DS_CLIMB_ASCENT_REM);
-}
-
 uint32_t ov_climb_at(float along_m, bool on_route)
 {
-    nothing();
     if (!s_n || !on_route) return 0;
     float cm = along_m * 100.0f;
-    uint32_t here = cm <= 0 ? 0 : cm >= (float)s_track.total_cm ? s_track.total_cm : (uint32_t)cm;
-    ds_publish_bool(DS_CLIMB_ACTIVE, false);
-    for (uint32_t i = 0; i < s_track.climb_count; i++) {
-        const ovr_climb_t *c = &s_climbs[i];
-        if (c->end_distance_cm <= here) continue;
-        ov_point_t p, top;
-        if (c->start_distance_cm > here || !at(NULL, here, &p) || !at(NULL, c->end_distance_cm, &top)
-            || p.elevation_cm == OV_ELE_UNKNOWN || top.elevation_cm == OV_ELE_UNKNOWN)
-            break;
-        ds_publish_bool(DS_CLIMB_ACTIVE, true);
-        ds_publish_number(DS_CLIMB_DISTANCE_REM, (c->end_distance_cm - here) / 100.0);
-        ds_publish_number(DS_CLIMB_ASCENT_REM,
-                          top.elevation_cm > p.elevation_cm ? (top.elevation_cm - p.elevation_cm) / 100.0 : 0);
-        break;
-    }
-    return here;
+    return cm <= 0 ? 0 : cm >= (float)s_track.total_cm ? s_track.total_cm : (uint32_t)cm;
 }
 
 int ov_climb_near(float along_m, float within_m)
