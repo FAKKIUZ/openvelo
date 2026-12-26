@@ -38,7 +38,7 @@ Tap a ride for its details: the track on the map, then one card per topic (summa
 
 ## Maps and navigation
 
-Maps: see [maps.md](maps.md). The map page shows your position, your track and the loaded route.
+Maps: see [maps.md](maps.md). The map page shows your position, your track and the loaded route. *(After version 0.3.0; not yet tried on the device)* With the map turned in the direction of travel, your position is drawn three quarters of the way down, to show more road ahead; with north up it stays in the middle. Tap the compass to switch between the two.
 
 | Day | Night |
 |:--:|:--:|
