@@ -308,7 +308,8 @@ backwards-page-test:
 	sh sim/app/build.sh
 	python3 -B sim/app/backwards_page_test.py
 
-# the elevation chart on the page of a route and of a ride, in the firmware simulator (about 40 seconds)
+# the page of a route and of a ride (elevation chart, file that cannot be read) and the choice of a route for an activity,
+# in the firmware simulator (about a minute)
 elev-page-test:
 	sh sim/app/build.sh
 	python3 -B sim/app/elev_page_test.py

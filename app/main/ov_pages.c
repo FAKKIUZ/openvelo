@@ -1159,14 +1159,8 @@ static void route_open_detail_async(void *u) { push(route_detail_build, (int)(in
 
 static void route_tap_browse(int i) { lv_async_call(route_open_detail_async, (void *)(intptr_t)i); }
 
-static void route_pick_async(void *u)
-{
-    int i = (int)(intptr_t)u;
-    load_route(i >= s_nroutes ? NULL : s_routes[i], false);
-    pop();
-}
-
-static void route_tap_select(int i) { lv_async_call(route_pick_async, (void *)(intptr_t)i); }
+static void route_none_async(void *u) { (void)u; load_route(NULL, false); pop(); }
+static void route_tap_none(int i) { (void)i; lv_async_call(route_none_async, NULL); }
 
 /* receiving from the phone: its own network, a QR to join, then a web page for routes, names and Wi-Fi ---------- */
 static lv_obj_t *s_rx_qr, *s_rx_text, *s_rx_steps;
@@ -1280,7 +1274,7 @@ static void receive_done_async(void *u)
         if (!strcmp(s_routes[i], s_rx_loaded)) { route_open_detail_async((void *)(intptr_t)i); break; }
 }
 
-static bool s_in_ride;   /* routes opened from the pause page: detail applies instead of starting */
+static int s_routes_mode;   /* of the list below the route page (see routes_build): says what the button of that page does */
 
 /* length and climb of each route for the list: read one file at a time in the background and remembered by name */
 #define SPARK_N 24
@@ -1412,7 +1406,7 @@ static void routes_close(void)
 static void routes_build(lv_obj_t *root, int mode)   /* 0 browse, 1 choose for a new ride, 2 change during a ride */
 {
     int select = mode == 1;
-    s_in_ride = mode == 2;
+    s_routes_mode = mode;
     s_ud_n = 0;
     routes_close();
     title_bar(root, mode ? "Scegli percorso" : "Percorsi");
@@ -1433,7 +1427,7 @@ static void routes_build(lv_obj_t *root, int mode)   /* 0 browse, 1 choose for a
     }
     if (!select) pinned_button(root, B_MAIN, &ov_icon_phone_22, "Ricevi dal telefono", receive_cb, NULL);
     else {
-        lv_obj_t *card = swipe_row(list, ROW_H, route_tap_select, NULL, 999, NULL);   /* 999 = none */
+        lv_obj_t *card = swipe_row(list, ROW_H, route_tap_none, NULL, 0, NULL);
         card_text(card, "Nessun percorso", NULL, NULL);
     }
     if (s_nroutes) {
@@ -1455,7 +1449,7 @@ static void routes_build(lv_obj_t *root, int mode)   /* 0 browse, 1 choose for a
         }
         bool cur = route_loaded() && !strcmp(s_routes[i], config_get()->route);
         lv_obj_t *scr;
-        lv_obj_t *card = swipe_row(list, ROW_H2, select ? route_tap_select : route_tap_browse, mode == 0 && !vendor ? route_del : NULL, i, &scr);
+        lv_obj_t *card = swipe_row(list, ROW_H2, route_tap_browse, mode == 0 && !vendor ? route_del : NULL, i, &scr);
         rstat_t *rs = rstat_find(s_routes[i]);
         char txt[40];
         if (rs) rstat_text(rs, txt, sizeof txt);
@@ -1585,7 +1579,7 @@ static void rev_cb(lv_event_t *e)
 static void choose_async(void *u) { push(route_choose_build, (int)(intptr_t)u, NULL, NULL); }
 static void route_start_cb(lv_event_t *e) { lv_async_call(choose_async, lv_event_get_user_data(e)); }
 
-static void apply_async(void *u)   /* reload the route (reversed or not) into the running ride */
+static void apply_async(void *u)   /* the route, reversed or not, for the running ride or the one to start; back to the page below the list */
 {
     load_route(s_routes[(int)(intptr_t)u], s_rev);
     pop();
@@ -1784,8 +1778,6 @@ static void route_detail_build(lv_obj_t *root, int idx)
     title_bar(root, name);
     s_mk_first = s_mk_last = s_up_lbl = s_down_lbl = s_elev = NULL;
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H - PIN_H);
-    if (s_in_ride) pinned_button(root, B_MAIN, &ov_icon_route_17, "Applica", route_apply_cb, (void *)(intptr_t)idx);
-    else pinned_button(root, B_MAIN, &ov_icon_play_22, "Inizia", route_start_cb, (void *)(intptr_t)idx);
     s_rev = route_loaded() && config_get()->route_reverse && !strcmp(config_get()->route, s_routes[idx]);
     lv_obj_set_style_pad_row(list, GAP_XS, 0);
 
@@ -1851,7 +1843,11 @@ static void route_detail_build(lv_obj_t *root, int idx)
         snprintf(s_down_txt, sizeof s_down_txt, "%s", ele[2].v);
         ride_block(list, NULL, sum, 2, true);
         ride_block(list, "Elevazione", ele, 3, false);
-    } else {
+        if (s_routes_mode == 1) pinned_button(root, B_MAIN, &ov_icon_route_17, "Usa percorso", route_apply_cb, (void *)(intptr_t)idx);
+        else if (s_routes_mode == 2) pinned_button(root, B_MAIN, &ov_icon_route_17, "Applica", route_apply_cb, (void *)(intptr_t)idx);
+        else pinned_button(root, B_MAIN, &ov_icon_play_22, "Inizia", route_start_cb, (void *)(intptr_t)idx);
+    } else {   /* no button: using it would only drop the route in use; nothing to turn round either */
+        lv_obj_delete(rr);
         lv_obj_t *e = lbl(box, &lv_font_montserrat_12, &theme_st_muted);
         lv_label_set_text(e, "Percorso non leggibile");
         lv_obj_center(e);

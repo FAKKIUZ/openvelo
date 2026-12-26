@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Opens the page of a route and of a ride in the firmware simulator: the elevation chart under the map, turned round by the switch.
+"""Opens the page of a route and of a ride in the firmware simulator: the elevation chart under the map, turned round by the switch;
+and the choice of a route for an activity, which goes through that page.
 
     make elev-page-test      (builds build/appsim first; not part of `make check`)
 
@@ -14,6 +15,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import guide_shots as g
 import phone_page_test as p
+from download_key_test import RIDE, riding
 
 ROUTES, HISTORY = 95, 205                              # rows of Home, scrolled to its end
 
@@ -39,13 +41,17 @@ class Sim(p.Sim):
         self.p = subprocess.Popen([os.path.join(g.APP, "sim_app"), self.tmp.name, track], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=g.ROOT)
 
-    def open(self, home_row, row):                     # from the first start to the page of a route or ride
+    def home(self):                                    # from the first start to Home
         self.cmd("v 0")
         self.cmd("t 1")
         self.wait(50)                                  # boot screen
         self.english()
         for _ in range(2):                             # Next, Next: Home
             self.tap(120, 282)
+        p.at_rest(self)
+
+    def open(self, home_row, row):                     # from the first start to the page of a route or ride
+        self.home()
         self.drag(120, 280, 120, 60)
         p.at_rest(self)
         self.tap(120, home_row)
@@ -103,6 +109,79 @@ def ride(s):
     assert min(chart(s.step())) > 0, "no chart"
 
 
+def from_activity(s):                                  # the route of an activity: its page first, then "Use route"
+    def tap(x, y):
+        s.tap(x, y)
+        p.at_rest(s)
+        return s.step()
+
+    def chosen(raw): return blue(raw, 120, 152)        # the border of the only route of the list
+
+    ROUTE, FIRST, BACK, USE = (120, 160), (100, 180), (20, 48), (120, 283)
+    s.home()
+    tap(120, 150)                                      # the first activity
+    assert not chosen(tap(*ROUTE)), "a route in use at the start"
+    assert blue(tap(*FIRST), 30, 283), "the page of the route did not open"
+    assert not chosen(tap(*BACK)), "only looking at a route must not choose it"
+    tap(*FIRST)
+    s.scroll()
+    tap(198, switch(s.step()))
+    raw = tap(*USE)
+    assert blue(raw, 120, 32), "not back on the page of the activity"
+    assert chosen(tap(*ROUTE)), "the route is not in use"
+    tap(*FIRST)
+    s.scroll()
+    h = chart(s.step())
+    assert h[0] > h[-1] + 25, "not used in reverse: %s" % h
+    tap(*BACK)
+    assert blue(tap(120, 97), 120, 32), "No route: not back on the page of the activity"
+    assert not chosen(tap(*ROUTE)), "No route: still in use"
+
+
+def spoil(s):
+    with open(os.path.join(s.tmp.name, "openvelo/routes/climb.gpx"), "w") as f:
+        f.write("not a route")
+
+
+def only_message(s):                                   # the page of a file that cannot be read: no button and no switch
+    p.at_rest(s)
+    raw = s.step()
+    assert sum(g.px(raw, x, y)[0] < 25 for y in range(120, 140) for x in range(40, 200)) > 40, "no message"
+    assert not blue(raw, 30, 283), "a button"
+    assert g.px(raw, 30, 208) == g.px(raw, 30, 245), "the switch"
+    s.tap(120, 283)                                    # where the button would be
+    p.at_rest(s)
+    assert s.step()[g.W * 28 * 2:] == raw[g.W * 28 * 2:], "the page changed"
+
+
+def unreadable_activity(s):
+    spoil(s)
+    s.home()
+    for x, y in ((120, 150), (120, 160), (100, 180)):  # the first activity, Route, the only one
+        s.tap(x, y)
+        p.at_rest(s)
+    only_message(s)
+
+
+def unreadable_routes(s):
+    spoil(s)
+    s.open(ROUTES, 124)
+    only_message(s)
+
+
+def unreadable_pause(s):
+    spoil(s)
+    s.home()
+    s.cmd(RIDE)
+    s.until("the ride", riding, 60)
+    s.cmd(RIDE)
+    s.until("the pause page", lambda r: p.red(r, 64, 114) > 20, 30)
+    for x, y in ((63, 165), (100, 124)):               # Route, the only one
+        s.tap(x, y)
+        p.at_rest(s)
+    only_message(s)
+
+
 def run(case, bad):
     s = Sim(case is not no_elevation)
     try:
@@ -117,5 +196,6 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    g.together(run, [(c,) for c in (route, no_elevation, ride)], bad)
+    g.together(run, [(c,) for c in (route, no_elevation, ride, from_activity, unreadable_activity,
+                                     unreadable_routes, unreadable_pause)], bad)
     sys.exit("\n".join(bad) if bad else 0)
