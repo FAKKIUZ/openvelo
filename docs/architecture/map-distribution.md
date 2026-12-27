@@ -34,7 +34,7 @@ europe/<country>/<country>/<country>.ovroads, .ovtowns
              {"name": "lombardia.ovroads", "size": 1, "sha256": "..."}]}]}
 ```
 
-The same tree continues under `asia/` and `north-america/`; in the United States the folder above the areas is a part of the country (`us-west`, `us-midwest`, `us-northeast`, `us-south`), not the country.
+The same tree continues under `asia/`, `north-america/` and `oceania/`; in the United States the folder above the areas is a part of the country (`us-west`, `us-midwest`, `us-northeast`, `us-south`), not the country. In `oceania/` it is `australia` or `pacific` (island areas of several countries).
 
 `path` is relative to `openvelo/maps/`. Asset names are unique within a release. A file needs a download when its `sha256` differs from the installed one.
 
