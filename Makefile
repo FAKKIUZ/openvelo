@@ -70,9 +70,11 @@ $(BUILD)/test_ov_recover: test/app/test_ov_recover.c app/main/ov_recover.c app/m
 recover-test: $(BUILD)/test_ov_recover
 	$(BUILD)/test_ov_recover
 
-# does tools/perf/perf-probes.patch still apply? (not part of `make test`: it is a development tool)
+# do the probe patches in tools/perf/ still apply, each by itself? (not part of `make test`: they are development tools)
 perf-patch-check:
 	git apply --check tools/perf/perf-probes.patch
+	git apply --check tools/perf/battery-probes.patch
+	python3 -B -I tools/perf/battery_report.py --selftest
 
 size-test:
 	python3 -B -I test/app/test_size_tool.py

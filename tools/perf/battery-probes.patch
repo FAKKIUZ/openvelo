@@ -1,0 +1,327 @@
+diff --git a/app/main/CMakeLists.txt b/app/main/CMakeLists.txt
+index faa856c..a0f74e3 100644
+--- a/app/main/CMakeLists.txt
++++ b/app/main/CMakeLists.txt
+@@ -6,7 +6,7 @@ endif()
+ # openvelo: our screens and what they need, shared with the PC preview
+ set(OV "${CMAKE_CURRENT_LIST_DIR}/../../firmware/components")
+ idf_component_register(
+-    SRCS "main.c" "lcd.c" "backlight.c" "nrf_link.c" "ui_port.c" "ui.c" "gps.c" "sdcard.c" "tracklog.c" "fit.c" "utc.c" "usb_msc.c" "touch.c" "ant.c" "sensor_list.c" "stats.c" "units.c" "fields.c" "config.c" "datapage.c" "ov_cell.c" "devcon.c" "theme.c" "ride.c" "trip.c" "mapfile.c" "mapview.c" "mapnames.c" "route.c" "trail.c" "sun.c" "fitread.c" "history.c" "health.c" "shifting.c" "dbglog.c" "wifi_aid.c" "ov_slot.c" "ov_store.c" "ov_ride.c" "ov_climb.c" "ov_profile.c" "ov_actpages.c" "ov_climbpage.c" "ov_grid.c" "ov_fieldfmt.c" "ov_towns.c" "ov_townsign.c" "ov_turns.c" "ov_nav.c" "ov_turncell.c" "ov_router.c" "ov_back.c" "ov_recover.c" "ov_totals.c" "ov_totcache.c" "ov_goal.c" "ov_beep.c" "ov_upload.c" "ov_keys.c" "ov_keyflow.c" "ov_form.c" "ov_t9.c" "ov_scan.c" "ov_calib.c" "ov_tr.c" "ov_wifi.c" "ov_wifi_store.c" "ov_upload_name.c" "ov_mapfiles.c" "ov_mapdl.c" "ov_mapdl_esp.c" "ov_mapnet.c" "ov_sha256.c" "ov_update.c" "ov_update_sig.c" "ov_update_write.c" "ov_update_flash.c" "ov_home.c" "ov_bikes.c" "ov_autobl.c" "ov_pages.c" "ov_lock.c" "ov_power.c" "ov_icons.c" "ov_lvmem.c" "ov_button.c" "ov_notify.c" "ov_notify_wire.c" "ov_bt.c" "ov_conn.c" "ov_conn_esp.c" "ov_net.c" "ov_net_esp.c" "ov_netkeep.c" "ov_netkeep_esp.c" "ov_autosync.c" "ov_autosync_esp.c" "ov_newver.c" "ov_clock.c" "ov_vroute.c" "ov_boot.c" "ov_season.c" "ov_climbauto.c" "ov_eta.c" "ov_hist.c" "ov_zonebar.c" "ov_graph.c" ${OV_BLE_SRCS}
++    SRCS "main.c" "lcd.c" "backlight.c" "nrf_link.c" "ui_port.c" "ui.c" "gps.c" "sdcard.c" "tracklog.c" "fit.c" "utc.c" "usb_msc.c" "touch.c" "ant.c" "sensor_list.c" "stats.c" "units.c" "fields.c" "config.c" "datapage.c" "ov_cell.c" "devcon.c" "theme.c" "ride.c" "trip.c" "mapfile.c" "mapview.c" "mapnames.c" "route.c" "trail.c" "sun.c" "fitread.c" "history.c" "health.c" "shifting.c" "dbglog.c" "wifi_aid.c" "ov_slot.c" "ov_store.c" "ov_ride.c" "ov_climb.c" "ov_profile.c" "ov_actpages.c" "ov_climbpage.c" "ov_grid.c" "ov_fieldfmt.c" "ov_towns.c" "ov_townsign.c" "ov_turns.c" "ov_nav.c" "ov_turncell.c" "ov_router.c" "ov_back.c" "ov_recover.c" "ov_totals.c" "ov_totcache.c" "ov_goal.c" "ov_beep.c" "ov_upload.c" "ov_keys.c" "ov_keyflow.c" "ov_form.c" "ov_t9.c" "ov_scan.c" "ov_calib.c" "ov_tr.c" "ov_wifi.c" "ov_wifi_store.c" "ov_upload_name.c" "ov_mapfiles.c" "ov_mapdl.c" "ov_mapdl_esp.c" "ov_mapnet.c" "ov_sha256.c" "ov_update.c" "ov_update_sig.c" "ov_update_write.c" "ov_update_flash.c" "ov_home.c" "ov_bikes.c" "ov_autobl.c" "ov_pages.c" "ov_lock.c" "ov_power.c" "ov_icons.c" "ov_lvmem.c" "ov_button.c" "ov_notify.c" "ov_notify_wire.c" "ov_bt.c" "ov_conn.c" "ov_conn_esp.c" "ov_net.c" "ov_net_esp.c" "ov_netkeep.c" "ov_netkeep_esp.c" "ov_autosync.c" "ov_autosync_esp.c" "ov_newver.c" "ov_clock.c" "ov_vroute.c" "ov_boot.c" "ov_season.c" "ov_climbauto.c" "ov_eta.c" "ov_hist.c" "ov_zonebar.c" "ov_graph.c" "ov_batprobe.c" ${OV_BLE_SRCS}
+          "${OV}/ui_engine/src/ov_screen.c" "${OV}/ui_engine/src/ov_style.c" "${OV}/ui_engine/src/ov_mini.c" "${OV}/ui_engine/src/ov_theme.c"
+          "${OV}/ui_engine/src/ov_glyph.c" "${OV}/ui_engine/src/ov_fonts.c"
+          "${OV}/core/src/datasource.c" "${OV}/nav/src/ovclimb.c" "${OV}/nav/src/ovgpx.c" "${OV}/nav/src/ovutil.c" "gps_aid_protocol.c"
+diff --git a/app/main/gps.c b/app/main/gps.c
+index 4fcee6a..c2b5880 100644
+--- a/app/main/gps.c
++++ b/app/main/gps.c
+@@ -25,6 +25,7 @@
+ 
+ #include "board.h"
+ #include "gps.h"
++#include "ov_batprobe.h"
+ #include "gps_aid_protocol.h"
+ #include "epo.h"
+ 
+@@ -165,6 +166,7 @@ static void parse(char *line, size_t n)
+     s_fix.last_rx_ms = esp_timer_get_time() / 1000;
+ 
+     if (!strcmp(type, "RMC") && nf >= 10) {
++        batprobe_rmc();
+         /* 1 time, 2 status, 3 lat, 4 N/S, 5 lon, 6 E/W, 7 sog kn, 8 cog, 9 date */
+         if (strlen(f[1]) >= 6) {
+             s_fix.hh = (f[1][0] - '0') * 10 + f[1][1] - '0';
+diff --git a/app/main/main.c b/app/main/main.c
+index 1cc4c48..9ad1881 100644
+--- a/app/main/main.c
++++ b/app/main/main.c
+@@ -16,6 +16,7 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include "ov_beep.h"
++#include "ov_batprobe.h"
+ #include "ov_boot.h"
+ #include "ov_clock.h"
+ #include "freertos/FreeRTOS.h"
+@@ -143,6 +144,7 @@ static void enter_usb_mode(void)
+ static void power_off(void)
+ {
+     ESP_LOGI(TAG, "power off");
++    batprobe_stop();
+     bool ui_ok = ui_lock_for(1000);   /* a stuck screen must not keep the unit on */
+     if (ui_ok) {
+         ov_pages_save_now();
+@@ -178,6 +180,7 @@ static void bt_apply(void)
+ static void restart_unit(void)
+ {
+     ESP_LOGI(TAG, "restart");
++    batprobe_stop();
+     ov_pages_save_now();
+     ui_show_restarting();   /* closing a download can take 2 s, with the screen still */
+     ov_beep_alert(OV_TONE_POWER_OFF);
+@@ -338,6 +341,7 @@ static void on_frame(const uint8_t *f, size_t len, void *ctx)
+         ui_set_battery(p[6], p[4] | (p[5] << 8));
+         stats_update(STAT_BATTERY, p[4] | (p[5] << 8));
+         fields_set_battery_pct(p[6]);
++        batprobe_battery(p[6], p[4] | (p[5] << 8));
+     } else if (cmd == NRF_CMD_SYS && p[0] == 0xF0 && p[1] == 0x02) {
+         /* 1-byte status: 0 with the cable in (seen on the unit: 0 with the USB cable, non-zero on the battery) */
+         static int last = -1;
+@@ -346,6 +350,7 @@ static void on_frame(const uint8_t *f, size_t len, void *ctx)
+             last = p[2];
+         }
+         ui_set_charging(p[2] == 0);
++        batprobe_cable(p[2] == 0);
+     } else if (cmd == 0x00 && p[0] == 0x53) {
+         utc_set_rtc(p[2], p[3], p[4], p[5], p[6], p[7]);   /* nRF RTC: ss mm hh dd MM yy, UTC */
+     } else if (cmd == NRF_CMD_SYS && p[0] == 0xF1 && p[1] == 0x03) {
+@@ -518,6 +523,7 @@ void app_main(void)
+             ant_get(&v);
+             ui_set_sensors(&v, ch, nch);
+         }
++        batprobe_tick(s_bl_pct);
+         vTaskDelay(pdMS_TO_TICKS(1000));
+     }
+ }
+diff --git a/app/main/mapview.c b/app/main/mapview.c
+index fe7fb74..1441b74 100644
+--- a/app/main/mapview.c
++++ b/app/main/mapview.c
+@@ -26,6 +26,7 @@
+ #include "mapfile.h"
+ #include "ov_icons.h"
+ #include "mapview.h"
++#include "ov_batprobe.h"
+ #include "ov_mapfiles.h"
+ #include "ov_icons.h"
+ #include "ov_icons.h"
+@@ -1429,6 +1430,7 @@ again:
+         draw_marker_compass(heading, heading_up, mx, my);
+         int ms = (int)((esp_timer_get_time() - t0) / 1000);
+         xSemaphoreGive(s_mtx);
++        batprobe_render(ms);
+ 
+         ui_lock();
+         if (s_front && w == s_w && h == s_h) {   /* the area may have been resized meanwhile */
+diff --git a/app/main/ov_batprobe.c b/app/main/ov_batprobe.c
+new file mode 100644
+index 0000000..e47c1c2
+--- /dev/null
++++ b/app/main/ov_batprobe.c
+@@ -0,0 +1,163 @@
++/* openvelo: see ov_batprobe.h. No position, name or network in the file. SPDX-License-Identifier: GPL-3.0-or-later */
++#include <dirent.h>
++#include <fcntl.h>
++#include <stdatomic.h>
++#include <stdio.h>
++#include <string.h>
++#include <unistd.h>
++#include "freertos/FreeRTOS.h"
++#include "freertos/task.h"
++#include "esp_app_desc.h"
++#include "esp_heap_caps.h"
++#include "esp_log.h"
++#include "esp_timer.h"
++#include "ant.h"
++#include "config.h"
++#include "gps.h"
++#include "ov_autobl.h"
++#include "ov_batprobe.h"
++#include "ov_conn.h"
++#include "ov_net.h"
++#include "ov_power.h"
++#include "ov_store.h"
++#include "ride.h"
++#include "ui.h"
++#include "ui_port.h"
++#include "usb_msc.h"
++#include "utc.h"
++
++static const char *TAG = "batprobe";
++#define PERIOD_US 60000000LL
++#define FILES_MAX 999
++
++static atomic_uint s_pct, s_mv, s_rmc, s_renders, s_render_ms, s_ui_us;
++static atomic_int s_cable = -1;   /* -1: not told yet */
++static atomic_bool s_stopped;
++
++void batprobe_battery(uint8_t pct, uint16_t mv) { atomic_store(&s_pct, pct); atomic_store(&s_mv, mv); }
++void batprobe_cable(bool in) { atomic_store(&s_cable, in); }
++void batprobe_rmc(void) { atomic_fetch_add(&s_rmc, 1); }
++void batprobe_render(uint32_t ms) { atomic_fetch_add(&s_renders, 1); atomic_fetch_add(&s_render_ms, ms); }
++void batprobe_ui(uint32_t us) { atomic_fetch_add(&s_ui_us, us); }
++void batprobe_stop(void) { atomic_store(&s_stopped, true); }
++
++/* What is sampled at each tick and written as an average or a share of the minute. */
++static struct {
++    unsigned n, bl, off, map, riding, paused, bt_link, wifi_on, wifi_link, fix, ant_live, ant_search;
++} s;
++
++static char s_path[64];
++
++/* A new file for each start: battery-001.csv, -002... An existing one is never touched. One pass over the folder: the
++ * interface waits meanwhile. */
++static bool new_file(void)
++{
++    if (!ov_store_dir(OV_LOGS_DIR)) return false;
++    DIR *d = opendir(OV_LOGS_DIR);
++    if (!d) return false;
++    int max = 0;
++    for (struct dirent *e; (e = readdir(d)) != NULL;) {
++        int i;
++        if (sscanf(e->d_name, "battery-%3d.csv", &i) == 1 && i > max) max = i;
++    }
++    closedir(d);
++    if (max >= FILES_MAX) return false;
++    char path[sizeof s_path];
++    snprintf(path, sizeof path, OV_LOGS_DIR "/battery-%03d.csv", max + 1);
++    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
++    if (fd < 0) return false;
++    static char head[512];   /* off the stack of the main task */
++    int n = snprintf(head, sizeof head, "# openvelo battery probe 2, firmware %s %s\n"
++        "up_s,utc,mv,pct,cable,bl_avg,bl_auto,light,off_pct,map_pct,riding_pct,paused_pct,renders,render_ms,ui_ms,"
++        "idle0_pct,idle1_pct,wifi_on_pct,wifi_link_pct,bt_on,bt_link_pct,fix_pct,sats,rmc,ant_live,ant_search,write_ms,ram_free,ram_min\n",
++        esp_app_get_description()->version, esp_app_get_elf_sha256_str());
++    bool ok = write(fd, head, n) == n;
++    if (close(fd) != 0) ok = false;
++    if (ok) strcpy(s_path, path);
++    return ok;
++}
++
++static void sample(uint8_t backlight_pct)
++{
++    ride_mode_t mode = ride_mode();
++    bool off = ov_power_asleep();
++    gps_fix_t fix;
++    gps_get(&fix);
++    s.n++;
++    s.bl += off ? 0 : backlight_pct;
++    s.off += off;
++    ui_lock();
++    s.map += ui_map_visible();
++    ui_unlock();
++    s.riding += mode == RIDE_RIDING;
++    s.paused += mode == RIDE_PAUSED;
++    s.bt_link += ov_conn_bt(true) == OV_CONN_FULL;
++    s.wifi_on += ov_net_user() != OV_NET_FREE;
++    s.wifi_link += ov_net_sta_linked();
++    s.fix += fix.valid && (uint32_t)(esp_timer_get_time() / 1000) - fix.last_rx_ms < 3000;
++    size_t nch;
++    const ant_channel_t *ch = ant_channels(&nch);
++    for (size_t i = 0; i < nch; i++) {
++        s.ant_live += ch[i].state == ANT_ST_CONNECTED;
++        s.ant_search += ch[i].state == ANT_ST_SEARCHING || ch[i].state == ANT_ST_TIMEOUT;
++    }
++}
++
++static unsigned share(unsigned n) { return (n * 100 + s.n / 2) / s.n; }
++
++void batprobe_tick(uint8_t backlight_pct)
++{
++    static int64_t last;
++    static uint32_t idle_last[2];
++    static unsigned write_ms;   /* how long the interface waited for the previous line */
++    int64_t now = esp_timer_get_time();
++    if (!last) {
++        last = now;
++        for (int c = 0; c < 2; c++) idle_last[c] = (uint32_t)ulTaskGetIdleRunTimeCounterForCore(c);
++    }
++    if (atomic_load(&s_stopped)) return;
++    sample(backlight_pct);
++    if (now - last < PERIOD_US) return;
++
++    float us = (float)(now - last);
++    unsigned idle[2];
++    for (int c = 0; c < 2; c++) {
++        uint32_t t = (uint32_t)ulTaskGetIdleRunTimeCounterForCore(c);   /* wraps after 71 min: the difference holds */
++        idle[c] = (unsigned)((float)(uint32_t)(t - idle_last[c]) * 100 / us + 0.5f);
++        idle_last[c] = t;
++    }
++    last = now;
++    gps_fix_t fix;
++    gps_get(&fix);
++    uint32_t light, utc;
++    uint16_t reading;
++    ov_autobl_last(&light, &reading);
++    char when[12] = "";
++    if (utc_now(&utc)) snprintf(when, sizeof when, "%lu", (unsigned long)utc);
++    const app_cfg_t *c = config_get();
++    static char line[256];
++    unsigned renders = atomic_exchange(&s_renders, 0), render_ms = atomic_exchange(&s_render_ms, 0),
++             ui_us = atomic_exchange(&s_ui_us, 0), rmc = atomic_exchange(&s_rmc, 0);
++    int n = snprintf(line, sizeof line,
++        "%lu,%s,%u,%u,%d,%u,%u,%lu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.1f,%.1f,%u,%u,%u\n",
++        (unsigned long)(now / 1000000), when, atomic_load(&s_mv), atomic_load(&s_pct), atomic_load(&s_cable),
++        (s.bl + s.n / 2) / s.n, c->backlight_auto, (unsigned long)light, share(s.off), share(s.map), share(s.riding), share(s.paused),
++        renders, render_ms, ui_us / 1000, idle[0], idle[1], share(s.wifi_on), share(s.wifi_link), c->bt_on, share(s.bt_link),
++        share(s.fix), fix.sats_used, rmc, (double)s.ant_live / s.n, (double)s.ant_search / s.n, write_ms,
++        (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
++    memset(&s, 0, sizeof s);
++    if (n <= 0 || n >= (int)sizeof line) return;
++
++    /* The USB disk, the power off and the restart start in the LVGL task: with its lock none of them can close the
++     * card in the middle of a line. */
++    ui_lock();
++    int64_t t0 = esp_timer_get_time();
++    if (!atomic_load(&s_stopped) && !usb_msc_active() && ov_store_ready() && (s_path[0] || new_file())) {
++        int fd = open(s_path, O_WRONLY | O_APPEND);
++        bool ok = fd >= 0 && write(fd, line, n) == n;
++        if (fd >= 0 && close(fd) != 0) ok = false;
++        if (!ok) ESP_LOGW(TAG, "line not written");
++    }
++    write_ms = (unsigned)((esp_timer_get_time() - t0) / 1000);
++    ui_unlock();
++}
+diff --git a/app/main/ov_batprobe.h b/app/main/ov_batprobe.h
+new file mode 100644
+index 0000000..ddb2c8d
+--- /dev/null
++++ b/app/main/ov_batprobe.h
+@@ -0,0 +1,13 @@
++/* openvelo: battery probe, one CSV line a minute in openvelo/logs/. MEASUREMENT BUILDS ONLY: never in a release.
++ * tools/perf/README.md. SPDX-License-Identifier: GPL-3.0-or-later */
++#pragma once
++#include <stdbool.h>
++#include <stdint.h>
++
++void batprobe_battery(uint8_t pct, uint16_t mv);   /* nRF task: the last reading */
++void batprobe_cable(bool in);
++void batprobe_rmc(void);                           /* GPS task: one RMC sentence */
++void batprobe_render(uint32_t ms);                 /* map task: one finished render */
++void batprobe_ui(uint32_t us);                     /* LVGL task: time inside lv_timer_handler() */
++void batprobe_tick(uint8_t backlight_pct);         /* main loop, about once a second */
++void batprobe_stop(void);                          /* power off or restart: nothing more is written */
+diff --git a/app/main/ui_port.c b/app/main/ui_port.c
+index e1da4fd..8db2f36 100644
+--- a/app/main/ui_port.c
++++ b/app/main/ui_port.c
+@@ -22,6 +22,7 @@
+ #include "lcd.h"
+ #include "touch.h"
+ #include "ui_port.h"
++#include "ov_batprobe.h"
+ #include "devcon.h"
+ #include "ui_fonts.h"
+ 
+@@ -143,7 +144,9 @@ static void lvgl_task(void *arg)
+ {
+     for (;;) {
+         ui_lock();
++        int64_t t0 = esp_timer_get_time();
+         uint32_t wait_ms = lv_timer_handler();
++        batprobe_ui((uint32_t)(esp_timer_get_time() - t0));
+         ui_unlock();
+         if (wait_ms > 50) wait_ms = 50;
+         if (wait_ms < 1) wait_ms = 1;
+diff --git a/app/sdkconfig.defaults b/app/sdkconfig.defaults
+index 74fbdbb..a44b4ee 100644
+--- a/app/sdkconfig.defaults
++++ b/app/sdkconfig.defaults
+@@ -91,3 +91,7 @@ CONFIG_ESP_WIFI_MGMT_SBUF_NUM=8
+ 
+ # QR code to join the route upload network
+ CONFIG_LV_USE_QRCODE=y
++
++# battery probe (measurement builds only): the idle share of each core
++CONFIG_FREERTOS_USE_TRACE_FACILITY=y
++CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
