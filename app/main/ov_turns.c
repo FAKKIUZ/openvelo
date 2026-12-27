@@ -10,6 +10,9 @@
 #define ARM_M      25.0f    /* arms are measured on this circle */
 #define SAME_ARM   25.0f
 #define NAME_ARM   35.0f
+#define JOINT_M    0.6f     /* two pieces of road that end this close are joined */
+#define JOINT_TURN 100.0f   /* sharper than this is not the same road going on */
+#define JOINTS     16       /* pieces followed at most */
 
 #define DEG (180.0f / 3.14159265f)
 
@@ -60,7 +63,8 @@ bool ov_turn_next(const int32_t *x, const int32_t *y, const float *cum, size_t n
 
 bool ov_turn_same(const ov_turn_t *first, const ov_turn_t *next)
 {
-    return fabsf(first->angle) >= MIN_ANGLE && next->at_m - first->at_m < OV_TURN_CLUSTER_M && (first->angle > 0) == (next->angle > 0);
+    return fabsf(first->angle) >= MIN_ANGLE && next->at_m - first->at_m < OV_TURN_CLUSTER_M && (first->angle > 0) == (next->angle > 0) &&
+           fabsf(remainderf(next->out - first->out, 360.0f)) < MIN_ANGLE;
 }
 
 bool ov_turn_at(const int32_t *x, const int32_t *y, const float *cum, size_t n, float m, ov_turn_t *turn,
@@ -111,16 +115,24 @@ ov_way_t ov_way_kind(const char *highway, bool bikes)
     return OV_WAY_ROAD;
 }
 
+/* Metres from the point to the stretch between point i of the way and the next. */
+static float stretch_m(const float *east, const float *north, size_t i)
+{
+    float dx = east[i + 1] - east[i], dy = north[i + 1] - north[i], l2 = dx * dx + dy * dy;
+    float t = l2 > 0 ? -(east[i] * dx + north[i] * dy) / l2 : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return hypotf(east[i] + t * dx, north[i] + t * dy);
+}
+
+static bool way_near(const float *east, const float *north, size_t n)
+{
+    for (size_t i = 0; i + 1 < n; i++) if (stretch_m(east, north, i) <= NEAR_M) return true;
+    return false;
+}
+
 void ov_arms_way(ov_arms_t *a, const float *east, const float *north, size_t n, const char *name, ov_way_t kind)
 {
-    bool near = false;
-    for (size_t i = 0; i + 1 < n && !near; i++) {
-        float dx = east[i + 1] - east[i], dy = north[i + 1] - north[i], l2 = dx * dx + dy * dy;
-        float t = l2 > 0 ? -(east[i] * dx + north[i] * dy) / l2 : 0;
-        t = t < 0 ? 0 : t > 1 ? 1 : t;
-        near = hypotf(east[i] + t * dx, north[i] + t * dy) <= NEAR_M;
-    }
-    if (!near) return;
+    if (!way_near(east, north, n)) return;
     for (size_t i = 0; i + 1 < n; i++) {                 /* where it crosses the circle */
         float dx = east[i + 1] - east[i], dy = north[i + 1] - north[i];
         float qa = dx * dx + dy * dy, qb = 2 * (east[i] * dx + north[i] * dy);
@@ -130,6 +142,94 @@ void ov_arms_way(ov_arms_t *a, const float *east, const float *north, size_t n, 
         for (int s = -1; s <= 1; s += 2) {
             float t = (-qb + s * sqrtf(disc)) / (2 * qa);
             if (t >= 0 && t < 1) add_arm(a, atan2f(east[i] + t * dx, north[i] + t * dy) * DEG, name, kind);
+        }
+    }
+}
+
+void ov_ways_add(ov_ways_t *w, const float *east, const float *north, size_t n, const char *name, ov_way_t kind)
+{
+    const bool near = way_near(east, north, n);
+    for (size_t i = 0; i + 1 < n; i++) {                 /* only what is inside the circle, and one point beyond */
+        if (stretch_m(east, north, i) >= ARM_M) continue;
+        size_t end = i + 1;
+        while (end + 1 < n && stretch_m(east, north, end) < ARM_M) end++;
+        size_t pts = end - i + 1;
+        if (w->n < OV_WAYS && pts <= (size_t)(OV_WAY_PTS - w->n_pts)) {
+            memcpy(w->east + w->n_pts, east + i, pts * sizeof *east);
+            memcpy(w->north + w->n_pts, north + i, pts * sizeof *north);
+            w->way[w->n].first = (uint16_t)w->n_pts;
+            w->way[w->n].n = (uint16_t)pts;
+            w->way[w->n].near = near;
+            w->way[w->n].kind = kind;
+            snprintf(w->way[w->n].name, OV_TURN_NAME, "%.*s", name ? (int)strcspn(name, "\r") : 0, name ? name : "");
+            w->n++;
+            w->n_pts += (int)pts;
+        }
+        i = end;
+    }
+}
+
+static bool joined(const ov_ways_t *w, int p, int q)
+{
+    float dx = w->east[p] - w->east[q], dy = w->north[p] - w->north[q];
+    return fabsf(dx) < JOINT_M && dx * dx + dy * dy < JOINT_M * JOINT_M;
+}
+
+/* The road that comes from point `from` to point `at`, its end, goes on along pieces that do not pass by the centre:
+ * where it leaves the circle is an arm. Where it forks: a road before a path, a path before a footway, then the
+ * straightest. A road that goes on as a path is a path. */
+static void follow(ov_arms_t *a, const ov_ways_t *w, int from, int at, const char *name, ov_way_t kind)
+{
+    for (int hop = 0; hop < JOINTS; hop++) {
+        const float heading = atan2f(w->east[at] - w->east[from], w->north[at] - w->north[from]) * DEG;
+        float best = JOINT_TURN;
+        ov_way_t best_kind = OV_WAY_FOOT;
+        int way = -1, start = 0, step = 0;
+        for (int i = 0; i < w->n; i++) {
+            const int first = w->way[i].first, last = first + w->way[i].n - 1;
+            for (int p = first; p <= last; p++) {
+                if (!joined(w, p, at)) continue;
+                for (int d = -1; d <= 1; d += 2) {
+                    const int q = p + d;
+                    if (q < first || q > last || joined(w, q, at) || joined(w, q, from)) continue;
+                    float t = fabsf(remainderf(atan2f(w->east[q] - w->east[at], w->north[q] - w->north[at]) * DEG - heading, 360.0f));
+                    ov_way_t k = w->way[i].kind > kind ? w->way[i].kind : kind;
+                    if (t >= JOINT_TURN || k > best_kind || (k == best_kind && t >= best)) continue;
+                    best = t; best_kind = k; way = i; start = p; step = d;
+                }
+            }
+        }
+        if (way < 0 || w->way[way].near) return;         /* that one has its own arms */
+        kind = best_kind;
+        const int first = w->way[way].first, last = first + w->way[way].n - 1;
+        if (!name[0]) name = w->way[way].name;
+        for (at = start; at + step >= first && at + step <= last;) {
+            from = at;
+            at += step;
+            if (hypotf(w->east[at], w->north[at]) < ARM_M) continue;
+            float dx = w->east[at] - w->east[from], dy = w->north[at] - w->north[from];
+            float qa = dx * dx + dy * dy, qb = 2 * (w->east[from] * dx + w->north[from] * dy);
+            float qc = w->east[from] * w->east[from] + w->north[from] * w->north[from] - ARM_M * ARM_M;
+            float disc = qb * qb - 4 * qa * qc;
+            if (qa <= 0 || disc < 0) return;
+            float t = (-qb + sqrtf(disc)) / (2 * qa);
+            add_arm(a, atan2f(w->east[from] + t * dx, w->north[from] + t * dy) * DEG, name[0] ? name : NULL, kind);
+            return;
+        }
+    }
+}
+
+void ov_arms_join(ov_arms_t *a, const ov_ways_t *w)
+{
+    for (int i = 0; i < w->n; i++) {
+        if (!w->way[i].near) continue;
+        const int first = w->way[i].first, last = first + w->way[i].n - 1;
+        for (int s = 0; s < 2; s++) {
+            const int end = s ? last : first, step = s ? -1 : 1;
+            int from = end;
+            while (from >= first && from <= last && joined(w, from, end)) from += step;
+            if (from < first || from > last || hypotf(w->east[end], w->north[end]) >= ARM_M) continue;
+            follow(a, w, from, end, w->way[i].name, w->way[i].kind);
         }
     }
 }

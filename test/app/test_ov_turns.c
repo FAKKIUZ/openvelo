@@ -5,6 +5,110 @@
 #include <string.h>
 #include "ov_turns.h"
 
+static ov_ways_t s_ways;
+static void piece(ov_arms_t *a, const float *east, const float *north, size_t n, const char *name, ov_way_t kind)
+{
+    ov_arms_way(a, east, north, n, name, kind);
+    ov_ways_add(&s_ways, east, north, n, name, kind);
+}
+#define PIECE(a, name, kind, e, n) piece(a, (float[])e, (float[])n, sizeof (float[])e / sizeof(float), name, kind)
+#define P(...) { __VA_ARGS__ }
+
+/* a road that the map cuts into pieces around a junction is still one arm */
+static void joined_roads(void)
+{
+    /* in from the west, a road from the south; the road north is cut 15 m on */
+    ov_arms_t a = { 0 };
+    s_ways.n = s_ways.n_pts = 0;
+    PIECE(&a, "Via Arrivo", OV_WAY_ROAD, P(-80, 0), P(0, 0));
+    PIECE(&a, "Via Sud", OV_WAY_ROAD, P(0, 0), P(-80, 0));
+    PIECE(&a, "Via Nord", OV_WAY_ROAD, P(0, 0), P(0, 15));
+    PIECE(&a, "Via Dopo", OV_WAY_ROAD, P(0, 0), P(60, 15));      /* drawn the other way round */
+    assert(a.n == 2 && !ov_arms_junction(&a));
+    ov_arms_join(&a, &s_ways);
+    assert(a.n == 3 && ov_arms_junction(&a) && !strcmp(ov_arms_name(&a, 0), "Via Nord"));
+    ov_arms_join(&a, &s_ways);                                    /* the same again changes nothing */
+    assert(a.n == 3);
+
+    /* three pieces, the middle one inside the circle; the first has no name: the next gives it.
+     * A path that goes on as a road is still a path */
+    ov_arms_t b = { 0 };
+    s_ways.n = s_ways.n_pts = 0;
+    PIECE(&b, NULL, OV_WAY_PATH, P(0, 0), P(0, 14));
+    PIECE(&b, "Via Terza", OV_WAY_ROAD, P(0, 0), P(20, 60));
+    PIECE(&b, "Via Seconda", OV_WAY_ROAD, P(0, 0), P(14, 20));
+    ov_arms_join(&b, &s_ways);
+    assert(b.n == 1 && fabsf(b.bearing[0]) < 1 && b.kind[0] == OV_WAY_PATH && !strcmp(b.name[0], "Via Seconda"));
+
+    /* a fork 15 m on is another junction: one arm, the straightest. A road that only turns back is not followed */
+    ov_arms_t c = { 0 };
+    s_ways.n = s_ways.n_pts = 0;
+    PIECE(&c, "Via Nord", OV_WAY_ROAD, P(0, 0), P(0, 15));
+    PIECE(&c, "Traversa", OV_WAY_ROAD, P(-60, 0, 60), P(15, 15, 15));
+    PIECE(&c, "Via Nord", OV_WAY_ROAD, P(0, 5), P(15, 60));
+    ov_arms_join(&c, &s_ways);
+    assert(c.n == 1 && c.bearing[0] > 0 && c.bearing[0] < 10);
+
+    /* the straightest is a path: the road is followed, whatever the order. When there is only the path, the arm is a path */
+    for (int order = 0; order < 2; order++) {
+        ov_arms_t f = { 0 };
+        s_ways.n = s_ways.n_pts = 0;
+        PIECE(&f, "Via Nord", OV_WAY_ROAD, P(0, 0), P(0, 15));
+        if (order) PIECE(&f, NULL, OV_WAY_PATH, P(0, 0), P(15, 60));
+        PIECE(&f, "Via Nord", OV_WAY_ROAD, P(0, 40), P(15, 40));
+        if (!order) PIECE(&f, NULL, OV_WAY_PATH, P(0, 0), P(15, 60));
+        ov_arms_join(&f, &s_ways);
+        assert(f.n == 1 && f.kind[0] == OV_WAY_ROAD && f.bearing[0] > 20 && f.bearing[0] < 40);
+    }
+    ov_arms_t g = { 0 };
+    s_ways.n = s_ways.n_pts = 0;
+    PIECE(&g, "Via Chiusa", OV_WAY_ROAD, P(0, 0), P(0, 15));
+    PIECE(&g, NULL, OV_WAY_PATH, P(0, 0), P(15, 60));
+    ov_arms_join(&g, &s_ways);
+    assert(g.n == 1 && g.kind[0] == OV_WAY_PATH && fabsf(g.bearing[0]) < 1);
+
+    /* a link that comes back past the point does not hide the road; one that goes straight on has its own arm */
+    ov_arms_t h = { 0 };
+    s_ways.n = s_ways.n_pts = 0;
+    PIECE(&h, "Via Nord", OV_WAY_ROAD, P(0, 0), P(0, 15));
+    PIECE(&h, "Raccordo", OV_WAY_ROAD, P(3, 0), P(1, 15));
+    PIECE(&h, "Via Nord", OV_WAY_ROAD, P(0, 0), P(15, 60));
+    ov_arms_join(&h, &s_ways);
+    assert(h.n == 1 && fabsf(h.bearing[0]) < 1);
+    ov_arms_t k = { 0 };
+    s_ways.n = s_ways.n_pts = 0;
+    PIECE(&k, "Via Nord", OV_WAY_ROAD, P(0, 0), P(0, 15));
+    PIECE(&k, "Via Lunga", OV_WAY_ROAD, P(11, 0, 0), P(0, 15, 60));
+    PIECE(&k, "Traversa", OV_WAY_ROAD, P(0, 60), P(15, 15));
+    ov_arms_join(&k, &s_ways);
+    assert(k.n == 1 && fabsf(k.bearing[0]) < 1);
+
+    ov_arms_t d = { 0 };
+    s_ways.n = s_ways.n_pts = 0;
+    PIECE(&d, "Via Chiusa", OV_WAY_ROAD, P(0, 0), P(0, 15));      /* a dead end */
+    PIECE(&d, "Altra", OV_WAY_ROAD, P(2, 60), P(15, 15));         /* 2 m aside: not joined */
+    ov_arms_join(&d, &s_ways);
+    assert(d.n == 0);
+
+    /* a small ring around the point is no arm, and must not loop for ever */
+    ov_arms_t e = { 0 };
+    s_ways.n = s_ways.n_pts = 0;
+    PIECE(&e, "Rotonda", OV_WAY_ROAD, P(-10, 0, 10, 0, -10), P(0, 10, 0, -10, 0));
+    PIECE(&e, "Anello", OV_WAY_ROAD, P(-14, 0, 14), P(0, 14, 0));
+    PIECE(&e, "Anello", OV_WAY_ROAD, P(14, 0, -14), P(0, -14, 0));
+    ov_arms_join(&e, &s_ways);
+    assert(e.n == 0);
+
+    /* no room left: pieces are dropped, nothing is written outside */
+    float le[OV_WAY_PTS + 1], ln[OV_WAY_PTS + 1];
+    for (int i = 0; i <= OV_WAY_PTS; i++) le[i] = 0, ln[i] = 15 + (float)i * 0.001f;
+    s_ways.n = s_ways.n_pts = 0;
+    ov_ways_add(&s_ways, le, ln, OV_WAY_PTS + 1, NULL, OV_WAY_ROAD);
+    assert(s_ways.n == 0 && s_ways.n_pts == 0);
+    for (int i = 0; i < 2 * OV_WAYS; i++) ov_ways_add(&s_ways, le, ln, 2, NULL, OV_WAY_ROAD);
+    assert(s_ways.n == OV_WAYS && s_ways.n_pts == 2 * OV_WAYS);
+}
+
 int main(void)
 {
     /* 1 px = 1 m: 200 m north, then east */
@@ -55,6 +159,21 @@ int main(void)
     assert(!ov_turn_same(&f, &n));
     f.angle = 0, n.angle = 50;
     assert(!ov_turn_same(&f, &n));
+    f.angle = 90, f.out = 170, n.out = -150;                      /* 40 degrees further, across south */
+    assert(ov_turn_same(&f, &n));
+    n.out = -140;
+    assert(!ov_turn_same(&f, &n));
+    /* two right turns 27 m apart: north, east, south */
+    int32_t dx[60], dy[60];
+    float dc[60];
+    for (int k = 0; k < 60; k++) {
+        float m = k * 3.0f;
+        dx[k] = lrintf(100 * (m <= 90 ? 0 : m <= 117 ? m - 90 : 27));
+        dy[k] = lrintf(100 * (m <= 90 ? -m : m <= 117 ? -90 : -90 + m - 117));
+        dc[k] = m;
+    }
+    assert(ov_turn_next(dx, dy, dc, 60, 0, 1000, &z1) && fabsf(z1.at_m - 90) < 4);
+    assert(ov_turn_next(dx, dy, dc, 60, z1.at_m + 15, 1000, &z2) && fabsf(z2.at_m - 117) < 4 && !ov_turn_same(&z1, &z2));
 
     /* a bend: one road coming from the south and leaving east */
     float be[] = { 0, 0, 100 }, bn[] = { -100, 0, 0 };
@@ -132,6 +251,7 @@ int main(void)
             assert(h.n == OV_ARMS && !strcmp(ov_arms_name(&h, b), "Via Nuova"));
         }
     }
+    joined_roads();
     ov_turn_t st;
     float qx, qy;
     assert(ov_turn_at(x, y, cum, 41, 105, &st, &qx, &qy) && st.index == 10 && fabsf(st.angle) < 1 && fabsf(st.out) < 1);

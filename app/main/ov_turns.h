@@ -22,7 +22,8 @@ bool ov_turn_next(const int32_t *x, const int32_t *y, const float *cum, size_t n
                   float from_m, float to_m, ov_turn_t *turn);
 
 /* `next`, found after `first`, is only the end of the same corner: a hairpin still bends the same way some metres on.
- * Two corners the opposite way are two turns, however close. */
+ * It ends in the direction in which `first` left. Two corners the opposite way, or a second one that turns the route
+ * further, are two turns, however close. */
 bool ov_turn_same(const ov_turn_t *first, const ov_turn_t *next);
 
 /* The track `m` metres from the start, which need not be one of its points: position (px, py, in the same pixels),
@@ -49,6 +50,22 @@ ov_way_t ov_way_kind(const char *highway, bool bikes);
 bool ov_way_bikes(const char *tag);
 /* One road, or path; points in metres east / north of the junction. name may be NULL. */
 void ov_arms_way(ov_arms_t *a, const float *east, const float *north, size_t n, const char *name, ov_way_t kind);
+/* The map cuts a road into pieces. ov_arms_way() takes only those that pass by the point: a road whose first piece ends
+ * before the circle, and whose second begins too far away, would have no arm. So the pieces around the point are kept
+ * aside, and ov_arms_join() follows such a road from piece to piece up to the circle; where it forks
+ * a road comes before a path, then the straightest.
+ * Start with n = n_pts = 0; pieces that do not fit are left out (then that arm may be missing, as without this). */
+#define OV_WAYS    96
+#define OV_WAY_PTS 512
+typedef struct {
+    int n, n_pts;
+    struct { uint16_t first, n; bool near; ov_way_t kind; char name[OV_TURN_NAME]; } way[OV_WAYS];
+    float east[OV_WAY_PTS], north[OV_WAY_PTS];
+} ov_ways_t;
+/* Same arguments as ov_arms_way(), for every way. */
+void ov_ways_add(ov_ways_t *w, const float *east, const float *north, size_t n, const char *name, ov_way_t kind);
+/* After all the ways. */
+void ov_arms_join(ov_arms_t *a, const ov_ways_t *w);
 bool ov_arms_junction(const ov_arms_t *a);
 /* Announce "straight on" at a junction (three roads or more) when the road changes its name: `in` is the bearing
  * of arrival, `out` of departure. If a name is missing: only with four roads or more.

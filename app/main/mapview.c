@@ -2100,6 +2100,7 @@ typedef struct {
     double lat, lon;
     float m_lon;
     ov_arms_t *arms;
+    ov_ways_t *ways;   /* NULL: no memory for it */
 } arms_ctx_t;
 
 static void arms_cb(const mapfile_way_t *w, void *ctx)
@@ -2128,14 +2129,23 @@ static void arms_cb(const mapfile_way_t *w, void *ctx)
         east[i] = (float)(w->lon[i] - c->lon * 1e6) * c->m_lon;
         north[i] = (float)(w->lat[i] - c->lat * 1e6) * 0.11132f;
     }
-    ov_arms_way(c->arms, east, north, w->n_points, w->name, ov_way_kind(road, bikes));
+    ov_way_t kind = ov_way_kind(road, bikes);
+    ov_arms_way(c->arms, east, north, w->n_points, w->name, kind);
+    if (c->ways) ov_ways_add(c->ways, east, north, w->n_points, w->name, kind);
 }
 
 bool mapview_arms(double lat, double lon, ov_arms_t *arms)
 {
     if (!s_mtx) return false;
+    static ov_ways_t *ways;   /* under s_mtx; one PSRAM block taken on first use (10 KB) */
     bool found = false;
     xSemaphoreTake(s_mtx, portMAX_DELAY);
+    if (!ways) {
+        ways = malloc(sizeof *ways);
+        static bool warned;
+        if (!ways && !warned) { warned = true; ESP_LOGW(TAG, "no PSRAM for the road pieces: some junctions not detected"); }
+    }
+    if (ways) ways->n = ways->n_pts = 0;
     for (int i = 0; i < s_nmaps && !found; i++) {
         mapfile_t *mf = &s_maps[i].mf;
         double la = lat, lo = lon;
@@ -2143,7 +2153,7 @@ bool mapview_arms(double lat, double lon, ov_arms_t *arms)
         const mapfile_zoom_interval_t *z = mapfile_interval(mf, 15);
         if (!z || !mapfile_contains(mf, (int32_t)(la * 1e6), (int32_t)(lo * 1e6))) continue;
         found = true;
-        arms_ctx_t c = { .mf = mf, .lat = la, .lon = lo, .arms = arms,
+        arms_ctx_t c = { .mf = mf, .lat = la, .lon = lo, .arms = arms, .ways = ways,
                          .m_lon = 0.11132f * (float)cos(la * M_PI / 180.0) };
         mf->filter = NULL;
         mf->poi = NULL;
@@ -2158,6 +2168,7 @@ bool mapview_arms(double lat, double lon, ov_arms_t *arms)
             }
         }
     }
+    if (found && ways) ov_arms_join(arms, ways);
     xSemaphoreGive(s_mtx);
     return found;
 }

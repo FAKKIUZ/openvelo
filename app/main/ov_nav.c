@@ -122,12 +122,14 @@ static bool find_straight(float from_m, float to_m, ov_turn_t *turn, char *name)
 }
 
 /* Next turn after from_m that is at a junction (or cannot be checked); before it, a junction to go straight over.
- * With `first`: the turn that follows that one, real turns only. */
-static bool find(float from_m, float to_m, const ov_turn_t *first, ov_turn_t *turn, char *name)
+ * With `first`: the turn that follows that one, real turns only. With `passed`, a turn just left behind: the end of its
+ * corner is not another turn. */
+static bool find(float from_m, float to_m, const ov_turn_t *first, const ov_turn_t *passed, ov_turn_t *turn, char *name)
 {
     static ov_arms_t arms;
     ov_turn_t st;
-    bool tail = first != NULL;   /* once: rounding must not find the same tail for ever */
+    const ov_turn_t *corner = first ? first : passed;
+    bool tail = corner != NULL;   /* once: rounding must not find the same tail for ever */
     while (true) {
         const int32_t *x, *y, *ele;
         const float *cum;
@@ -140,9 +142,9 @@ static bool find(float from_m, float to_m, const ov_turn_t *first, ov_turn_t *tu
         if (found) { tx = x[turn->index]; ty = y[turn->index]; }
         route_unlock();
         name[0] = 0;
-        if (tail && found && ov_turn_same(first, turn)) {
+        if (tail && found && ov_turn_same(corner, turn)) {
             tail = false;
-            from_m = first->at_m + OV_TURN_CLUSTER_M;
+            from_m = corner->at_m + OV_TURN_CLUSTER_M;
             continue;
         }
         /* a "straight on" before the turn (30 m clear of it: the turn itself is announced there) */
@@ -164,7 +166,7 @@ static bool find(float from_m, float to_m, const ov_turn_t *first, ov_turn_t *tu
 static void nav_task(void *arg)
 {
     uint32_t gen = 0;
-    ov_turn_t turn, then;
+    ov_turn_t turn, then, passed = { 0 };   /* `passed`: the last one left behind, angle 0 = none */
     char name[OV_TURN_NAME], then_name[OV_TURN_NAME];
     bool have = false, have_then = false, then_searched = false;   /* `then`: the turn soon after `turn` */
     float searched_from = 0, searched_to = -1;
@@ -196,15 +198,18 @@ static void nav_task(void *arg)
             gen = route_generation();
             shown = OV_NAV_SEARCH;   /* the turn of the old route is over */
             s_straight_m = -1000;
+            passed = (ov_turn_t){ 0 };
             have = false;
             searched_to = -1;
         }
         if (have && have_then && along > turn.at_m + PASSED_M && along <= then.at_m + PASSED_M) {
+            passed = turn;
             turn = then;   /* known already: no search, which would show it late */
             strcpy(name, then_name);
             have_then = then_searched = false;
         }
         if (have && (along > turn.at_m + PASSED_M || turn.at_m - along > LOOK_AHEAD_M)) {
+            if (along > turn.at_m) passed = turn;
             have = false;
             searched_to = -1;
         }
@@ -214,7 +219,7 @@ static void nav_task(void *arg)
                 nav_t wait = { .state = OV_NAV_SEARCH };
                 publish(&wait);
             }
-            have = find(along + PASSED_M / 2, along + LOOK_AHEAD_M, NULL, &turn, name);
+            have = find(along + PASSED_M / 2, along + LOOK_AHEAD_M, NULL, along > passed.at_m ? &passed : NULL, &turn, name);
             have_then = then_searched = false;
             searched_from = along;
             searched_to = along + LOOK_AHEAD_M;
@@ -233,7 +238,7 @@ static void nav_task(void *arg)
         shown = out.state;
         publish(&out);
         if (have && !then_searched) {   /* after publishing: the first turn does not wait for it */
-            have_then = find(turn.at_m + PASSED_M * 1.5f, turn.at_m + THEN_M, &turn, &then, then_name) &&
+            have_then = find(turn.at_m + PASSED_M * 1.5f, turn.at_m + THEN_M, &turn, NULL, &then, then_name) &&
                         then.at_m - turn.at_m <= THEN_M;   /* the sharpest point may lie a little further than asked */
             then_searched = true;
         }
