@@ -37,6 +37,7 @@
 #include "ov_pages.h"
 #include "ov_back.h"
 #include "ov_climb.h"
+#include "ov_power.h"
 #include "trail.h"
 #include "l10n.h"
 #include "ui_fonts.h"
@@ -52,7 +53,8 @@ static const char *TAG = "mapview";
 #define ZOOM_MIN     MAP_ZOOM_MIN
 #define ZOOM_MAX     MAP_ZOOM_MAX
 #define ZOOM_DEFAULT MAP_ZOOM_NORMAL
-#define MOVE_PX      12          /* re-render once the position moved this far */
+#define MOVE_PX      12          /* a drag, or the screen is off: re-render once the centre moved this far */
+#define FOLLOW_PX    3           /* the same while the map follows the rider: above 18 km/h at zoom 16, every fix */
 #define REFRESH_MS   500
 #define TRAIL_REFRESH_MS 5000    /* new trail points alone re-render at most this often */
 #define RECENTER_IDLE_MS 10000   /* after a drag, the map goes back to the position once the GPS moves and this long passed */
@@ -1499,34 +1501,44 @@ static void sync_recenter_btn(void);
 static void sync_route_btn(void);
 static void sync_map_btns(void);
 
+/* The picture on the screen no longer fits the view: the zoom, the theme, the layers... changed, or the centre moved.
+ * Under s_mtx and the interface lock. */
+static bool view_old(void)
+{
+    if (!s_have_pos) return false;
+    if (!s_shown || s_shown_zoom != s_zoom || s_shown_dark != (theme_current() == THEME_DARK)
+        || s_shown_layers != stored_layers() || s_shown_names != names_off() || s_shown_route != route_generation() + (ov_back_generation() << 16)
+        || s_shown_heading_up != s_heading_up
+        || angle_diff(s_shown_heading, s_heading) > HEADING_REDRAW) return true;
+    double dx = mapfile_lon_to_px(s_lon, s_zoom) - mapfile_lon_to_px(s_shown_lon, s_zoom);
+    double dy = mapfile_lat_to_py(s_lat, s_zoom) - mapfile_lat_to_py(s_shown_lat, s_zoom);
+    int px = ov_power_asleep() ? MOVE_PX : FOLLOW_PX;
+    if (fabs(dx) > px || fabs(dy) > px) return true;
+    /* the trail grew (or was reset) without the centre moving much: the
+     * marker's tail catches up now and then rather than every second */
+    return s_shown_trail != trail_generation() && esp_timer_get_time() - s_shown_at > (int64_t)TRAIL_REFRESH_MS * 1000;
+}
+
+void mapview_follow(void)
+{
+    if (!s_visible || !s_task || s_busy) return;
+    if (xSemaphoreTake(s_mtx, 0) != pdTRUE) return;   /* a render has just started: refresh_cb looks again */
+    bool need = view_old();
+    xSemaphoreGive(s_mtx);
+    if (need) xTaskNotifyGive(s_task);
+}
+
 /* Re-render when the centre drifted or the zoom changed (LVGL task). */
 static void refresh_cb(lv_timer_t *t)
 {
     /* A render holds s_mtx for its whole length: waiting for it here froze the interface
-     * (37-121 ms measured on the device). These two do not wait; if the mutex is taken they
-     * try again on the next tick (500 ms). */
+     * (37-121 ms measured on the device). Nothing here waits; if the mutex is taken it
+     * tries again on the next tick (500 ms). */
     off_map_show(0);
     sync_recenter_btn();
     sync_route_btn();
     sync_map_btns();
-    if (!s_visible || !s_task || s_busy) return;
-    xSemaphoreTake(s_mtx, portMAX_DELAY);
-    bool need = s_have_pos && (!s_shown || s_shown_zoom != s_zoom || s_shown_dark != (theme_current() == THEME_DARK)
-                               || s_shown_layers != stored_layers() || s_shown_names != names_off() || s_shown_route != route_generation() + (ov_back_generation() << 16)
-                               || s_shown_heading_up != s_heading_up
-                               || angle_diff(s_shown_heading, s_heading) > HEADING_REDRAW);
-    if (s_have_pos && !need) {
-        double dx = mapfile_lon_to_px(s_lon, s_zoom) - mapfile_lon_to_px(s_shown_lon, s_zoom);
-        double dy = mapfile_lat_to_py(s_lat, s_zoom) - mapfile_lat_to_py(s_shown_lat, s_zoom);
-        need = fabs(dx) > MOVE_PX || fabs(dy) > MOVE_PX;
-    }
-    /* the trail grew (or was reset) without the centre moving much: the
-     * marker's tail catches up now and then rather than every second */
-    if (s_have_pos && !need && s_shown_trail != trail_generation()) {
-        need = esp_timer_get_time() - s_shown_at > (int64_t)TRAIL_REFRESH_MS * 1000;
-    }
-    xSemaphoreGive(s_mtx);
-    if (need) xTaskNotifyGive(s_task);
+    mapview_follow();
 }
 
 static lv_obj_t *s_scale_line, *s_scale_lbl;

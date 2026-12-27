@@ -1643,6 +1643,7 @@ void ui_set_gps(const gps_fix_t *g)
     mapview_set_position(g->lat, g->lon, g->valid);
     ui_lock();
     ov_bar_set_gps(g->baud == 0 ? 0 : g->valid ? 2 : 1);
+    mapview_follow();   /* now, not at the next tick of the map's timer */
     ui_unlock();
 }
 

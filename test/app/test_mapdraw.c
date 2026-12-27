@@ -352,6 +352,67 @@ static void test_low_place(void)
     assert(low_place(240, 40, 120, 20, w, 60, 12) == 0);                 /* taller than the map */
 }
 
+theme_id_t theme_current(void) { return THEME_LIGHT; }
+uint32_t ov_back_generation(void) { return 0; }
+uint32_t trail_generation(void) { return 0; }
+double mapfile_lon_to_px(double lon, uint8_t zoom) { return (lon + 180) / 360 * 256 * ldexp(1.0, zoom); }
+double mapfile_px_to_lon(double px, uint8_t zoom) { return px / (256 * ldexp(1.0, zoom)) * 360 - 180; }
+double mapfile_lat_to_py(double lat, uint8_t zoom) { return (0.5 - asinh(tan(lat * M_PI / 180)) / (2 * M_PI)) * 256 * ldexp(1.0, zoom); }
+static bool asleep;
+bool ov_power_asleep(void) { return asleep; }
+static int woken;
+int xTaskNotifyGive(TaskHandle_t t) { (void)t; return ++woken; }
+static bool taken;
+int xSemaphoreTake(SemaphoreHandle_t s, unsigned wait) { (void)s; assert(!taken || !wait); return !taken; }
+int xSemaphoreGive(SemaphoreHandle_t s) { (void)s; return 1; }
+
+/* The rider moved `px` pixels east at the zoom shown: is the map drawn again? */
+static bool follows(double px)
+{
+    woken = 0;
+    s_lon = mapfile_px_to_lon(mapfile_lon_to_px(s_shown_lon, s_zoom) + px, s_zoom);
+    mapview_follow();
+    return woken > 0;
+}
+
+/* While following, a step of FOLLOW_PX is enough; with the screen off the old MOVE_PX. Never twice at once. */
+static void test_follow(void)
+{
+    s_visible = s_have_pos = s_shown = true;
+    s_task = (TaskHandle_t)1;
+    s_shown_zoom = s_zoom = 16;
+    s_shown_lat = s_lat = 45.5;
+    s_shown_lon = 9.8;
+    s_shown_dark = theme_current() == THEME_DARK;
+    s_shown_layers = stored_layers();
+    s_shown_names = names_off();
+    s_shown_route = route_generation() + (ov_back_generation() << 16);
+    s_shown_trail = trail_generation();
+    s_shown_heading_up = s_heading_up;
+    s_shown_heading = s_heading = 0;
+    assert(!follows(0) && !follows(FOLLOW_PX - 0.1) && follows(FOLLOW_PX + 0.1) && follows(-FOLLOW_PX - 0.1));
+    /* 20 km/h at zoom 16: one fix (1 s) is a new picture, standing still with 1 m of GPS noise is not */
+    double mpp = 40075016.686 * cos(45.5 * M_PI / 180.0) / (256.0 * ldexp(1.0, 16));
+    assert(follows(20 / 3.6 / mpp) && !follows(1 / mpp));
+    asleep = true;
+    assert(!follows(MOVE_PX - 0.1) && follows(MOVE_PX + 0.1));
+    asleep = false;
+    s_busy = true;
+    assert(!follows(100));
+    s_busy = false;
+    taken = true;                       /* a render has just started: no waiting */
+    assert(!follows(100));
+    taken = false;
+    s_visible = false;
+    assert(!follows(100));
+    s_visible = true;
+    s_heading = HEADING_REDRAW + 1;
+    assert(follows(0));
+    s_heading = 0;
+    s_visible = s_have_pos = s_shown = false;
+    s_task = NULL;
+}
+
 int main(void)
 {
     s_w = W;
@@ -361,6 +422,7 @@ int main(void)
     s_prio = prio;
     test_view();
     test_low_place();
+    test_follow();
     test_roads();
     test_snapshot_filter();
     test_route();

@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/mapview.h
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported unmodified by openvelo; see UPSTREAM.md. */
+ * Modified by openvelo; see UPSTREAM.md. */
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
@@ -63,6 +63,8 @@ void mapview_update_speed(float speed_kmh, bool valid);
 /* Position to centre on (WGS-84). A fixed override (developer console
  * `pos lat lon`, `pos off`) wins over the GPS. */
 void mapview_set_position(double lat, double lon, bool valid);
+/* openvelo: draws again if the position moved enough; at every fix, under the interface lock. Does not wait. */
+void mapview_follow(void);
 void mapview_set_override(double lat, double lon, bool on);
 
 /* Layer groups (Settings -> Map layers): bit i of config_get()->map_layers
