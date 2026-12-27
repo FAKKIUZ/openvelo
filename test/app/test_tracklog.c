@@ -64,6 +64,7 @@ bool ant_live(uint8_t a, uint8_t b) { (void)a; (void)b; return false; }
 const ant_channel_t *ant_channels(size_t *n) { *n = 0; return NULL; }
 void stats_get(stat_id_t id, stat_values_t *v) { (void)id; memset(v, 0, sizeof *v); }
 uint32_t stats_session_ms(void) { return 0; }
+bool stats_baro_alt(float *alt_m) { (void)alt_m; return false; }
 int health_age(void) { return 0; }
 int health_max_hr(void) { return 180; }
 int health_lthr(void) { return 160; }

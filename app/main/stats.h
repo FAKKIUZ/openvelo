@@ -50,6 +50,8 @@ bool stats_paused(void);
 uint32_t stats_elapsed_ms(void);      /* openvelo: the same with the pauses; it stops at stats_end() */
 void stats_end(void);                 /* openvelo: the ride is over */
 uint32_t stats_session_ms(void);      /* time since the last reset, minus pauses */
+/* openvelo: altitude from the live air pressure in a standard atmosphere, for differences only; false without one */
+bool stats_baro_alt(float *alt_m);
 const stat_info_t *stats_info(stat_id_t id);
 /* "%.<decimals>f" of v; "--" when !valid. */
 void stats_format(stat_id_t id, float v, bool valid, char *buf, size_t n);

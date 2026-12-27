@@ -297,12 +297,7 @@ static uint32_t s_grade_n;
 
 static bool grade_altitude(const gps_fix_t *g, bool gps_ok, float *alt)
 {
-    stat_values_t p;
-    stats_get(STAT_PRESSURE, &p);
-    if (p.valid && p.live && p.cur > 300 && p.cur < 1100) {
-        *alt = 44330.0f * (1.0f - powf(p.cur / 1013.25f, 0.1903f));   /* ISA, relative use only */
-        return true;
-    }
+    if (stats_baro_alt(alt)) return true;
     if (gps_ok) { *alt = g->alt_m; return true; }
     return false;
 }

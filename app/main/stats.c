@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/stats.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (total time); see UPSTREAM.md. */
+ * Modified by openvelo (total time, altitude from the pressure); see UPSTREAM.md. */
 /*
  * Session statistics for measured parameters.
  *
@@ -9,6 +9,7 @@
  * not stretch the last reading over the gap). That makes it independent of
  * the producers' update rates (GPS 2/s, ANT pages ~4/s, baro 5/s).
  */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -164,6 +165,15 @@ void stats_get(stat_id_t id, stat_values_t *out)
      * with skip-zero and only zeros so far it stays 0 */
     out->avg = c.sum_dt > 0 ? (float)(c.sum_vdt / c.sum_dt) : c.cur;
     out->live = now_ms() - c.last_ms < k_info[id].stale_ms;
+}
+
+bool stats_baro_alt(float *alt_m)
+{
+    stat_values_t p;
+    stats_get(STAT_PRESSURE, &p);
+    if (!p.valid || !p.live || p.cur <= 300 || p.cur >= 1100) return false;
+    *alt_m = 44330.0f * (1.0f - powf(p.cur / 1013.25f, 0.1903f));
+    return true;
 }
 
 void stats_format(stat_id_t id, float v, bool valid, char *buf, size_t n)

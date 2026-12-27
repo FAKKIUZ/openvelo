@@ -24,13 +24,14 @@ bool utc_now(uint32_t *t) { *t = s_unix; return s_unix != 0; }
 static bool s_power = true, s_strap, s_wheel, s_gps;
 static int s_bpm = 150;
 static uint32_t s_gps_age_ms;
-void ant_get(ant_sensors_t *a) { *a = (ant_sensors_t){ .power_w = 198, .hr_bpm = s_bpm, .speed_kmh = 20 }; }
+static float s_wheel_kmh = 20, s_gps_kmh = 30, s_alt;
+void ant_get(ant_sensors_t *a) { *a = (ant_sensors_t){ .power_w = 198, .hr_bpm = s_bpm, .speed_kmh = s_wheel_kmh }; }
 bool ant_live(uint8_t a, uint8_t b)
 {
     (void)b;
     return a == ANT_DEV_POWER ? s_power : a == ANT_DEV_HR ? s_strap : a == ANT_DEV_SPEED && s_wheel;
 }
-void gps_get(gps_fix_t *g) { *g = (gps_fix_t){ .valid = s_gps, .speed_kmh = 30, .last_rx_ms = (uint32_t)(s_us / 1000) - s_gps_age_ms }; }
+void gps_get(gps_fix_t *g) { *g = (gps_fix_t){ .valid = s_gps, .speed_kmh = s_gps_kmh, .alt_m = s_alt, .last_rx_ms = (uint32_t)(s_us / 1000) - s_gps_age_ms }; }
 double units_conv(const char *unit, double v) { (void)unit; return v; }
 
 /* 198 W = 0.2 kcal/s, power zone 4 (180..209 W); 150 bpm = zone 3 of 200 */
@@ -83,11 +84,82 @@ static void sources(void)
     s_bpm = 40;
     source("HR", 2.08f);                           /* at rest: 1 kcal/kg/h without a height */
     s_bpm = 0;
-    source("speed", 17.5f);                        /* strap without contact: the wheel, 20 km/h */
+    source("speed", 6.75f);                        /* strap without contact: the wheel, 20 km/h */
     s_strap = s_wheel = false;
-    source("speed", 26.25f);                       /* the satellites, 30 km/h */
+    source("speed", 17.36f);                       /* the satellites, 30 km/h */
     s_gps_age_ms = 3000;
-    source("--", 0);                               /* an old position is no speed */
+    source("--", 2.08f);                           /* an old position is no speed: at rest */
+}
+
+/* kcal/h over `s` seconds without sensors, at a steady speed and slope, after 40 s to fill the slope;
+ * the altitude from the pressure or from the satellites, `noise` metres up and down */
+static void press(void) { stats_update(STAT_PRESSURE, 1013.25f * powf(1 - s_alt / 44330.0f, 1 / 0.1903f)); }
+static float road(float kmh, float pct, bool baro, float noise, int s)
+{
+    s_power = s_strap = s_wheel = false;
+    s_gps = true;
+    s_gps_age_ms = 0;
+    s_gps_kmh = kmh;
+    s_alt = 200;
+    start();
+    float alt = 200, from = 0;
+    for (int i = 0; i < 40 + s; i++) {
+        alt += kmh / 3.6f * pct / 100;
+        s_alt = alt + ((i * 7919) % 101 - 50) / 50.0f * noise;
+        s_us += 1000000;
+        if (baro) press();
+        health_tick();
+        if (i == 39) from = health_kcal();
+    }
+    return (health_kcal() - from) * 3600 / s;
+}
+
+static void ticks_road(int n) { while (n--) { s_us += 1000000; health_tick(); } }
+static bool near(float a, float b, float pct) { return fabsf(a - b) <= b * pct / 100; }
+
+/* 75 kg and a bike of 10: watts worked out by hand, x 3600 / 990 */
+static void roads(void)
+{
+    for (int baro = 0; baro < 2; baro++) {
+        assert(near(road(25, 0, baro, 0, 300), 402, 1));       /* 110 W */
+        assert(near(road(10, 8, baro, 0, 300), 764, 2));       /* 210 W, a climb below 11 km/h */
+        assert(near(road(5, 12, baro, 0, 300), 549, 2));       /* 151 W */
+        assert(near(road(45, -5, baro, 0, 300), 75, 1));       /* downhill: at rest */
+        assert(near(road(0, 0, baro, 0, 300), 75, 1));         /* still */
+        assert(near(road(25, 0, baro, baro ? 0.3f : 2, 1000), 402, 10));   /* the noise of the altitude does not add up */
+    }
+    assert(near(road(60, 25, false, 0, 100), 75 * 5 * 3600 / 990.0f, 1));   /* impossible: held back */
+    /* a jump of 300 m from the pressure to the satellites, and a long pause with another pressure, are no climbs */
+    float flat = road(25, 0, true, 0, 60);
+    s_us += 6000000;
+    s_alt = 500;
+    float from = health_kcal();
+    ticks_road(60);
+    assert(health_kcal() - from < flat / 60 * 1.2f);
+    road(25, 0, false, 0, 60);
+    stats_set_paused(true);
+    s_us += 3600 * 1000000LL;
+    s_alt += 40;
+    stats_set_paused(false);
+    from = health_kcal();
+    ticks_road(60);
+    assert(health_kcal() - from < flat / 60 * 1.2f);
+    /* over the top: a climb of 8 %, then down as steep at 40 km/h. At rest within seconds */
+    road(10, 8, true, 0, 60);
+    s_gps_kmh = 40;
+    from = health_kcal();
+    for (int i = 0; i < 30; i++) {
+        s_alt -= 40 / 3.6f * 0.08f;
+        s_us += 1000000;
+        press();
+        health_tick();
+    }
+    float extra = health_kcal() - from - 30 * 75 / 3600.0f;
+    if (extra >= 1.2f) printf("over the top: %.2f kcal too many\n", extra);
+    assert(extra < 1.2f);
+    s_cfg.bike_kg10 = 200;                                     /* a heavier bike costs more uphill */
+    assert(near(road(10, 8, true, 0, 300), 764 * 95 / 85.0f, 2));
+    s_cfg.bike_kg10 = 0;
 }
 
 static float rate(int bpm)
@@ -161,6 +233,7 @@ int main(void)
     health_reset(); check(0);
     sources();
     profiles();
+    roads();
     puts("PASS: calories and zones over the real time, calorie sources");
     return 0;
 }

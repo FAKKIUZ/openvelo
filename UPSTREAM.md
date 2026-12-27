@@ -40,7 +40,7 @@ Policy: [docs/adr/003-upstream-code-policy.md](docs/adr/003-upstream-code-policy
 Comments only, no code: internal vendor symbol names, function addresses and Ghidra names removed from the files above that carry `Origin:` (board headers, `lcd.c`, `touch.c`, `nrf_link.*`, `gps.c`, `sdcard.c`, `backlight.c`, `health.*`, `shifting.*`, `sensor_list.c`, `ant.c`, `main.c`); references to upstream `docs/HARDWARE.md` now say so.
 
 ## Changes in `app/` (27/12/2026)
-`health.c`/`health.h`: calories and time in zones count the session time between two ticks (at most 5 s), not a fixed second. Calories from the heart rate: fitness from the resting HR, a line down to the consumption at rest at low heart rates.
+`health.c`/`health.h`: calories and time in zones count the session time between two ticks (at most 5 s), not a fixed second. Calories from the heart rate: fitness from the resting HR, a line down to the consumption at rest at low heart rates. Without sensors: power estimated from speed, slope and weight instead of the MET table. `stats.c`/`stats.h`: `stats_baro_alt()`, the altitude from the pressure, moved out of `tracklog.c`.
 
 ## Hardware facts
 Pin maps, panel init, nRF frame format, ANT+ handling and eMMC behaviour come from upstream's reverse engineering of the vendor firmware

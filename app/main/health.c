@@ -1,12 +1,11 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/health.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (real time between ticks, calories from the heart rate), comments edited (vendor references removed); see UPSTREAM.md. */
+ * Modified by openvelo (real time between ticks, calories from the heart rate and from the speed), comments edited (vendor references removed); see UPSTREAM.md. */
 /*
  * Rider profile, calories and training zones. See health.h.
  *
- * Once a second the best source decides the rate. Power and speed follow the
- * vendor firmware (see upstream c606-oss docs/HARDWARE.md); the heart rate
- * is ours.
+ * Once a second the best source decides the rate. Power follows the vendor
+ * firmware (see upstream c606-oss docs/HARDWARE.md); the rest is ours.
  *   power meter:  kcal/s = W / 990         (1 kJ of work ~ 1.01 kcal; the
  *                                           usual ~24 % metabolic efficiency)
  *   heart rate:   Keytel et al. 2005, kcal/min =
@@ -16,9 +15,9 @@
  *                 subtracts it, which is what we do)
  *                 With a resting HR in the profile: the paper's other
  *                 equation, which knows the fitness (see hr_kcal_min()).
- *   speed only:   kcal/s = MET x kg / 3600 with the vendor's MET steps for
- *                 cycling: 4.2 below 16 km/h, 6.3 / 8.4 / 10.5 / 12.6 / 14.7
- *                 from 16 / 19.2 / 22.4 / 25.6 / 30.6 km/h, 16.8 from 32.
+ *   speed only:   the power that speed, slope and weight ask for, then as
+ *                 with a power meter (see speed_watts()).
+ *   Never below the consumption at rest, except with a power meter.
  */
 #include <string.h>
 #include <time.h>
@@ -36,6 +35,18 @@
 #define HR_REST_DEFAULT 60    /* bpm, when the profile has none */
 #define VO2MAX_LOW   25.0f    /* ml/min/kg: an estimate outside these is not believed; limits chosen by us, not from a study */
 #define VO2MAX_HIGH  65.0f
+/* the power without a sensor: average values of a road bike, hands on the hoods; no wind, no drafting.
+ * Chosen by us, not from a study */
+#define ROLLING      0.006f
+#define HALF_RHO_CDA 0.216f   /* 0.5 x 1.2 kg/m3 x 0.36 m2 */
+#define DRIVETRAIN   0.97f
+#define EST_W_PER_KG 5.0f     /* more than this is a wrong speed or slope */
+#define SLOPE_TICKS  30       /* the slope looks at most this many ticks back... */
+#define SLOPE_MIN_M  30.0f    /* ...and at least this far: at 4 km/h there is one too */
+#define SLOPE_BARO_M 60.0f    /* the pressure is steady enough to stop here: a fast descent soon forgets the climb before it */
+#define SLOPE_MAX    0.25f
+#define SLOPE_GAP_MS 30000    /* a longer pause: the air pressure may have changed */
+#define KG_DEFAULT   75.0f    /* when the profile has no weight */
 #define TICK_CAP_MS  5000     /* a longer gap between two ticks counts as this much */
 
 /* zone lower bounds in percent of the reference value */
@@ -46,6 +57,10 @@ static const uint8_t k_pwr_pct_ftp[PWR_ZONES] = { 0, 55, 75, 90, 105, 120, 150 }
 static float s_kcal;
 static const char *s_source = "--";
 static uint32_t s_tick_ms;               /* session time at the last tick */
+static struct { float dist_m, alt_m; } s_slope[SLOPE_TICKS];
+static uint32_t s_slope_n, s_slope_ms;
+static bool s_slope_baro;
+static float s_slope_dist_m;
 static uint32_t s_hr_zone_ms[HR_ZONES + 1];
 static uint32_t s_pwr_zone_ms[PWR_ZONES + 1];
 static int s_hr_zone = -1;               /* zone of the last live HR sample */
@@ -61,6 +76,8 @@ void health_reset(void)
     s_kcal = 0;
     s_source = "--";
     s_tick_ms = 0;
+    s_slope_n = 0;
+    s_slope_dist_m = 0;
     memset(s_hr_zone_ms, 0, sizeof s_hr_zone_ms);
     memset(s_pwr_zone_ms, 0, sizeof s_pwr_zone_ms);
     s_hr_zone = -1;
@@ -196,17 +213,54 @@ float health_kcal_per_h(void)
 
 const char *health_kcal_source(void) { return s_source; }
 
-static float met_for_speed(float kmh)
+/* km/h from the wheel, else from the satellites; -1 = not known */
+static float speed_now(const gps_fix_t *g, bool gps_ok)
 {
-    if (kmh <= 0) return 0;
-    if (kmh < 16.0f) return 4.2f;
-    if (kmh < 19.2f) return 6.3f;
-    if (kmh < 22.4f) return 8.4f;
-    if (kmh < 25.6f) return 10.5f;
-    if (kmh < 30.6f) return 12.6f;
-    if (kmh < 32.0f) return 14.7f;
-    return 16.8f;
+    if (ant_live(ANT_DEV_SPEED, ANT_DEV_SPD_CAD)) {
+        ant_sensors_t a;
+        ant_get(&a);
+        return a.speed_kmh;
+    }
+    return gps_ok ? g->speed_kmh : -1;
 }
+
+/* The slope (0.08 = 8 %) of the last ticks, 0 when not known. Call it at every tick. The one in the FIT records looks at
+ * 10 seconds only: below 11 km/h, on the steep climbs, there is none. */
+static float slope_now(float kmh, const gps_fix_t *g, bool gps_ok, uint32_t dt_ms)
+{
+    float alt = g->alt_m;
+    bool baro = stats_baro_alt(&alt);
+    uint32_t now = esp_timer_get_time() / 1000;
+    /* without speed or altitude, or from the pressure to the satellites: start again */
+    if (kmh < 0 || (!baro && !gps_ok) || baro != s_slope_baro || now - s_slope_ms > SLOPE_GAP_MS) s_slope_n = 0;
+    s_slope_baro = baro;
+    s_slope_ms = now;
+    if (kmh < 0 || (!baro && !gps_ok)) return 0;
+    s_slope_dist_m += kmh / 3.6f * dt_ms / 1000.0f;
+    float slope = 0;
+    for (uint32_t back = 1; back <= SLOPE_TICKS && back <= s_slope_n; back++) {
+        uint32_t i = (s_slope_n - back) % SLOPE_TICKS;
+        float run = s_slope_dist_m - s_slope[i].dist_m;
+        if (run >= SLOPE_MIN_M) slope = (alt - s_slope[i].alt_m) / run;
+        if (baro && run >= SLOPE_BARO_M) break;
+    }
+    s_slope[s_slope_n % SLOPE_TICKS].dist_m = s_slope_dist_m;
+    s_slope[s_slope_n % SLOPE_TICKS].alt_m = alt;
+    s_slope_n++;
+    return slope > SLOPE_MAX ? SLOPE_MAX : slope < -SLOPE_MAX ? -SLOPE_MAX : slope;
+}
+
+/* watts on the pedals at a steady speed; 0 downhill, when the bike goes by itself */
+static float speed_watts(float kmh, float slope, float kg)
+{
+    const app_cfg_t *c = config_get();
+    float bike = c->bike_kg10 ? c->bike_kg10 / 10.0f : 10.0f;
+    float v = kmh / 3.6f;
+    float w = ((kg + bike) * 9.81f * (ROLLING + slope) + HALF_RHO_CDA * v * v) * v / DRIVETRAIN;
+    return w < 0 ? 0 : w > kg * EST_W_PER_KG ? kg * EST_W_PER_KG : w;
+}
+
+static float rider_kg(void) { return config_get()->weight_kg ? config_get()->weight_kg : KG_DEFAULT; }
 
 /* kcal/min at rest */
 static float rest_kcal_min(float kg)
@@ -237,7 +291,7 @@ static float hr_kcal_min(int bpm)
     const app_cfg_t *c = config_get();
     int years = health_age();
     float age = years ? years : 35;
-    float kg = c->weight_kg ? c->weight_kg : 75;
+    float kg = rider_kg();
     float max = health_max_hr();
     float vo2max = c->rest_hr ? 15.3f * max / c->rest_hr : 0;
     if (vo2max > 0) vo2max = vo2max < VO2MAX_LOW ? VO2MAX_LOW : vo2max > VO2MAX_HIGH ? VO2MAX_HIGH : vo2max;
@@ -252,9 +306,8 @@ static float hr_kcal_min(int bpm)
 }
 
 /* kcal burnt in one second from the best available source */
-static float kcal_second(void)
+static float kcal_second(float kmh, float slope)
 {
-    const app_cfg_t *c = config_get();
     ant_sensors_t a;
     ant_get(&a);
     if (ant_live(ANT_DEV_POWER, ANT_DEV_POWER)) {
@@ -265,22 +318,11 @@ static float kcal_second(void)
         s_source = "HR";
         return hr_kcal_min(a.hr_bpm) / 60.0f;
     }
-    float kmh = -1;
-    if (ant_live(ANT_DEV_SPEED, ANT_DEV_SPD_CAD)) {
-        kmh = a.speed_kmh;
-    } else {
-        gps_fix_t g;
-        gps_get(&g);
-        uint32_t now = esp_timer_get_time() / 1000;
-        if (g.valid && now - g.last_rx_ms < GPS_FRESH_MS) kmh = g.speed_kmh;
-    }
-    if (kmh < 0) {
-        s_source = "--";
-        return 0;
-    }
-    s_source = "speed";
-    float kg = c->weight_kg ? c->weight_kg : 75;
-    return met_for_speed(kmh) * kg / 3600.0f;
+    float kg = rider_kg();
+    float at_rest = rest_kcal_min(kg) / 60.0f;
+    s_source = kmh < 0 ? "--" : "speed";
+    float rate = kmh < 0 ? 0 : speed_watts(kmh, slope, kg) / 990.0f;
+    return rate > at_rest ? rate : at_rest;
 }
 
 void health_tick(void)
@@ -291,7 +333,11 @@ void health_tick(void)
     uint32_t dt = now >= s_tick_ms ? now - s_tick_ms : now;   /* the session can restart just before health_reset() */
     s_tick_ms = now;
     if (dt > TICK_CAP_MS) dt = TICK_CAP_MS;
-    s_kcal += kcal_second() * dt / 1000.0f;
+    gps_fix_t g;
+    gps_get(&g);
+    bool gps_ok = g.valid && (uint32_t)(esp_timer_get_time() / 1000) - g.last_rx_ms < GPS_FRESH_MS;
+    float kmh = speed_now(&g, gps_ok);
+    s_kcal += kcal_second(kmh, slope_now(kmh, &g, gps_ok, dt)) * dt / 1000.0f;
 
     int z = health_hr_zone_current();
     if (z >= 0) {
