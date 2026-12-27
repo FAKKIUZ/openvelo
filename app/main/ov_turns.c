@@ -78,20 +78,40 @@ bool ov_turn_at(const int32_t *x, const int32_t *y, const float *cum, size_t n, 
     return true;
 }
 
-static void add_arm(ov_arms_t *a, float bearing, const char *name)
+static void add_arm(ov_arms_t *a, float bearing, const char *name, ov_way_t kind)
 {
     int i = 0;
     while (i < a->n && fabsf(remainderf(a->bearing[i] - bearing, 360.0f)) > SAME_ARM) i++;
-    if (i == OV_ARMS) return;
     if (i == a->n) {
-        a->n++;
+        if (a->n < OV_ARMS) a->n++;
+        else {    /* full: a road takes the place of a path, a path that of a footway */
+            i = 0;
+            for (int k = 1; k < OV_ARMS; k++) if (a->kind[k] > a->kind[i]) i = k;
+            if (a->kind[i] <= kind) return;
+        }
         a->bearing[i] = bearing;
         a->name[i][0] = 0;
+        a->kind[i] = kind;
     }
+    if (kind < a->kind[i]) a->kind[i] = kind;
     if (name && !a->name[i][0]) snprintf(a->name[i], OV_TURN_NAME, "%.*s", (int)strcspn(name, "\r"), name);
 }
 
-void ov_arms_way(ov_arms_t *a, const float *east, const float *north, size_t n, const char *name)
+bool ov_way_bikes(const char *tag)
+{
+    return !strcmp(tag, "bicycle=yes") || !strcmp(tag, "bicycle=designated") || !strcmp(tag, "bicycle=permissive");
+}
+
+ov_way_t ov_way_kind(const char *highway, bool bikes)
+{
+    static const char *const k_paths[] = { "track", "path", "cycleway", "bridleway" }, *const k_foot[] = { "footway", "steps" };
+    if (strncmp(highway, "highway=", 8)) return OV_WAY_ROAD;
+    for (size_t i = 0; i < sizeof k_paths / sizeof *k_paths; i++) if (!strcmp(highway + 8, k_paths[i])) return OV_WAY_PATH;
+    for (size_t i = 0; i < sizeof k_foot / sizeof *k_foot; i++) if (!strcmp(highway + 8, k_foot[i])) return bikes ? OV_WAY_PATH : OV_WAY_FOOT;
+    return OV_WAY_ROAD;
+}
+
+void ov_arms_way(ov_arms_t *a, const float *east, const float *north, size_t n, const char *name, ov_way_t kind)
 {
     bool near = false;
     for (size_t i = 0; i + 1 < n && !near; i++) {
@@ -109,30 +129,42 @@ void ov_arms_way(ov_arms_t *a, const float *east, const float *north, size_t n, 
         if (qa <= 0 || disc <= 0) continue;
         for (int s = -1; s <= 1; s += 2) {
             float t = (-qb + s * sqrtf(disc)) / (2 * qa);
-            if (t >= 0 && t < 1) add_arm(a, atan2f(east[i] + t * dx, north[i] + t * dy) * DEG, name);
+            if (t >= 0 && t < 1) add_arm(a, atan2f(east[i] + t * dx, north[i] + t * dy) * DEG, name, kind);
         }
     }
 }
 
 bool ov_arms_junction(const ov_arms_t *a) { return a->n >= 3; }
 
+/* The arm that leaves towards `out`, -1 if none. */
+static int arm_to(const ov_arms_t *a, float out)
+{
+    float best = NAME_ARM;
+    int arm = -1;
+    for (int i = 0; i < a->n; i++) {
+        float d = fabsf(remainderf(a->bearing[i] - out, 360.0f));
+        if (d <= best) { best = d; arm = i; }
+    }
+    return arm;
+}
+
 bool ov_arms_straight(const ov_arms_t *a, float in, float out)
 {
-    if (a->n < 3) return false;
-    const char *from = ov_arms_name(a, in + 180.0f), *to = ov_arms_name(a, out);
+    int f = arm_to(a, in + 180.0f), t = arm_to(a, out), n = a->n;
+    if (f < 0 || t < 0 || a->kind[f] == OV_WAY_FOOT || a->kind[t] == OV_WAY_FOOT) return false;
+    if (a->kind[f] == OV_WAY_ROAD && a->kind[t] == OV_WAY_ROAD) {    /* the paths that leave a road are no junction */
+        for (int i = 0; i < a->n; i++) n -= a->kind[i] != OV_WAY_ROAD;
+    }
+    if (n < 3) return false;
+    const char *from = a->name[f], *to = a->name[t];
     if (from[0] && to[0]) return strcmp(from, to) != 0;    /* the road changes its name */
-    return a->n >= 4;                                      /* a name is missing: only a real crossing */
+    return n >= 4;                                         /* a name is missing: only a real crossing */
 }
 
 const char *ov_arms_name(const ov_arms_t *a, float out)
 {
-    float best = NAME_ARM;
-    const char *name = "";
-    for (int i = 0; i < a->n; i++) {
-        float d = fabsf(remainderf(a->bearing[i] - out, 360.0f));
-        if (d <= best) { best = d; name = a->name[i]; }
-    }
-    return name;
+    int i = arm_to(a, out);
+    return i < 0 ? "" : a->name[i];
 }
 
 const char *ov_turn_text(float angle)

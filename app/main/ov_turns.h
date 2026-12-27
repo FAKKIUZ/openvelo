@@ -31,19 +31,29 @@ bool ov_turn_same(const ov_turn_t *first, const ov_turn_t *next);
 bool ov_turn_at(const int32_t *x, const int32_t *y, const float *cum, size_t n, float m, ov_turn_t *turn,
                 float *px, float *py);
 
+/* What a way is for a rider: a road, a path (track, cycle path...), or only for walkers. The lowest wins. */
+typedef enum { OV_WAY_ROAD, OV_WAY_PATH, OV_WAY_FOOT } ov_way_t;
+
 /* Directions in which roads leave the surroundings of a point: three or more
  * make a junction, two are only a bend. */
 typedef struct {
     int n;
     float bearing[OV_ARMS];
     char name[OV_ARMS][OV_TURN_NAME];
+    ov_way_t kind[OV_ARMS];  /* the best way in that direction */
 } ov_arms_t;
 
-/* One road; points in metres east / north of the junction. name may be NULL. */
-void ov_arms_way(ov_arms_t *a, const float *east, const float *north, size_t n, const char *name);
+/* From the tags of a way: its "highway=...", and whether bikes may ride there (ov_way_bikes() of any of its tags):
+ * then a footway is a path. */
+ov_way_t ov_way_kind(const char *highway, bool bikes);
+bool ov_way_bikes(const char *tag);
+/* One road, or path; points in metres east / north of the junction. name may be NULL. */
+void ov_arms_way(ov_arms_t *a, const float *east, const float *north, size_t n, const char *name, ov_way_t kind);
 bool ov_arms_junction(const ov_arms_t *a);
 /* Announce "straight on" at a junction (three roads or more) when the road changes its name: `in` is the bearing
- * of arrival, `out` of departure. If a name is missing: only with four roads or more. */
+ * of arrival, `out` of departure. If a name is missing: only with four roads or more.
+ * Paths count only for who rides on one. Never when the road of arrival or of departure is not seen there, or is only
+ * for walkers (a pavement beside the road). */
 bool ov_arms_straight(const ov_arms_t *a, float in, float out);
 /* Name of the road leaving towards `out`, "" if none or unnamed. */
 const char *ov_arms_name(const ov_arms_t *a, float out);

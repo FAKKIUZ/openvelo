@@ -2115,16 +2115,20 @@ static void arms_cb(const mapfile_way_t *w, void *ctx)
         north = east + MAPFILE_MAX_POINTS;
     }
     arms_ctx_t *c = ctx;
-    bool road = false;
-    for (int i = 0; i < w->tag_count && !road; i++) {
-        road = w->tags[i] < c->mf->n_way_tags && strncmp(c->mf->way_tags[w->tags[i]], "highway=", 8) == 0;
+    const char *road = NULL;
+    bool bikes = false;
+    for (int i = 0; i < w->tag_count; i++) {
+        if (w->tags[i] >= c->mf->n_way_tags) continue;
+        const char *tag = c->mf->way_tags[w->tags[i]];
+        if (!road && strncmp(tag, "highway=", 8) == 0) road = tag;
+        bikes |= ov_way_bikes(tag);
     }
     if (!road || w->n_points > MAPFILE_MAX_POINTS) return;
     for (int i = 0; i < w->n_points; i++) {
         east[i] = (float)(w->lon[i] - c->lon * 1e6) * c->m_lon;
         north[i] = (float)(w->lat[i] - c->lat * 1e6) * 0.11132f;
     }
-    ov_arms_way(c->arms, east, north, w->n_points, w->name);
+    ov_arms_way(c->arms, east, north, w->n_points, w->name, ov_way_kind(road, bikes));
 }
 
 bool mapview_arms(double lat, double lon, ov_arms_t *arms)

@@ -59,44 +59,79 @@ int main(void)
     /* a bend: one road coming from the south and leaving east */
     float be[] = { 0, 0, 100 }, bn[] = { -100, 0, 0 };
     ov_arms_t a = { 0 };
-    ov_arms_way(&a, be, bn, 3, "Via Curva");
+    ov_arms_way(&a, be, bn, 3, "Via Curva", OV_WAY_ROAD);
     assert(a.n == 2 && !ov_arms_junction(&a));
 
     /* a crossing road makes it a junction; its name is given with an English variant */
     float ce[] = { -100, 100 }, cn[] = { 0, 0 };
     memset(&a, 0, sizeof a);
-    ov_arms_way(&a, be, bn, 2, "Via Sud");
-    ov_arms_way(&a, ce, cn, 2, "Via Roma\ren");
+    ov_arms_way(&a, be, bn, 2, "Via Sud", OV_WAY_ROAD);
+    ov_arms_way(&a, ce, cn, 2, "Via Roma\ren", OV_WAY_ROAD);
     assert(a.n == 3 && ov_arms_junction(&a));
     assert(!strcmp(ov_arms_name(&a, 90), "Via Roma"));
     assert(!strcmp(ov_arms_name(&a, 0), ""));
 
     /* a road 50 m away is ignored */
     float fn[] = { 50, 50 };
-    ov_arms_way(&a, ce, fn, 2, "Lontana");
+    ov_arms_way(&a, ce, fn, 2, "Lontana", OV_WAY_ROAD);
     assert(a.n == 3);
     /* straight on, going north: nothing ahead, or a name missing with three roads: silent */
     assert(!ov_arms_straight(&a, 0, 0));
     float ne[] = { 0, 0 }, nn[] = { 0, 100 };
-    ov_arms_way(&a, ne, nn, 2, "Via Nord");
+    ov_arms_way(&a, ne, nn, 2, "Via Nord", OV_WAY_ROAD);
     assert(a.n == 4 && ov_arms_straight(&a, 0, 0));     /* the road changes its name */
     /* same name before and after: silent, even with four roads */
     ov_arms_t b = { 0 };
     float se[] = { 0, 0 }, sn[] = { -100, 0 };
-    ov_arms_way(&b, se, sn, 2, "Via Dritta");
-    ov_arms_way(&b, ne, nn, 2, "Via Dritta");
-    ov_arms_way(&b, ce, cn, 2, "Via Laterale");
+    ov_arms_way(&b, se, sn, 2, "Via Dritta", OV_WAY_ROAD);
+    ov_arms_way(&b, ne, nn, 2, "Via Dritta", OV_WAY_ROAD);
+    ov_arms_way(&b, ce, cn, 2, "Via Laterale", OV_WAY_ROAD);
     assert(b.n == 4 && !ov_arms_straight(&b, 0, 0));
     /* a name missing: three roads silent, four announce */
     ov_arms_t c = { 0 };
-    ov_arms_way(&c, se, sn, 2, "Via Dritta");
-    ov_arms_way(&c, ne, nn, 2, NULL);
-    ov_arms_way(&c, ce, cn, 2, "Via Laterale");
+    ov_arms_way(&c, se, sn, 2, "Via Dritta", OV_WAY_ROAD);
+    ov_arms_way(&c, ne, nn, 2, NULL, OV_WAY_ROAD);
+    ov_arms_way(&c, ce, cn, 2, "Via Laterale", OV_WAY_ROAD);
     assert(c.n == 4 && ov_arms_straight(&c, 0, 0));
     ov_arms_t d = { 0 };
-    ov_arms_way(&d, se, sn, 2, "Via Dritta");
-    ov_arms_way(&d, ne, nn, 2, NULL);
+    ov_arms_way(&d, se, sn, 2, "Via Dritta", OV_WAY_ROAD);
+    ov_arms_way(&d, ne, nn, 2, NULL, OV_WAY_ROAD);
     assert(d.n == 2 && !ov_arms_straight(&d, 0, 0));
+    /* a road that changes its name where a cycle path or a track crosses it: no junction; riding on the track, it is one */
+    assert(ov_way_kind("highway=track", false) == OV_WAY_PATH && ov_way_kind("highway=cycleway", false) == OV_WAY_PATH);
+    assert(ov_way_kind("highway=steps", false) == OV_WAY_FOOT && ov_way_kind("highway=footway", false) == OV_WAY_FOOT);
+    assert(ov_way_kind("highway=residential", false) == OV_WAY_ROAD && ov_way_kind("surface=path", false) == OV_WAY_ROAD);
+    /* a footway open to bikes is a path */
+    assert(ov_way_kind("highway=footway", true) == OV_WAY_PATH && ov_way_kind("highway=residential", true) == OV_WAY_ROAD);
+    assert(ov_way_bikes("bicycle=designated") && ov_way_bikes("bicycle=yes") && !ov_way_bikes("bicycle=no") && !ov_way_bikes("oneway:bicycle=yes"));
+    ov_arms_t e = { 0 };
+    ov_arms_way(&e, se, sn, 2, "Via Prima", OV_WAY_ROAD);
+    ov_arms_way(&e, ne, nn, 2, "Via Dopo", OV_WAY_ROAD);
+    ov_arms_way(&e, ce, cn, 2, NULL, OV_WAY_PATH);
+    assert(e.n == 4 && ov_arms_junction(&e) && !ov_arms_straight(&e, 0, 0));
+    assert(ov_arms_straight(&e, 90, 90));
+    ov_arms_way(&e, ce, cn, 2, "Via Laterale", OV_WAY_ROAD);           /* a road there too */
+    assert(e.n == 4 && ov_arms_straight(&e, 0, 0));
+    /* the road of arrival is not seen, only the pavement beside it: silent, whatever the side roads */
+    ov_arms_t g = { 0 };
+    ov_arms_way(&g, ne, nn, 2, "Via Dopo", OV_WAY_ROAD);
+    ov_arms_way(&g, ce, cn, 2, NULL, OV_WAY_ROAD);
+    assert(g.n == 3 && !ov_arms_straight(&g, 0, 0));
+    ov_arms_way(&g, se, sn, 2, NULL, OV_WAY_FOOT);
+    assert(g.n == 4 && !ov_arms_straight(&g, 0, 0));
+    ov_arms_way(&g, se, sn, 2, "Via Prima", OV_WAY_ROAD);        /* the road, seen after its pavement */
+    assert(g.n == 4 && g.kind[3] == OV_WAY_ROAD && ov_arms_straight(&g, 0, 0));
+    /* eight directions taken by footways: a road takes the place of one, one more footway does not */
+    ov_arms_t h = { 0 };
+    for (int i = 0; i < OV_ARMS + 1; i++) {
+        float b = (float)i * 40, he[] = { 0, 100 * sinf(b / 57.29578f) }, hn[] = { 0, 100 * cosf(b / 57.29578f) };
+        ov_arms_way(&h, he, hn, 2, i == OV_ARMS ? "Via Nuova" : NULL, OV_WAY_FOOT);
+        if (i == OV_ARMS) {
+            assert(h.n == OV_ARMS && !strcmp(ov_arms_name(&h, b), ""));
+            ov_arms_way(&h, he, hn, 2, "Via Nuova", OV_WAY_ROAD);
+            assert(h.n == OV_ARMS && !strcmp(ov_arms_name(&h, b), "Via Nuova"));
+        }
+    }
     ov_turn_t st;
     float qx, qy;
     assert(ov_turn_at(x, y, cum, 41, 105, &st, &qx, &qy) && st.index == 10 && fabsf(st.angle) < 1 && fabsf(st.out) < 1);
