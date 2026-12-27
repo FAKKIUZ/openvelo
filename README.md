@@ -2,7 +2,7 @@
 
 An independent, open-source firmware for the **GEOID CC700 Pro** bike computer.
 
-> **Status: early release (0.3.x).** OpenVelo runs on a real CC700 Pro, but it is young software: expect rough edges.
+> **Status: early release (0.4.x).** OpenVelo runs on a real CC700 Pro, but it is young software: expect rough edges.
 > Installing it replaces the application slot of your device. **Make a verified backup first** ([guide](docs/guide/backup.md)) and know how to [go back](docs/guide/restore.md).
 > The install procedure has been used on one unit only.
 >
@@ -16,7 +16,7 @@ An independent, open-source firmware for the **GEOID CC700 Pro** bike computer.
 
 ## What it does
 
-- **Data pages**: per-activity pages on a grid of cells, with several layouts and a field per cell.
+- **Data pages**: per-activity pages on a grid of cells, with several layouts and a field per cell: values, graphs, zone bars, route and climb profiles, next turn. You edit them on the device.
 - **Offline maps** in the Mapsforge format, with street and town names and points useful on a ride. Maps for Italy and other countries: [openvelo-maps](https://github.com/FAKKIUZ/openvelo-maps), also downloadable from the device over Wi-Fi.
 - **Routes from GPX**, turn guidance, and a way back to the route when you leave it.
 - **ClimbPro-style climbs**: profile, gradient and remaining ascent while you ride.
@@ -71,7 +71,7 @@ This project is **not affiliated with GEOID, Magene or Onelap**. Use of third-pa
 
 ## Known limits
 
-OpenVelo 0.3.x is early software. Be aware of these before you install it:
+OpenVelo 0.4.x is early software. Be aware of these before you install it:
 
 - Tested on **one unit** and one install procedure. Other hardware revisions and original-firmware versions are untested ([compat](compat/compat.json) lists them as `untested`).
 - Several features have been tried only in the simulator, or only briefly on a device. Do not rely on any of them for something important.
@@ -79,6 +79,7 @@ OpenVelo 0.3.x is early software. Be aware of these before you install it:
 - English, Spanish, French, German, Czech and Russian texts are drafts and need review.
 - Sensors, power calibration and sound are not fully verified on a device. Strava is not supported.
 - Bluetooth is used for phone notifications only, not for sensors. It has been tried with one iPhone and one Android phone, not during a ride. The Android app is not in a store: Play Protect blocks its install until you turn it off for a moment.
+- Much of what is new in 0.4.0 has been tried only on a computer or indoors, not on a ride: turn cards for close turns, the wrong way warning, route colours, the new cells of the data pages.
 - Rejoin, the arrival popup and changing route during a ride have not been tried on the road yet.
 - Climb thresholds are provisional.
 - A power cut during a self-update has not been tested.
