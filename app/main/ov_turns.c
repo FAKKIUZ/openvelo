@@ -13,6 +13,11 @@
 #define JOINT_M    0.6f     /* two pieces of road that end this close are joined */
 #define JOINT_TURN 100.0f   /* sharper than this is not the same road going on */
 #define JOINTS     16       /* pieces followed at most */
+#define RING_DIRS  24       /* a ring is looked at in this many directions... */
+#define RING_HOLES 2        /* ...and a road may be missing in this many */
+#define RING_EDGE  6.0f     /* the track is in the ring up to this far outside it: GPS noise */
+#define RING_BESIDE 3.0f    /* never closer than this, and no turn: a road beside the ring */
+#define RING_OTHER 2.0f     /* a road this close to the track, and this far outside the ring, is another road */
 
 #define DEG (180.0f / 3.14159265f)
 
@@ -265,6 +270,188 @@ const char *ov_arms_name(const ov_arms_t *a, float out)
 {
     int i = arm_to(a, out);
     return i < 0 ? "" : a->name[i];
+}
+
+/* No room: keeps only the roads that come closer than before. False if it is no use to go on. */
+static bool roads_closer(ov_roads_t *w)
+{
+    if (w->reach < 2 * OV_RING_NEAR_M) return false;
+    w->reach *= 0.8f;
+    int roads = 0, pts = 0;
+    for (int r = 0; r < w->n; r++) {
+        const int first = w->road[r].first, n = w->road[r].n;
+        bool close = false;
+        for (int i = 0; i + 1 < n && !close; i++) close = stretch_m(w->east + first, w->north + first, (size_t)i) < w->reach;
+        if (!close) continue;
+        memmove(w->east + pts, w->east + first, (size_t)n * sizeof *w->east);
+        memmove(w->north + pts, w->north + first, (size_t)n * sizeof *w->north);
+        w->road[roads].first = (uint16_t)pts;
+        w->road[roads++].n = (uint16_t)n;
+        pts += n;
+    }
+    w->n = roads;
+    w->n_pts = pts;
+    return true;
+}
+
+void ov_roads_add(ov_roads_t *w, const float *east, const float *north, size_t n, ov_way_t kind)
+{
+    if (kind != OV_WAY_ROAD) return;
+    if (!w->n) w->reach = OV_RING_REACH_M;
+    for (size_t i = 0; i + 1 < n;) {
+        if (stretch_m(east, north, i) >= w->reach) { i++; continue; }
+        size_t end = i + 1;
+        while (end + 1 < n && stretch_m(east, north, end) < w->reach) end++;
+        const size_t pts = end - i + 1;
+        if (pts <= OV_ROAD_PTS) {
+            if (w->n == OV_ROADS || pts > (size_t)(OV_ROAD_PTS - w->n_pts)) {
+                if (roads_closer(w)) continue;           /* the same stretch again, now shorter */
+            } else {
+                memcpy(w->east + w->n_pts, east + i, pts * sizeof *east);
+                memcpy(w->north + w->n_pts, north + i, pts * sizeof *north);
+                w->road[w->n].first = (uint16_t)w->n_pts;
+                w->road[w->n].n = (uint16_t)pts;
+                w->n++;
+                w->n_pts += (int)pts;
+            }
+        }
+        i = end + 1;                                     /* the stretch from `end` is out of reach */
+    }
+}
+
+/* The circle through point i and the two after it. */
+static bool circle(const ov_roads_t *w, int i, ov_ring_t *c)
+{
+    const float ax = w->east[i], ay = w->north[i];
+    const float bx = w->east[i + 1] - ax, by = w->north[i + 1] - ay, cx = w->east[i + 2] - ax, cy = w->north[i + 2] - ay;
+    const float d = 2 * (bx * cy - by * cx), b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+    if (fabsf(d) < 0.01f) return false;                  /* in line, or twice the same point */
+    const float ux = (cy * b2 - by * c2) / d, uy = (bx * c2 - cx * b2) / d;
+    *c = (ov_ring_t){ ax + ux, ay + uy, hypotf(ux, uy) };
+    return true;
+}
+
+/* A road passes within `within` metres of (e, n); with `ring`, one that is not the ring itself. */
+static bool road_at(const ov_roads_t *w, float e, float n, float within, const ov_ring_t *ring)
+{
+    for (int r = 0; r < w->n; r++) {
+        for (int i = w->road[r].first, last = i + w->road[r].n - 1; i < last; i++) {
+            const float ax = w->east[i] - e, ay = w->north[i] - n, dx = w->east[i + 1] - w->east[i], dy = w->north[i + 1] - w->north[i];
+            const float l2 = dx * dx + dy * dy;
+            float t = l2 > 0 ? -(ax * dx + ay * dy) / l2 : 0;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const float px = ax + t * dx, py = ay + t * dy;
+            if (px * px + py * py >= within * within) continue;
+            if (!ring || hypotf(e + px - ring->east, n + py - ring->north) > ring->r + RING_OTHER) return true;
+        }
+    }
+    return false;
+}
+
+/* In how many directions the circle has a road; 0 if too few. */
+static int ring_roads(const ov_roads_t *w, const ov_ring_t *c)
+{
+    const float within = fmaxf(1.5f, 0.12f * c->r);
+    int holes = 0;
+    for (int i = 0; i < RING_DIRS; i++) {
+        const float a = (float)(i * 7 % RING_DIRS) * (360.0f / RING_DIRS) / DEG;   /* all around first: most circles end soon */
+        if (!road_at(w, c->east + c->r * cosf(a), c->north + c->r * sinf(a), within, NULL) && ++holes > RING_HOLES) return 0;
+    }
+    return RING_DIRS - holes;
+}
+
+static bool ring_in(const ov_ring_t *a, const ov_ring_t *b)
+{
+    return hypotf(a->east - b->east, a->north - b->north) + a->r < b->r;
+}
+
+bool ov_ring_find(const ov_roads_t *w, ov_ring_t *ring)
+{
+    int best = 0;
+    float best_off = 0;
+    for (int r = 0; r < w->n; r++) {
+        for (int i = w->road[r].first, last = i + w->road[r].n - 1; i + 2 <= last; i++) {
+            ov_ring_t c;
+            if (!circle(w, i, &c) || c.r < OV_RING_MIN_M || c.r > OV_RING_MAX_M) continue;
+            const float off = fmaxf(0, hypotf(c.east, c.north) - c.r);     /* how far the point is outside */
+            if (off > OV_RING_NEAR_M) continue;
+            const bool same = best && hypotf(c.east - ring->east, c.north - ring->north) < 0.5f * ring->r &&
+                              fabsf(c.r - ring->r) < 0.3f * ring->r;
+            if (same && best == RING_DIRS) continue;
+            if (best && !same && !ring_in(&c, ring) && (ring_in(ring, &c) || off >= best_off)) continue;
+            const int roads = ring_roads(w, &c);
+            if (!roads || (same && roads <= best)) continue;     /* the same ring: the circle that fits it best */
+            best = roads;
+            best_off = off;
+            *ring = c;
+        }
+    }
+    return best > 0;
+}
+
+/* Metres from the start, going from `m` by `step`, where the track leaves the circle of radius r (pixels); -1 if it
+ * does not before its end or `most` metres. *c: where it comes closest to the centre. */
+typedef struct { float d, x, y; } closest_t;
+static float leaves(const int32_t *x, const int32_t *y, const float *cum, size_t n, size_t i, float m, float step,
+                    float most, float cx, float cy, float r, closest_t *c)
+{
+    for (float gone = 0; gone <= most; gone += fabsf(step), m += step) {
+        if (m < cum[0] || m > cum[n - 1]) return -1;
+        while (i > 0 && cum[i] > m) i--;
+        while (i + 2 < n && cum[i + 1] < m) i++;
+        float px, py;
+        at(x, y, cum, n, i, m, &px, &py);
+        const float d = hypotf(px - cx, py - cy);
+        if (d < c->d) *c = (closest_t){ d, px, py };
+        if (d > r) return m;
+    }
+    return -1;
+}
+
+bool ov_ring_pass(const ov_roads_t *w, const int32_t *x, const int32_t *y, const float *cum, size_t n, float m,
+                  const ov_ring_t *ring, float px_m, ov_turn_t *turn, float *exit_m)
+{
+    if (n < 3 || m < cum[0] || m > cum[n - 1]) return false;
+    size_t lo = 0, hi = n - 2;                           /* the last point not after m */
+    while (lo < hi) {
+        size_t mid = (lo + hi + 1) / 2;
+        if (cum[mid] <= m) lo = mid;
+        else hi = mid - 1;
+    }
+    size_t i = lo;
+    float px, py;
+    at(x, y, cum, n, i, m, &px, &py);
+    const float ox = px, oy = py;                        /* the roads are in metres from here */
+    const float cx = px + ring->east * px_m, cy = py - ring->north * px_m, r = (ring->r + RING_EDGE) * px_m;
+    const float most = 3 * 6.2832f * (ring->r + RING_EDGE);
+    closest_t c = { hypotf(px - cx, py - cy), px, py };
+    if (c.d > r) {                                   /* not in it yet: go on to where the track enters */
+        const float stop = m + OV_RING_NEAR_M + 2 * RING_EDGE;
+        do {
+            if (++m > stop || m > cum[n - 1]) return false;
+            while (i + 2 < n && cum[i + 1] < m) i++;
+            at(x, y, cum, n, i, m, &px, &py);
+            c = (closest_t){ hypotf(px - cx, py - cy), px, py };
+        } while (c.d > r);
+    }
+    const float in_m = leaves(x, y, cum, n, i, m, -1, most, cx, cy, r, &c);
+    const float out_m = leaves(x, y, cum, n, i, m, 1, most, cx, cy, r, &c);
+    if (in_m < 0 || out_m < 0) return false;
+    float ax, ay, bx, by, ex, ey, fx, fy;
+    at(x, y, cum, n, i, in_m - LOOK_M, &ax, &ay);
+    at(x, y, cum, n, i, in_m, &bx, &by);
+    at(x, y, cum, n, i, out_m, &ex, &ey);
+    at(x, y, cum, n, i, out_m + LOOK_M, &fx, &fy);
+    if ((ax == bx && ay == by) || (ex == fx && ey == fy)) return false;
+    const float in = atan2f(bx - ax, ay - by) * DEG, out = atan2f(fx - ex, ey - fy) * DEG;
+    const float angle = remainderf(out - in, 360.0f);
+    if (c.d > (ring->r + RING_BESIDE) * px_m &&
+        (fabsf(angle) < MIN_ANGLE || road_at(w, (c.x - ox) / px_m, (oy - c.y) / px_m, RING_OTHER, ring))) return false;
+    while (i > 0 && cum[i] > in_m) i--;
+    while (i + 2 < n && cum[i + 1] < in_m) i++;
+    *turn = (ov_turn_t){ .index = i, .at_m = in_m, .angle = angle, .out = out };
+    *exit_m = out_m;
+    return true;
 }
 
 const char *ov_turn_text(float angle)

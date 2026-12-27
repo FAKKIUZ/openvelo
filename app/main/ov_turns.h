@@ -75,6 +75,36 @@ bool ov_arms_straight(const ov_arms_t *a, float in, float out);
 /* Name of the road leaving towards `out`, "" if none or unnamed. */
 const char *ov_arms_name(const ov_arms_t *a, float out);
 
+/* Roundabouts. The maps do not mark them: one is told by its shape, roads that make an almost whole circle. A ring counts
+ * only if the track goes through it (ov_ring_pass), which leaves out most round blocks of houses. */
+#define OV_RING_MIN_M    5.0f
+#define OV_RING_MAX_M    60.0f
+#define OV_RING_NEAR_M   12.0f    /* the point is inside the ring or this close to it */
+#define OV_RING_REACH_M  (2 * OV_RING_MAX_M + OV_RING_NEAR_M)   /* roads are needed this far from the point */
+#define OV_ROADS    512
+#define OV_ROAD_PTS 2048
+typedef struct {
+    int n, n_pts;
+    float reach;                             /* roads are kept up to here */
+    struct { uint16_t first, n; } road[OV_ROADS];
+    float east[OV_ROAD_PTS], north[OV_ROAD_PTS];
+} ov_roads_t;                                /* about 18 KB: PSRAM */
+typedef struct { float east, north, r; } ov_ring_t;   /* metres from the point */
+/* One way, in metres east / north of the point; only OV_WAY_ROAD is kept. Start with n = n_pts = 0. When
+ * they do not fit, the farthest are left out: then only the large rings are not found, and their turns are told as
+ * without this. */
+void ov_roads_add(ov_roads_t *w, const float *east, const float *north, size_t n, ov_way_t kind);
+/* The ring at the point; if there are more, the one the point is in, or the nearest. Of two, one inside the other, the
+ * inner one: the outer is a block of houses around it. */
+bool ov_ring_find(const ov_roads_t *w, ov_ring_t *ring);
+/* The track through a ring as one turn: at_m = where it enters, angle = from the direction before the ring to the one
+ * after it, whatever it does inside; *exit_m = where it leaves. `m` is the place on the track the ring was looked for,
+ * px_m the pixels in one metre there, `w` the roads around it. False if the track only passes beside the ring, or starts
+ * or ends in it. A rider who keeps wide and leaves at the first exit is told from a road beside the ring by the change
+ * of direction, and because no other road is there. */
+bool ov_ring_pass(const ov_roads_t *w, const int32_t *x, const int32_t *y, const float *cum, size_t n, float m,
+                  const ov_ring_t *ring, float px_m, ov_turn_t *turn, float *exit_m);
+
 /* Words for a turn of `angle` degrees (+ = right), rounded to 45: keep, turn, hairpin, turn around.
  * The texts are Italian keys of ov_tr.inc; they fit a 20 character line. */
 const char *ov_turn_text(float angle);
