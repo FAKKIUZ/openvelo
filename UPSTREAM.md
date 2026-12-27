@@ -39,6 +39,9 @@ Policy: [docs/adr/003-upstream-code-policy.md](docs/adr/003-upstream-code-policy
 ## Changes in `app/` and `firmware/components/hal_esp32s3/` (18/12/2026)
 Comments only, no code: internal vendor symbol names, function addresses and Ghidra names removed from the files above that carry `Origin:` (board headers, `lcd.c`, `touch.c`, `nrf_link.*`, `gps.c`, `sdcard.c`, `backlight.c`, `health.*`, `shifting.*`, `sensor_list.c`, `ant.c`, `main.c`); references to upstream `docs/HARDWARE.md` now say so.
 
+## Changes in `app/` (27/12/2026)
+`health.c`/`health.h`: calories and time in zones count the session time between two ticks (at most 5 s), not a fixed second.
+
 ## Hardware facts
 Pin maps, panel init, nRF frame format, ANT+ handling and eMMC behaviour come from upstream's reverse engineering of the vendor firmware
 (`docs/HARDWARE.md` upstream). Facts we rely on must be re-verified on our hardware before release (docs/hardware/README.md).

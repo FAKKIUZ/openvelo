@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/health.h
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported by openvelo, comments edited (vendor references removed); see UPSTREAM.md. */
+ * Modified by openvelo (real time between ticks), comments edited (vendor references removed); see UPSTREAM.md. */
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
@@ -29,8 +29,8 @@ typedef enum { HRZ_PCT_MAX = 0, HRZ_PCT_LTHR = 1 } hr_zone_mode_t;
 
 void health_init(void);
 void health_reset(void);              /* at ride start */
-/* Once a second while the ride is running (not paused): integrates the
- * calories and the time in zones. */
+/* About once a second while the ride is running (not paused): integrates the
+ * calories and the time in zones over the session time since the last call. */
 void health_tick(void);
 
 /* profile */

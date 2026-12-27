@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/health.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Imported by openvelo, comments edited (vendor references removed); see UPSTREAM.md. */
+ * Modified by openvelo (real time between ticks), comments edited (vendor references removed); see UPSTREAM.md. */
 /*
  * Rider profile, calories and training zones. See health.h.
  *
@@ -29,6 +29,7 @@
 #include "utc.h"
 
 #define GPS_FRESH_MS 3000
+#define TICK_CAP_MS  5000     /* a longer gap between two ticks counts as this much */
 
 /* zone lower bounds in percent of the reference value */
 static const uint8_t k_hr_pct_max[HR_ZONES]   = { 50, 60, 70, 80, 90 };
@@ -37,6 +38,7 @@ static const uint8_t k_pwr_pct_ftp[PWR_ZONES] = { 0, 55, 75, 90, 105, 120, 150 }
 
 static float s_kcal;
 static const char *s_source = "--";
+static uint32_t s_tick_ms;               /* session time at the last tick */
 static uint32_t s_hr_zone_ms[HR_ZONES + 1];
 static uint32_t s_pwr_zone_ms[PWR_ZONES + 1];
 static int s_hr_zone = -1;               /* zone of the last live HR sample */
@@ -51,6 +53,7 @@ void health_reset(void)
 {
     s_kcal = 0;
     s_source = "--";
+    s_tick_ms = 0;
     memset(s_hr_zone_ms, 0, sizeof s_hr_zone_ms);
     memset(s_pwr_zone_ms, 0, sizeof s_pwr_zone_ms);
     s_hr_zone = -1;
@@ -238,16 +241,21 @@ static float kcal_second(void)
 void health_tick(void)
 {
     if (stats_paused()) return;
-    s_kcal += kcal_second();
+    /* the main loop takes a second plus its own work: count the time that went by, pauses left out */
+    uint32_t now = stats_session_ms();
+    uint32_t dt = now >= s_tick_ms ? now - s_tick_ms : now;   /* the session can restart just before health_reset() */
+    s_tick_ms = now;
+    if (dt > TICK_CAP_MS) dt = TICK_CAP_MS;
+    s_kcal += kcal_second() * dt / 1000.0f;
 
     int z = health_hr_zone_current();
     if (z >= 0) {
-        s_hr_zone_ms[z] += 1000;
+        s_hr_zone_ms[z] += dt;
         if (z != s_hr_zone) {
             s_hr_zone = z;
-            s_hr_zone_since_ms = stats_session_ms();
+            s_hr_zone_since_ms = now;
         }
     }
     z = health_pwr_zone_current();
-    if (z >= 0) s_pwr_zone_ms[z] += 1000;
+    if (z >= 0) s_pwr_zone_ms[z] += dt;
 }
