@@ -75,7 +75,7 @@ bool ov_arms_straight(const ov_arms_t *a, float in, float out);
 /* Name of the road leaving towards `out`, "" if none or unnamed. */
 const char *ov_arms_name(const ov_arms_t *a, float out);
 
-/* Roundabouts. The maps do not mark them: one is told by its shape, roads that make an almost whole circle. A ring counts
+/* Roundabouts. The maps do not mark them: one is told by its shape, roads that follow an almost whole circle. A ring counts
  * only if the track goes through it (ov_ring_pass), which leaves out most round blocks of houses. */
 #define OV_RING_MIN_M    5.0f
 #define OV_RING_MAX_M    60.0f

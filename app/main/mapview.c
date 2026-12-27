@@ -2099,23 +2099,26 @@ typedef struct {
     const mapfile_t *mf;
     double lat, lon;
     float m_lon;
-    ov_arms_t *arms;
+    ov_arms_t *arms;   /* NULL: not asked for */
     ov_ways_t *ways;   /* NULL: no memory for it */
-} arms_ctx_t;
+    ov_roads_t *roads; /* NULL: not asked for */
+    bool failed;       /* some roads could not be read */
+} around_ctx_t;
 
-static void arms_cb(const mapfile_way_t *w, void *ctx)
+static void around_cb(const mapfile_way_t *w, void *ctx)
 {
     static float *east, *north;   /* under s_mtx; one PSRAM block taken on first use (16 KB less internal .bss) */
+    around_ctx_t *c = ctx;
     if (!east) {
         east = malloc(2 * MAPFILE_MAX_POINTS * sizeof *east);
         if (!east) {
             static bool warned;
             if (!warned) { warned = true; ESP_LOGW(TAG, "no PSRAM for the junction scratch: turns and junctions not detected"); }
+            c->failed = true;
             return;
         }
         north = east + MAPFILE_MAX_POINTS;
     }
-    arms_ctx_t *c = ctx;
     const char *road = NULL;
     bool bikes = false;
     for (int i = 0; i < w->tag_count; i++) {
@@ -2130,15 +2133,44 @@ static void arms_cb(const mapfile_way_t *w, void *ctx)
         north[i] = (float)(w->lat[i] - c->lat * 1e6) * 0.11132f;
     }
     ov_way_t kind = ov_way_kind(road, bikes);
-    ov_arms_way(c->arms, east, north, w->n_points, w->name, kind);
+    if (c->arms) ov_arms_way(c->arms, east, north, w->n_points, w->name, kind);
     if (c->ways) ov_ways_add(c->ways, east, north, w->n_points, w->name, kind);
+    if (c->roads) ov_roads_add(c->roads, east, north, w->n_points, kind);
+}
+
+/* Reads the ways of the tiles touched by a box around the point (half sides in degrees). Under s_mtx.
+ * False when no map covers it. */
+static bool read_around(double lat, double lon, double d_lat, double d_lon, around_ctx_t *c)
+{
+    for (int i = 0; i < s_nmaps; i++) {
+        mapfile_t *mf = &s_maps[i].mf;
+        double la = lat, lo = lon;
+        if (s_maps[i].gcj02) wgs_to_gcj(la, lo, &la, &lo);
+        const mapfile_zoom_interval_t *z = mapfile_interval(mf, 15);
+        if (!z || !mapfile_contains(mf, (int32_t)(la * 1e6), (int32_t)(lo * 1e6))) continue;
+        c->mf = mf;
+        c->lat = la;
+        c->lon = lo;
+        c->m_lon = 0.11132f * (float)cos(la * M_PI / 180.0);
+        mf->filter = NULL;
+        mf->poi = NULL;
+        uint32_t x0 = (uint32_t)(mapfile_lon_to_px(lo - d_lon, z->base_zoom) / 256), x1 = (uint32_t)(mapfile_lon_to_px(lo + d_lon, z->base_zoom) / 256);
+        uint32_t y0 = (uint32_t)(mapfile_lat_to_py(la + d_lat, z->base_zoom) / 256), y1 = (uint32_t)(mapfile_lat_to_py(la - d_lat, z->base_zoom) / 256);
+        for (uint32_t ty = y0; ty <= y1; ty++) {
+            for (uint32_t tx = x0; tx <= x1; tx++) {
+                if (tx < z->tx0 || tx >= z->tx0 + z->tw || ty < z->ty0 || ty >= z->ty0 + z->th) continue;
+                if (mapfile_read_base_tile(mf, z, tx, ty, 15, NULL, around_cb, c) != ESP_OK) c->failed = true;
+            }
+        }
+        return true;
+    }
+    return false;
 }
 
 bool mapview_arms(double lat, double lon, ov_arms_t *arms)
 {
     if (!s_mtx) return false;
     static ov_ways_t *ways;   /* under s_mtx; one PSRAM block taken on first use (10 KB) */
-    bool found = false;
     xSemaphoreTake(s_mtx, portMAX_DELAY);
     if (!ways) {
         ways = malloc(sizeof *ways);
@@ -2146,29 +2178,21 @@ bool mapview_arms(double lat, double lon, ov_arms_t *arms)
         if (!ways && !warned) { warned = true; ESP_LOGW(TAG, "no PSRAM for the road pieces: some junctions not detected"); }
     }
     if (ways) ways->n = ways->n_pts = 0;
-    for (int i = 0; i < s_nmaps && !found; i++) {
-        mapfile_t *mf = &s_maps[i].mf;
-        double la = lat, lo = lon;
-        if (s_maps[i].gcj02) wgs_to_gcj(la, lo, &la, &lo);
-        const mapfile_zoom_interval_t *z = mapfile_interval(mf, 15);
-        if (!z || !mapfile_contains(mf, (int32_t)(la * 1e6), (int32_t)(lo * 1e6))) continue;
-        found = true;
-        arms_ctx_t c = { .mf = mf, .lat = la, .lon = lo, .arms = arms, .ways = ways,
-                         .m_lon = 0.11132f * (float)cos(la * M_PI / 180.0) };
-        mf->filter = NULL;
-        mf->poi = NULL;
-        /* the tiles touched by a box of about 40 m around the point */
-        double d = 0.0004;
-        uint32_t x0 = (uint32_t)(mapfile_lon_to_px(lo - d, z->base_zoom) / 256), x1 = (uint32_t)(mapfile_lon_to_px(lo + d, z->base_zoom) / 256);
-        uint32_t y0 = (uint32_t)(mapfile_lat_to_py(la + d, z->base_zoom) / 256), y1 = (uint32_t)(mapfile_lat_to_py(la - d, z->base_zoom) / 256);
-        for (uint32_t ty = y0; ty <= y1; ty++) {
-            for (uint32_t tx = x0; tx <= x1; tx++) {
-                if (tx < z->tx0 || tx >= z->tx0 + z->tw || ty < z->ty0 || ty >= z->ty0 + z->th) continue;
-                mapfile_read_base_tile(mf, z, tx, ty, 15, NULL, arms_cb, &c);
-            }
-        }
-    }
+    around_ctx_t c = { .arms = arms, .ways = ways };
+    bool found = read_around(lat, lon, 0.0004, 0.0004, &c);   /* about 40 m */
     if (found && ways) ov_arms_join(arms, ways);
+    xSemaphoreGive(s_mtx);
+    return found;
+}
+
+bool mapview_roads(double lat, double lon, ov_roads_t *roads)
+{
+    roads->n = roads->n_pts = 0;
+    if (!s_mtx) return false;
+    const double d = OV_RING_REACH_M / 111320.0;
+    around_ctx_t c = { .roads = roads };
+    xSemaphoreTake(s_mtx, portMAX_DELAY);
+    bool found = read_around(lat, lon, d, d / cos(lat * M_PI / 180.0), &c) && !c.failed;
     xSemaphoreGive(s_mtx);
     return found;
 }

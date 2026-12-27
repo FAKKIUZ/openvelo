@@ -15,6 +15,7 @@
 #define JOINTS     16       /* pieces followed at most */
 #define RING_DIRS  24       /* a ring is looked at in this many directions... */
 #define RING_HOLES 2        /* ...and a road may be missing in this many */
+#define RING_STEEP 0.574f   /* sine of 35 degrees: a road that crosses the circle at more is not part of it */
 #define RING_EDGE  6.0f     /* the track is in the ring up to this far outside it: GPS noise */
 #define RING_BESIDE 3.0f    /* never closer than this, and no turn: a road beside the ring */
 #define RING_OTHER 2.0f     /* a road this close to the track, and this far outside the ring, is another road */
@@ -331,9 +332,11 @@ static bool circle(const ov_roads_t *w, int i, ov_ring_t *c)
     return true;
 }
 
-/* A road passes within `within` metres of (e, n); with `ring`, one that is not the ring itself. */
-static bool road_at(const ov_roads_t *w, float e, float n, float within, const ov_ring_t *ring)
+/* A road passes within `within` metres of (e, n). With `along`, (e, n) is on the ring and the road must follow it there:
+ * around a block of houses the streets cross the circle. Without: a road that is not the ring itself. */
+static bool road_at(const ov_roads_t *w, float e, float n, float within, const ov_ring_t *ring, bool along)
 {
+    const float oe = e - ring->east, on = n - ring->north, steep = RING_STEEP * hypotf(oe, on);
     for (int r = 0; r < w->n; r++) {
         for (int i = w->road[r].first, last = i + w->road[r].n - 1; i < last; i++) {
             const float ax = w->east[i] - e, ay = w->north[i] - n, dx = w->east[i + 1] - w->east[i], dy = w->north[i + 1] - w->north[i];
@@ -342,7 +345,8 @@ static bool road_at(const ov_roads_t *w, float e, float n, float within, const o
             t = t < 0 ? 0 : t > 1 ? 1 : t;
             const float px = ax + t * dx, py = ay + t * dy;
             if (px * px + py * py >= within * within) continue;
-            if (!ring || hypotf(e + px - ring->east, n + py - ring->north) > ring->r + RING_OTHER) return true;
+            if (along ? fabsf(dx * oe + dy * on) < steep * sqrtf(l2) :
+                        hypotf(e + px - ring->east, n + py - ring->north) > ring->r + RING_OTHER) return true;
         }
     }
     return false;
@@ -355,7 +359,7 @@ static int ring_roads(const ov_roads_t *w, const ov_ring_t *c)
     int holes = 0;
     for (int i = 0; i < RING_DIRS; i++) {
         const float a = (float)(i * 7 % RING_DIRS) * (360.0f / RING_DIRS) / DEG;   /* all around first: most circles end soon */
-        if (!road_at(w, c->east + c->r * cosf(a), c->north + c->r * sinf(a), within, NULL) && ++holes > RING_HOLES) return 0;
+        if (!road_at(w, c->east + c->r * cosf(a), c->north + c->r * sinf(a), within, c, true) && ++holes > RING_HOLES) return 0;
     }
     return RING_DIRS - holes;
 }
@@ -446,7 +450,7 @@ bool ov_ring_pass(const ov_roads_t *w, const int32_t *x, const int32_t *y, const
     const float in = atan2f(bx - ax, ay - by) * DEG, out = atan2f(fx - ex, ey - fy) * DEG;
     const float angle = remainderf(out - in, 360.0f);
     if (c.d > (ring->r + RING_BESIDE) * px_m &&
-        (fabsf(angle) < MIN_ANGLE || road_at(w, (c.x - ox) / px_m, (oy - c.y) / px_m, RING_OTHER, ring))) return false;
+        (fabsf(angle) < MIN_ANGLE || road_at(w, (c.x - ox) / px_m, (oy - c.y) / px_m, RING_OTHER, ring, false))) return false;
     while (i > 0 && cum[i] > in_m) i--;
     while (i + 2 < n && cum[i + 1] < in_m) i++;
     *turn = (ov_turn_t){ .index = i, .at_m = in_m, .angle = angle, .out = out };

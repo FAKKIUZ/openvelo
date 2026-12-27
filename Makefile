@@ -31,7 +31,7 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: models-fit-test cell-test theme-zone-test nav-test datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test turn-page-test graph-page-test laps-page-test keys-page-test backwards-page-test elev-page-test climbauto-page-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test elev-test fit-test fitread-test route-test size-test scan-test track-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+.PHONY: models-fit-test cell-test theme-zone-test nav-test datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test turn-page-test graph-page-test laps-page-test keys-page-test backwards-page-test elev-page-test climbauto-page-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test roads-test android-test elev-test fit-test fitread-test route-test size-test scan-test track-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
 test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test townsign-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test keys-test season-test logfiles-test climbauto-test eta-test hist-test ride-time-test health-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test track-test elev-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
@@ -548,6 +548,13 @@ mapdraw-test: $(BUILD)/test_mapdraw
 $(BUILD)/test_mapdraw: test/app/test_mapdraw.c app/main/mapview.c app/main/ov_icons.c $(wildcard app/main/*.h firmware/components/*/include/*.h sim/shim/*.h sim/shim/freertos/*.h test/app/mapshot/shim/*.h test/app/mapshot/shim/*/*.h) | $(BUILD)
 	$(CC) -std=gnu11 -O1 -g -D_GNU_SOURCE -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_12=1 -DLV_FONT_MONTSERRAT_20=1 -ffunction-sections -fdata-sections -Wl,--gc-sections -Itest/app/mapshot/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $@ test/app/test_mapdraw.c app/main/ov_icons.c -lm
 
+# The roads around a point, for the roundabouts: tiles read, errors. mapview.c needs LVGL's headers, so it runs in `make check`.
+roads-test: $(BUILD)/test_mapview_roads
+	$(BUILD)/test_mapview_roads
+
+$(BUILD)/test_mapview_roads: test/app/test_mapview_roads.c app/main/mapview.c app/main/mapfile.c app/main/ov_turns.c $(wildcard app/main/*.h firmware/components/*/include/*.h sim/shim/*.h sim/shim/freertos/*.h test/app/mapshot/shim/*.h test/app/mapshot/shim/*/*.h) | $(BUILD)
+	$(CC) -std=gnu11 -O1 -g -D_GNU_SOURCE -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_12=1 -DLV_FONT_MONTSERRAT_20=1 -ffunction-sections -fdata-sections -Wl,--gc-sections -Itest/app/mapshot/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -Wl,--wrap=mapfile_read_base_tile -o $@ test/app/test_mapview_roads.c app/main/mapfile.c app/main/ov_turns.c -lm
+
 # The names of the page models in their cells, measured with the real fonts. Needs LVGL, so it runs in `make check`.
 models-fit-test: $(BUILD)/test_models_fit
 	$(BUILD)/test_models_fit
@@ -685,7 +692,7 @@ policy: gen-check
 	python3 -B -I tools/ovconfig_check.py samples/openvelo
 	python3 -B -I tools/budget.py
 
-check: test policy mapdraw-test models-fit-test cell-test theme-zone-test nav-test
+check: test policy mapdraw-test roads-test models-fit-test cell-test theme-zone-test nav-test
 	$(MAKE) -s -C sim check
 
 # ThreadSanitizer on the registry concurrency test, plus a negative control: without the lock it MUST report a race,

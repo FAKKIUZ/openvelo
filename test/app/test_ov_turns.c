@@ -159,6 +159,18 @@ static void rings(void)
     ov_roads_add(&s_roads, (float[]){ -20, 20, 27, 30, 30, 27, 20, -20, -27, -30, -30, -27, -20 },
                  (float[]){ 0, 0, 3, 10, 50, 57, 60, 60, 57, 50, 10, 3, 0 }, 13, OV_WAY_ROAD);
     assert(!ov_ring_find(&s_roads, &g));
+    clear_roads();                                       /* a bend, and streets that cross its circle all around */
+    arc(0, 40, 40, 150, 210, 6);
+    for (int b = 0; b < 360; b += 10) {
+        float s = sinf((float)b * (float)M_PI / 180), k = cosf((float)b * (float)M_PI / 180);
+        ov_roads_add(&s_roads, (float[]){ 30 * s, 50 * s }, (float[]){ 40 + 30 * k, 40 + 50 * k }, 2, OV_WAY_ROAD);
+    }
+    assert(!ov_ring_find(&s_roads, &g));
+    arc(0, 40, 40, 0, 360, 24);                          /* the same streets into a real ring */
+    assert(is_ring(0, 40, 40));
+    clear_roads();                                       /* a small ring drawn with six points only */
+    arc(0, 9, 9, 0, 360, 7);
+    assert(is_ring(0, 9, 9));
     clear_roads();                                       /* too far from the point */
     arc(0, 40, 20, 0, 360, 24);
     assert(!ov_ring_find(&s_roads, &g));

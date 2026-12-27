@@ -1,6 +1,6 @@
 /* PC tool: draws one frame of app/main/mapview.c (the firmware rasteriser) into a PPM file.
  * Usage: mapshot MAP LAT LON ZOOM light|dark OUT.ppm ROUTE.txt|- [HEADING]
- *        mapshot MAP LAT LON arms          (prints the roads around a point)
+ *        mapshot MAP LAT LON arms          (prints the roads around a point, and the roundabout there)
  * (ROUTE.txt: "lat lon" per line; HEADING in degrees draws the heading-up view)
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include "../../../app/main/mapview.c"
@@ -35,6 +35,12 @@ static int arms(const char *map, double lat, double lon)
     printf("%.5f %.5f: %d arms, %s:", lat, lon, a.n, ov_arms_junction(&a) ? "junction" : "no junction");
     for (int i = 0; i < a.n; i++) printf(" [%.0f %s]", a.bearing[i], a.name[i]);
     printf("\n");
+    static ov_roads_t roads;
+    ov_ring_t g;
+    if (!mapview_roads(lat, lon, &roads)) return 1;
+    printf("%d roads, %d points: ", roads.n, roads.n_pts);
+    if (ov_ring_find(&roads, &g)) printf("ring %.0f m east, %.0f m north, radius %.0f m\n", g.east, g.north, g.r);
+    else printf("no ring\n");
     return 0;
 }
 
