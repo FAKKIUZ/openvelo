@@ -240,8 +240,8 @@ $(BUILD)/test_health: test/app/test_health.c app/main/health.c app/main/health.h
 health-test: $(BUILD)/test_health
 	$(BUILD)/test_health
 
-$(BUILD)/test_tracklog: test/app/test_tracklog.c app/main/tracklog.c app/main/tracklog.h app/main/ov_recover.c app/main/ov_recover.h test/app/stub/esp_mac.h | $(BUILD)
-	$(CC) -Itest/app/stub -Iapp/main -Isim/app/shim $(CFLAGS) -Wno-stringop-truncation -o $@ test/app/test_tracklog.c app/main/tracklog.c app/main/ov_recover.c -lm
+$(BUILD)/test_tracklog: test/app/test_tracklog.c app/main/tracklog.c app/main/tracklog.h app/main/ov_recover.h test/app/stub/esp_mac.h | $(BUILD)
+	$(CC) -Itest/app/stub -Iapp/main -Isim/app/shim $(CFLAGS) -Wno-stringop-truncation -o $@ test/app/test_tracklog.c app/main/tracklog.c -lm
 
 tracklog-test: $(BUILD)/test_tracklog
 	$(BUILD)/test_tracklog

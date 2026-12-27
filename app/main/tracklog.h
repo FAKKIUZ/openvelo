@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/tracklog.h
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (rides in openvelo/rides, interrupted ride recovery, summer time); see UPSTREAM.md. */
+ * Modified by openvelo (rides in openvelo/rides, interrupted ride recovery, summer time, ascent for the data pages, slope at low speed); see UPSTREAM.md. */
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>

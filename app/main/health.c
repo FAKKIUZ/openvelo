@@ -224,8 +224,8 @@ static float speed_now(const gps_fix_t *g, bool gps_ok)
     return gps_ok ? g->speed_kmh : -1;
 }
 
-/* The slope (0.08 = 8 %) of the last ticks, 0 when not known. Call it at every tick. The one in the FIT records looks at
- * 10 seconds only: below 11 km/h, on the steep climbs, there is none. */
+/* The slope (0.08 = 8 %) of the last ticks, 0 when not known. Call it at every tick. The one in the FIT records
+ * (tracklog.c) goes by records and trip distance, and at speed looks at the last 10 seconds only. */
 static float slope_now(float kmh, const gps_fix_t *g, bool gps_ok, uint32_t dt_ms)
 {
     float alt = g->alt_m;

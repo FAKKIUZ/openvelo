@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/tracklog.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (rides in openvelo/rides, interrupted ride recovery, summer time, ascent for the data pages); see UPSTREAM.md. */
+ * Modified by openvelo (rides in openvelo/rides, interrupted ride recovery, summer time, ascent for the data pages, slope at low speed); see UPSTREAM.md. */
 /*
  * Ride recorder: a standard FIT activity file.
  *
@@ -81,7 +81,12 @@ static const char *TAG = "track";
 #define COURSE_CAP_NAVIGATION  0x200
 #define MOVING_MIN_MS          0.5f /* speed above which a record counts as moving, m/s */
 #define GRADE_MIN_DIST_M       30.0f/* base line for the slope */
+#define GRADE_FAR_DIST_M       60.0f/* far enough when going slowly */
 #define GRADE_WINDOW           10   /* records */
+#define GRADE_WINDOW_SLOW      30   /* records, when GRADE_WINDOW is too short for GRADE_MIN_DIST_M: below 11 km/h */
+#define GRADE_GPS_MIN_M        60.0f/* the same two distances for the altitude of the satellites, */
+#define GRADE_GPS_FAR_M        100.0f/* which moves by metres on its own */
+#define GRADE_GAP_MS           30000/* a longer pause: the air pressure may have changed */
 #define EVENT_FRONT_GEAR_CHANGE 42
 #define EVENT_REAR_GEAR_CHANGE  43
 #define EVT_MARKER             3
@@ -250,6 +255,8 @@ typedef struct PACKED { uint8_t max_hr, threshold_hr; uint16_t ftp; uint8_t hr_c
 #define LOCAL_OTHER  1
 
 /* ---- per-lap / per-session accumulators -------------------------------- */
+enum { ALT_BARO, ALT_GPS, ALT_SOURCES };   /* two altitudes metres apart: never one against the other */
+
 typedef struct {
     uint32_t start_ts;         /* FIT timestamp */
     uint32_t start_timer_ms;   /* stats_session_ms() at the start */
@@ -266,8 +273,8 @@ typedef struct {
     uint32_t alt_n;
     float ascent, descent;
     uint32_t work_j, moving_ms;
-    float grade_alt_first, grade_alt_last;   /* net slope of the lap */
-    bool grade_alt_valid;
+    struct { float dist, alt, run, climb; bool valid; } net[ALT_SOURCES];   /* net slope of the lap: last altitude, sums */
+    uint32_t net_ts;                     /* timestamp of the last record */
     float start_kcal;                    /* health.c totals at the start */
     uint32_t start_hr_zone_ms[HR_ZONES + 1], start_pwr_zone_ms[PWR_ZONES + 1];
 } acc_t;
@@ -289,37 +296,50 @@ static int32_t s_last_lat = FIT_INV_S32, s_last_lon = FIT_INV_S32;
 static acc_t s_lap, s_session;
 static volatile int s_ascent_m = -1;   /* openvelo: s_session.ascent, readable without s_lock */
 
-/* Slope: altitude over the last GRADE_WINDOW records (barometric when the
- * nRF's pressure is live - GPS altitude is too noisy for a slope over a few
- * tens of metres), against a base line of at least GRADE_MIN_DIST_M. */
-static struct { float dist_m, alt_m; bool valid; } s_grade_ring[GRADE_WINDOW];
-static uint32_t s_grade_n;
+/* Slope: altitude over the last GRADE_WINDOW records, against a base line of
+ * at least GRADE_MIN_DIST_M. Going slowly it looks further back, up to
+ * GRADE_WINDOW_SLOW records, and stops at GRADE_FAR_DIST_M. From the air
+ * pressure when the nRF's is live, else from the satellites: too noisy over a
+ * few tens of metres, so with a longer base line. */
+static struct { float dist_m, alt_m[ALT_SOURCES]; } s_grade_ring[GRADE_WINDOW_SLOW];   /* NAN = no altitude */
+static uint32_t s_grade_n, s_grade_ms;
 
-static bool grade_altitude(const gps_fix_t *g, bool gps_ok, float *alt)
+/* the slope between now and `back` records ago; false when nearer than min_m or without an altitude */
+static bool grade_over(uint32_t back, int src, float dist_m, float alt_m, float min_m, float *run, float *pct)
 {
-    if (stats_baro_alt(alt)) return true;
-    if (gps_ok) { *alt = g->alt_m; return true; }
-    return false;
+    const typeof(s_grade_ring[0]) *o = &s_grade_ring[(s_grade_n - back) % GRADE_WINDOW_SLOW];
+    float d = dist_m - o->dist_m;
+    if (isnan(alt_m) || isnan(o->alt_m[src]) || d < min_m) return false;
+    *run = d;
+    *pct = (alt_m - o->alt_m[src]) / d * 100.0f;
+    return true;
 }
 
 /* returns the grade in percent of the current record and remembers it */
-static bool grade_update(float dist_m, float alt_m, bool alt_valid, float *pct)
+static bool grade_update(float dist_m, const float alt_m[ALT_SOURCES], uint32_t now, float *pct)
 {
+    if (now - s_grade_ms > GRADE_GAP_MS) s_grade_n = 0;
+    s_grade_ms = now;
+    uint32_t n = s_grade_n < GRADE_WINDOW_SLOW ? s_grade_n : GRADE_WINDOW_SLOW;
+    float run = 0;
     bool ok = false;
-    if (alt_valid) {
-        /* the oldest record in the window that is far enough back */
-        for (uint32_t i = s_grade_n >= GRADE_WINDOW ? s_grade_n - GRADE_WINDOW : 0; i < s_grade_n; i++) {
-            const typeof(s_grade_ring[0]) *o = &s_grade_ring[i % GRADE_WINDOW];
-            if (o->valid && dist_m - o->dist_m >= GRADE_MIN_DIST_M) {
-                *pct = (alt_m - o->alt_m) / (dist_m - o->dist_m) * 100.0f;
-                ok = true;
-                break;
-            }
+    /* the oldest record in the window that is far enough back */
+    for (uint32_t back = n < GRADE_WINDOW ? n : GRADE_WINDOW; !ok && back; back--) {
+        ok = grade_over(back, ALT_BARO, dist_m, alt_m[ALT_BARO], GRADE_MIN_DIST_M, &run, pct);
+    }
+    /* too slow for that: the records before those */
+    if (!ok) {
+        for (uint32_t back = GRADE_WINDOW + 1; back <= n && run < GRADE_FAR_DIST_M; back++) {
+            ok |= grade_over(back, ALT_BARO, dist_m, alt_m[ALT_BARO], GRADE_MIN_DIST_M, &run, pct);
         }
     }
-    s_grade_ring[s_grade_n % GRADE_WINDOW].dist_m = dist_m;
-    s_grade_ring[s_grade_n % GRADE_WINDOW].alt_m = alt_m;
-    s_grade_ring[s_grade_n % GRADE_WINDOW].valid = alt_valid;
+    if (!ok) {
+        for (uint32_t back = GRADE_WINDOW; back <= n && run < GRADE_GPS_FAR_M; back++) {
+            ok |= grade_over(back, ALT_GPS, dist_m, alt_m[ALT_GPS], GRADE_GPS_MIN_M, &run, pct);
+        }
+    }
+    s_grade_ring[s_grade_n % GRADE_WINDOW_SLOW].dist_m = dist_m;
+    memcpy(s_grade_ring[s_grade_n % GRADE_WINDOW_SLOW].alt_m, alt_m, sizeof s_grade_ring[0].alt_m);
     s_grade_n++;
     return ok;
 }
@@ -355,15 +375,24 @@ static void acc_start(acc_t *a, uint32_t ts)
     for (int z = 0; z <= PWR_ZONES; z++) a->start_pwr_zone_ms[z] = health_pwr_zone_ms(z);
 }
 
-static void acc_add(acc_t *a, const record_t *r, float speed_ms, float alt_m, bool alt_valid,
-                    float grade_alt, bool grade_alt_valid)
+static void acc_add(acc_t *a, const record_t *r, float speed_ms, const float alt[ALT_SOURCES])
 {
     a->n++;
     if (r->power != FIT_INV_U16) a->work_j += r->power;      /* W x 1 s */
     if (speed_ms >= MOVING_MIN_MS) a->moving_ms += 1000;
-    if (grade_alt_valid) {
-        if (!a->grade_alt_valid) { a->grade_alt_first = grade_alt; a->grade_alt_valid = true; }
-        a->grade_alt_last = grade_alt;
+    bool gap = r->timestamp - a->net_ts > GRADE_GAP_MS / 1000;   /* what changed in a long pause does not count */
+    a->net_ts = r->timestamp;
+    for (int i = 0; i < ALT_SOURCES; i++) {
+        if (gap) a->net[i].valid = false;
+        if (isnan(alt[i]) || r->distance == FIT_INV_U32) continue;
+        float dist_m = r->distance / 100.0f;
+        if (a->net[i].valid) {
+            a->net[i].run += dist_m - a->net[i].dist;
+            a->net[i].climb += alt[i] - a->net[i].alt;
+        }
+        a->net[i].valid = true;
+        a->net[i].dist = dist_m;
+        a->net[i].alt = alt[i];
     }
     if (a->start_lat == FIT_INV_S32 && r->lat != FIT_INV_S32) {
         a->start_lat = r->lat;
@@ -389,7 +418,8 @@ static void acc_add(acc_t *a, const record_t *r, float speed_ms, float alt_m, bo
         a->temp_sum += r->temperature; a->temp_n++;
         if (r->temperature > a->temp_max) a->temp_max = r->temperature;
     }
-    if (alt_valid) {
+    float alt_m = alt[ALT_GPS];
+    if (!isnan(alt_m)) {
         if (a->alt_n == 0) {
             a->alt_min = a->alt_max = a->alt_ref = alt_m;
         } else {
@@ -444,8 +474,14 @@ static void acc_fill(const acc_t *a, summary_head_t *h, summary_body_t *b, uint3
     }
     b->work_j = a->pwr_n ? a->work_j : FIT_INV_U32;
     b->moving_ms = a->speed_n ? a->moving_ms : FIT_INV_U32;
-    b->avg_grade = a->grade_alt_valid && dist_m >= GRADE_MIN_DIST_M
-        ? grade_s16((a->grade_alt_last - a->grade_alt_first) / dist_m * 100.0f) : FIT_INV_S16;
+    b->avg_grade = FIT_INV_S16;
+    for (int i = 0; i < ALT_SOURCES; i++) {
+        /* from the first source that covers at least half of the way */
+        float run = a->net[i].run;
+        if (run < GRADE_MIN_DIST_M || run < dist_m / 2) continue;
+        b->avg_grade = grade_s16(a->net[i].climb / run * 100.0f);
+        break;
+    }
 }
 
 /* ---- writers ------------------------------------------------------------- */
@@ -601,9 +637,10 @@ static void write_record(uint32_t ts)
     bool gps_ok = g.valid && now - g.last_rx_ms < GPS_FRESH_MS;
     bool wheel = ant_live(ANT_DEV_SPEED, ANT_DEV_SPD_CAD);
     float speed_ms = wheel ? a.speed_kmh / 3.6f : gps_ok ? g.speed_kmh / 3.6f : -1;
-    float dist_m = trip_distance_m(), grade_alt = 0, grade_pct = 0;
-    bool grade_alt_ok = grade_altitude(&g, gps_ok, &grade_alt);
-    bool grade_ok = grade_update(dist_m, grade_alt, grade_alt_ok, &grade_pct);
+    float dist_m = trip_distance_m(), grade_pct = 0;
+    float alt[ALT_SOURCES] = { [ALT_GPS] = gps_ok ? g.alt_m : NAN };
+    if (!stats_baro_alt(&alt[ALT_BARO])) alt[ALT_BARO] = NAN;
+    bool grade_ok = grade_update(dist_m, alt, now, &grade_pct);
 
     record_t r = {
         .timestamp = ts,
@@ -624,8 +661,8 @@ static void write_record(uint32_t ts)
         s_last_lat = r.lat;
         s_last_lon = r.lon;
     }
-    acc_add(&s_lap, &r, speed_ms, g.alt_m, gps_ok, grade_alt, grade_alt_ok);
-    acc_add(&s_session, &r, speed_ms, g.alt_m, gps_ok, grade_alt, grade_alt_ok);
+    acc_add(&s_lap, &r, speed_ms, alt);
+    acc_add(&s_session, &r, speed_ms, alt);
     if (s_session.alt_n) s_ascent_m = (int)(s_session.ascent + 0.5f);
     s_records++;
     s_last_ts = ts;
@@ -825,11 +862,10 @@ static void cut_rec(const ov_rec_t *in, void *ctx)
         .temperature = in->temperature,
     };
     float speed = in->speed != FIT_INV_U16 ? in->speed / 1000.0f : -1;
-    bool alt_ok = in->altitude != FIT_INV_U16;
-    float alt = alt_ok ? in->altitude / 5.0f - 500.0f : 0;
+    const float alt[ALT_SOURCES] = { [ALT_BARO] = NAN, [ALT_GPS] = in->altitude != FIT_INV_U16 ? in->altitude / 5.0f - 500.0f : NAN };
     if (!c->n) { c->session.start_ts = c->lap.start_ts = in->timestamp; }
-    acc_add(&c->session, &r, speed, alt, alt_ok, alt, alt_ok);
-    acc_add(&c->lap, &r, speed, alt, alt_ok, alt, alt_ok);
+    acc_add(&c->session, &r, speed, alt);
+    acc_add(&c->lap, &r, speed, alt);
     if (in->distance != FIT_INV_U32) c->dist_m = in->distance / 100.0f;
     if (in->calories != FIT_INV_U16) c->kcal = in->calories;
     if (in->lat != FIT_INV_S32) { c->lat = in->lat; c->lon = in->lon; }
