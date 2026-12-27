@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/dbglog.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (openvelo/logs, no log deletion); see UPSTREAM.md. */
+ * Modified by openvelo (openvelo/logs, oldest log deleted by our ov_logfiles.c, pause after a failure); see UPSTREAM.md. */
 /* Debug log on the eMMC, see dbglog.h. */
 #include <stdio.h>
 #include <stdarg.h>
@@ -8,7 +8,6 @@
 #include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
-#include <dirent.h>
 #include <time.h>
 #include <sys/stat.h>
 #include "freertos/FreeRTOS.h"
@@ -25,11 +24,12 @@
 #include "sdcard.h"
 #include "utc.h"
 #include "dbglog.h"
+#include "ov_logfiles.h"
 
 static const char *TAG = "dbglog";
 
 #define RING_SIZE  (64 * 1024)   /* PSRAM; ~1 min of a busy log */
-#define LINE_MAX   256           /* longer lines are truncated */
+#define LOG_LINE_MAX 256           /* longer lines are truncated */
 #define CHUNK      4096          /* ring -> file in pieces of this size */
 #define FLUSH_MS   1000
 
@@ -39,13 +39,15 @@ static SemaphoreHandle_t s_file_mtx;   /* the file, held by the writer while it 
 static char *s_ring, *s_chunk;
 static uint32_t s_head, s_tail;        /* free-running byte counters */
 static volatile uint32_t s_dropped;    /* lines lost: ring full or ring busy */
-static char s_line[LINE_MAX];
+static char s_line[LOG_LINE_MAX];
 static volatile bool s_on, s_shutdown;
 static TaskHandle_t s_task;
 static char s_path[sizeof DBGLOG_DIR + 24];   /* current file, "" = none yet */
 static uint32_t s_file_bytes;
 static bool s_boot_header_done;
+static bool s_header_due;              /* the current file has no first line yet */
 static uint32_t s_last_utc_min;
+static ov_logretry_t s_retry;          /* writer task only */
 
 /* Appends one line without the ANSI colour sequences (ESC [ ... m); no
  * line buffer on the stack, this runs in whatever task logs. */
@@ -135,41 +137,31 @@ static bool utc_text(char *buf, size_t n)
     return true;
 }
 
-static int file_index(const char *name)
-{
-    int idx;
-    char tail[8];
-    if (sscanf(name, "log%4d.%3s", &idx, tail) == 2 && !strcmp(tail, "txt")) return idx;
-    return -1;
-}
-
-/* Creates the next file (number after the newest one) with its header, up to
- * DBGLOG_KEEP files; none is ever deleted. The file is opened only while
- * appending: with CONFIG_FATFS_FS_LOCK a file open for writing cannot be
- * opened by anyone else (devcon get, USB), and close() commits it to the card. */
+/* Creates the next file (number after the newest one), drain() writes its header; with
+ * DBGLOG_KEEP files already there the oldest is deleted first. The file is
+ * opened only while appending: with CONFIG_FATFS_FS_LOCK a file open for
+ * writing cannot be opened by anyone else (devcon get, USB), and close()
+ * commits it to the card. */
 static bool new_file(void)
 {
     s_path[0] = 0;
     if (!ov_store_dir(DBGLOG_DIR)) return false;
-    int max = 0, count = 0;
-    DIR *d = opendir(DBGLOG_DIR);
-    if (!d) return false;
-    struct dirent *e;
-    while ((e = readdir(d)) != NULL) {
-        int i = file_index(e->d_name);
-        if (i > max) max = i;
-        if (i > 0) count++;
-    }
-    closedir(d);
-    if (count >= DBGLOG_KEEP || max >= 9999) return false;
-    snprintf(s_path, sizeof s_path, DBGLOG_DIR "/log%04d.txt", max + 1);
-    int fd = open(s_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    int next;
+    if (!ov_logfiles_make_room(DBGLOG_DIR, DBGLOG_KEEP, &next)) return false;
+    snprintf(s_path, sizeof s_path, DBGLOG_DIR "/log%04d.txt", next);
+    int fd = open(s_path, O_WRONLY | O_CREAT | O_EXCL, 0666);
     if (fd < 0) {
         s_path[0] = 0;
         return false;
     }
     s_file_bytes = 0;
+    s_header_due = true;
+    return close(fd) == 0;
+}
 
+/* First line of a file. Still due when it cannot be written. */
+static bool write_header(int fd)
+{
     char utc[32] = "time unknown";
     utc_text(utc, sizeof utc);
     const esp_app_desc_t *app = esp_app_get_description();
@@ -179,74 +171,94 @@ static bool new_file(void)
         n = snprintf(hdr, sizeof hdr, "=== %s open firmware %s (%s %s), reset: %s, up %lu s, %s\n", BOARD_NAME,
                      app->version, app->date, app->time, reset_reason(),
                      (unsigned long)(esp_timer_get_time() / 1000000), utc);
-        s_boot_header_done = true;
     } else {
         n = snprintf(hdr, sizeof hdr, "=== continued, up %lu s, %s\n",
                      (unsigned long)(esp_timer_get_time() / 1000000), utc);
     }
-    bool ok = write(fd, hdr, n) == n;
-    if (ok) s_file_bytes += n;
-    close(fd);
-    return ok;
+    if (write(fd, hdr, n) != n) return false;
+    s_file_bytes += n;
+    s_header_due = false;
+    s_boot_header_done = true;
+    return true;
 }
 
-/* Ring -> end of the current file. Called with s_file_mtx held. */
+/* Ring -> end of the current file. What cannot be written stays in the ring
+ * for the next try. Called with s_file_mtx held. */
 static bool drain(void)
 {
     if (!s_path[0]) return false;
-    if (s_head == s_tail && !s_dropped) return true;
+    if (s_head == s_tail && !s_dropped && !s_header_due) return true;
     int fd = open(s_path, O_WRONLY | O_APPEND);
     if (fd < 0) return false;
-    bool ok = true;
-    if (s_dropped) {
-        char buf[48];
-        int n = snprintf(buf, sizeof buf, "[dbglog: %lu lines dropped]\n", (unsigned long)s_dropped);
-        s_dropped = 0;
-        if (write(fd, buf, n) == n) s_file_bytes += n;
-        else ok = false;
-    }
+    bool ok = !s_header_due || write_header(fd);
     while (ok) {
         xSemaphoreTake(s_ring_mtx, portMAX_DELAY);
         uint32_t n = s_head - s_tail;
         if (n > CHUNK) n = CHUNK;
         for (uint32_t i = 0; i < n; i++) s_chunk[i] = s_ring[(s_tail + i) % RING_SIZE];
-        s_tail += n;
         xSemaphoreGive(s_ring_mtx);
         if (!n) break;
-        if (write(fd, s_chunk, n) != (ssize_t)n) ok = false;
-        else s_file_bytes += n;
+        ssize_t done = write(fd, s_chunk, n);
+        if (done != (ssize_t)n) ok = false;
+        if (done > 0) {
+            s_file_bytes += done;
+            xSemaphoreTake(s_ring_mtx, portMAX_DELAY);
+            s_tail += done;
+            xSemaphoreGive(s_ring_mtx);
+        }
+    }
+    /* after the lines of the ring: they are older than the lost ones */
+    uint32_t lost = s_dropped;
+    if (ok && lost) {
+        char buf[48];
+        int n = snprintf(buf, sizeof buf, "[dbglog: %lu lines dropped]\n", (unsigned long)lost);
+        if (write(fd, buf, n) == n) {
+            s_file_bytes += n;
+            s_dropped -= lost;
+        } else {
+            ok = false;
+        }
     }
     if (close(fd) != 0) ok = false;
     return ok;
+}
+
+static void writer_step(void)
+{
+    if (s_on) {
+        uint32_t now;
+        if (utc_now(&now) && now / 60 != s_last_utc_min) {
+            s_last_utc_min = now / 60;
+            char utc[32];
+            utc_text(utc, sizeof utc);
+            ring_printf("[dbglog] %s = up %lu ms\n", utc, (unsigned long)(esp_timer_get_time() / 1000));
+        }
+    }
+    xSemaphoreTake(s_file_mtx, portMAX_DELAY);
+    int64_t now_ms = esp_timer_get_time() / 1000;
+    if (!s_on && !s_path[0]) {
+        s_retry.failed = false;   /* off: switched on again, it tries at once */
+    } else if (!s_shutdown && sdcard_info()->mounted && ov_logretry_due(&s_retry, now_ms)) {
+        bool ok = s_path[0] || new_file();
+        if (ok) {
+            /* after card trouble the same file goes on: a new one at every
+             * try would push out all the older logs */
+            ok = drain();
+            if (!s_on) s_path[0] = 0;   /* switched on again later: a new file */
+            else if (ok && s_file_bytes >= DBGLOG_FILE_MAX) ok = new_file();
+        }
+        /* once per trouble: the line goes into the ring too, and a ring more
+         * than half full wakes this task again at once */
+        if (ov_logretry_result(&s_retry, now_ms, ok)) ESP_LOGW(TAG, "cannot write the log in " DBGLOG_DIR);
+    }
+    xSemaphoreGive(s_file_mtx);
 }
 
 static void writer_task(void *arg)
 {
     for (;;) {
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(FLUSH_MS));
-        if (s_on) {
-            uint32_t now;
-            if (utc_now(&now) && now / 60 != s_last_utc_min) {
-                s_last_utc_min = now / 60;
-                char utc[32];
-                utc_text(utc, sizeof utc);
-                ring_printf("[dbglog] %s = up %lu ms\n", utc, (unsigned long)(esp_timer_get_time() / 1000));
-            }
-        }
-        xSemaphoreTake(s_file_mtx, portMAX_DELAY);
-        if (!s_shutdown && sdcard_info()->mounted) {
-            if (s_on && !s_path[0] && !new_file()) ESP_LOGW(TAG, "cannot create a log file in " DBGLOG_DIR);
-            if (s_path[0]) {
-                if (!drain()) {
-                    s_path[0] = 0;   /* card trouble: try a new file next time */
-                } else if (!s_on) {
-                    s_path[0] = 0;   /* switched on again later: a new file */
-                } else if (s_file_bytes >= DBGLOG_FILE_MAX) {
-                    new_file();
-                }
-            }
-        }
-        xSemaphoreGive(s_file_mtx);
+        writer_step();
     }
 }
 

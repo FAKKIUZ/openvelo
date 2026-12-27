@@ -32,7 +32,7 @@ up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
 .PHONY: models-fit-test cell-test theme-zone-test datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test turn-page-test graph-page-test laps-page-test keys-page-test backwards-page-test elev-page-test climbauto-page-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test android-test elev-test fit-test fitread-test route-test size-test scan-test track-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test keys-test season-test climbauto-test eta-test hist-test ride-time-test health-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test track-test elev-test fit-test fitread-test
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test keys-test season-test logfiles-test climbauto-test eta-test hist-test ride-time-test health-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test track-test elev-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -192,6 +192,18 @@ $(BUILD)/test_ov_season: test/app/test_ov_season.c app/main/ov_season.c app/main
 
 season-test: $(BUILD)/test_ov_season
 	$(BUILD)/test_ov_season
+
+# -Dunlink: the test decides when a file cannot be deleted
+$(BUILD)/test_ov_logfiles: test/app/test_ov_logfiles.c app/main/ov_logfiles.c app/main/ov_logfiles.h | $(BUILD)
+	$(CC) $(CFLAGS) -D_GNU_SOURCE -Dunlink=test_unlink -Iapp/main -o $@ test/app/test_ov_logfiles.c app/main/ov_logfiles.c
+
+# the writer of the log; the test includes dbglog.c
+$(BUILD)/test_dbglog: test/app/test_dbglog.c app/main/dbglog.c app/main/dbglog.h app/main/ov_logfiles.c app/main/ov_logfiles.h test/app/stub/esp_system.h test/app/stub/driver/usb_serial_jtag.h | $(BUILD)
+	$(CC) -Itest/app/stub -Iapp/main -Isim/app/shim $(CFLAGS) -D_GNU_SOURCE -o $@ test/app/test_dbglog.c app/main/ov_logfiles.c
+
+logfiles-test: $(BUILD)/test_ov_logfiles $(BUILD)/test_dbglog
+	$(BUILD)/test_ov_logfiles
+	$(BUILD)/test_dbglog
 
 $(BUILD)/test_ov_climbauto: test/app/test_ov_climbauto.c app/main/ov_climbauto.c app/main/ov_climbauto.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_climbauto.c app/main/ov_climbauto.c

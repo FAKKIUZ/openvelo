@@ -1,6 +1,6 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/dbglog.h
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (openvelo/logs, no log deletion); see UPSTREAM.md. */
+ * Modified by openvelo (openvelo/logs, oldest log deleted by our ov_logfiles.c, pause after a failure); see UPSTREAM.md. */
 #pragma once
 #include <stdbool.h>
 #include "ov_store.h"
@@ -13,8 +13,9 @@
  * openvelo/logs/logNNNN.txt about once a second (open, append,
  * close: the file stays readable and committed), so a
  * crash or power loss costs at most the last second. A new file per boot
- * (and every DBGLOG_FILE_MAX bytes). Nothing is deleted: once DBGLOG_KEEP
- * files exist, no new one is made until the user removes some.
+ * (and every DBGLOG_FILE_MAX bytes). At most DBGLOG_KEEP files: the oldest
+ * is deleted to make room for a new one (ov_logfiles.h). After a failure the
+ * card is left alone for OV_LOG_RETRY_MS.
  * Each file starts with firmware version, board and reset reason; a UTC
  * marker line once a minute ties the uptime stamps to the wall clock.
  * Lines logged before the card is mounted are kept in the ring. */

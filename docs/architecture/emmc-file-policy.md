@@ -32,7 +32,7 @@ openvelo/
 - Name collision with a foreign path (for example a pre-existing `openvelo` entry that is not ours, i.e. lacking a valid `LAYOUT`): **stop and report**; never merge, overwrite or "adopt".
 
 ## 3. What is never done
-No formatting, no `mkfs`, no partitioning, no filesystem repair; no deletion, truncation, overwrite or rename outside `openvelo/`; no in-place edit of any file (only create-new and replace-by-rename, section 4); no automatic cleanup of anything not listed in our manifest; no fill-up of the volume (section 7); no write while the volume is mounted by the host (section 6); no write when the FAT dirty flag is set (section 6). A firmware or tool that cannot mount the volume **does not format it** (the firmware already refuses to; keep it so).
+No formatting, no `mkfs`, no partitioning, no filesystem repair; no deletion, truncation, overwrite or rename outside `openvelo/`; no in-place edit of any file (only create-new and replace-by-rename, section 4); no automatic cleanup of anything not listed in our manifest (one exception: the technical logs, section 9); no fill-up of the volume (section 7); no write while the volume is mounted by the host (section 6); no write when the FAT dirty flag is set (section 6). A firmware or tool that cannot mount the volume **does not format it** (the firmware already refuses to; keep it so).
 
 ## 4. Atomic writes
 FAT has no journal; a rename is *not* guaranteed atomic across power loss. The protocol is therefore layered and honest about it:
@@ -79,6 +79,7 @@ Failing any precondition: no write, and the reason is shown. There is **no overr
 - Every write operation **defaults to a dry run** that prints the plan: files to create, files to replace (with old and new hash), bytes, free space after. Applying requires a separate, explicit confirmation.
 - Tools keep an **operations log on the PC** (not on the device): time, plan hash, files written, hashes.
 - **Removal** is limited to files listed in our manifest and located in `openvelo/`, chosen by the user, shown before deletion. "Uninstall OpenVelo data" removes only the contents of `openvelo/` after listing them, and never as a side effect of anything else. Removing the original firmware's files is never offered.
+- **The one automatic deletion** (owner's decision, 27/12/2026): the technical log keeps 10 files. To make a new one, the firmware deletes the oldest one (the lowest number; after 9999 the numbers start again from 1), only among files named exactly `logNNNN.txt` in `openvelo/logs/`. If the folder cannot be read or a file cannot be deleted, it makes no new file and tries again after a minute.
 
 ## 10. Coexistence with the original firmware
 Open question **[open, check at H1]**: does the original firmware scan or react to an unknown root directory such as `openvelo/`? It is expected to ignore it; this cannot be confirmed without the device. If it does not, our design is unaffected; if it does, we rename the namespace through an ADR before any release. The restore procedure must not depend on `openvelo/` being absent.
