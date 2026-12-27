@@ -36,6 +36,7 @@ static const char *place_name(const char *slug, size_t len, char *buf, size_t n)
     static const char *const known[][2] = {
         { "africa", "Africa" }, { "asia", "Asia" }, { "europe", "Europa" }, { "north-america", "Nord America" },
         { "central-america", "America centrale" }, { "south-america", "Sud America" }, { "australia-oceania", "Oceania" },
+        { "oceania", "Oceania" },
         { "italy", "Italia" },
     };
     for (size_t i = 0; i < sizeof known / sizeof known[0]; i++)

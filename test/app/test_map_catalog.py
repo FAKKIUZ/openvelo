@@ -1,5 +1,5 @@
 """openvelo: tools/maps/catalog.py on synthetic files. SPDX-License-Identifier: GPL-3.0-or-later"""
-import hashlib, json, pathlib, subprocess, sys, tempfile
+import hashlib, json, pathlib, re, subprocess, sys, tempfile
 
 TOOL = pathlib.Path(__file__).parents[2] / "tools/maps/catalog.py"
 
@@ -55,6 +55,20 @@ with tempfile.TemporaryDirectory() as t:
     (root / "europe/atlantide").rmdir()
     (it / "altrove").mkdir()
     assert run(t) != 0, "unknown region"
+    (it / "altrove").rmdir()
+    act = root / "oceania/australia/australian-capital-territory-ehpxq"
+    act.mkdir(parents=True)
+    for k in ("map", "ovroads", "ovtowns"):
+        (act / f"{act.name}.{k}").write_bytes(b"a")
+    assert run(t) == 0
+    last = json.loads((root / "catalog.json").read_text())["regions"][-1]
+    assert last["path"] == f"oceania/australia/{act.name}" and last["name"] == "Canberra 35.5S 149.0E"
+
+# every continent folder of the catalog has a name on the device, or it is shown untranslated
+continents = re.findall(r'"([a-z-]+)"', re.search(r"for continent in \((.*?)\)", TOOL.read_text(encoding="utf-8")).group(1))
+pages = (TOOL.parents[2] / "app/main/ov_mappages.inc").read_text(encoding="utf-8")
+known = re.findall(r'\{ "([a-z-]+)", "[^"]+" \}', re.search(r"known\[\]\[2\] = \{(.*?)\};", pages, re.S).group(1))
+assert "oceania" in continents and not set(continents) - set(known), set(continents) - set(known)
 
 # release.py: the checks before a release goes public, and the index of the countries
 REL = TOOL.parent / "release.py"
