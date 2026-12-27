@@ -11,10 +11,12 @@
 #include "lvgl.h"
 #include "gps.h"
 #include "mapview.h"
+#include "ov_beep.h"
 #include "ov_mapfiles.h"
 #include "ov_store.h"
 #include "ov_towns.h"
 #include "ov_townsign.h"
+#include "ride.h"
 
 #define TOWNS_FILE OV_ROOT "/maps/comuni.ovtowns"
 #define TOWNS_IT   OV_ROOT "/maps/europe/italy/comuni.ovtowns"
@@ -228,11 +230,13 @@ static void hide_cb(lv_timer_t *t)
  * a newer town replaces it. */
 static char s_pending[OV_TOWN_NAME];
 
-static void show_pending(void)
+/* now: the town was entered just now. A sign that comes later, or out of a ride, is silent. */
+static void show_pending(bool now)
 {
     static lv_timer_t *timer;
     if (!s_pending[0] || !mapview_sign_show(s_pending)) return;
     s_pending[0] = 0;
+    if (now && ride_mode() != RIDE_IDLE) ov_beep_alert(OV_TONE_START);
     if (!timer) timer = lv_timer_create(hide_cb, SIGN_MS, NULL);
     lv_timer_reset(timer);
 }
@@ -240,13 +244,15 @@ static void show_pending(void)
 static void tick_cb(lv_timer_t *t)
 {
     gps_fix_t fix;
+    bool now = false;
     gps_get(&fix);
     if (!ov_townsign_enabled()) { s_pending[0] = 0; return; }
     if (fix.valid && (uint32_t)(esp_timer_get_time() / 1000) - fix.last_rx_ms <= 3000 && load((int32_t)(fix.lat * 1e6), (int32_t)(fix.lon * 1e6))) {
         const char *name = ov_towns_update(&s_towns, &s_state, (int32_t)(fix.lat * 1e6), (int32_t)(fix.lon * 1e6));
         if (name) snprintf(s_pending, sizeof s_pending, "%s", name);
+        now = name != NULL;
     }
-    show_pending();
+    show_pending(now);
 }
 
 void ov_townsign_start(void)

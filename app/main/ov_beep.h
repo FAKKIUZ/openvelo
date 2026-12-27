@@ -9,7 +9,7 @@
 enum {
     OV_TONE_CLICK = 0,       /* a touch or a key */
     OV_TONE_PAUSE = 0,       /* pause, resume, auto pause */
-    OV_TONE_START = 1,       /* ride started, turns */
+    OV_TONE_START = 1,       /* ride started, turns, town sign */
     OV_TONE_ARRIVED = 2,     /* "Sei arrivato" */
     OV_TONE_END = 3,         /* ride ended */
     OV_TONE_MESSAGE = 4,     /* a message from a chat app */
