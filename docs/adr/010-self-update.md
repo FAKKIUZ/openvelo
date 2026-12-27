@@ -13,7 +13,7 @@ A CC700 Pro has two application slots: OpenVelo in `ota_0`, the original GEOID f
 R-FLASH-1 gets one exception: after the rider confirms «Installa», the running firmware may erase and program **the `ota_0` partition, and nothing else**. Still never written: bootloader, partition table, `nvs`, `otadata`, `phy_init`, `coredump`, `ota_1`, unallocated space, eFuses. R-FLASH-2 (no NVS) is unchanged. A4-A6 of ADR 008, when implemented, must allow only the reviewed writer object.
 
 ### Flow
-1. **Check**, only when the rider presses «Cerca aggiornamenti». No automatic or background check. Source: `update.json` of the latest Release of `FAKKIUZ/openvelo`.
+1. **Check**, when the rider presses «Cerca aggiornamenti» and, since 0.3.0, once a day by itself out of a ride with Wi-Fi linked (`ov_autosync*`; Settings > Connections > Automatic updates turns it off). The automatic check only gives notice: it never downloads or installs a version. Source: `update.json` of the latest Release of `FAKKIUZ/openvelo`.
 2. **Show** the new version and what it contains. Ask before downloading.
 3. **Download** to `openvelo/update/` on the eMMC, resumable.
 4. **Verify**, before the flash is touched: signature, sha256, board, size within the partition, ESP image header.
@@ -47,10 +47,10 @@ Semantic, starting at `0.1.0`: patch for fixes only, minor when there is at leas
 - `tools/update_qemu/run.sh` (not in `make check`, about 10 minutes): the unmodified writer on an emulated ESP32-S3. Self-install and restart; a different image over itself, with every byte outside `ota_0` unchanged; missing header and damaged body both start `ota_1`.
 - Limits of the emulator: it does not implement the full system reset the writer uses first (the run goes through the fallback, a reset of the CPUs), and after a warm reset it serves stale cached flash, so a different version is started from power off. No PSRAM, no display, no card, IDF's bootloader and not the vendor's.
 - On the CC700 Pro, 2026-12-17: test build 0.1.0 written to `ota_0` from the computer (read back equal). Test Release v0.1.1 on the public repository (since deleted): the device found it, showed the notes, downloaded, installed, restarted by itself and showed 0.1.1; `ota_0` read back byte-equal to the Release image (measured, 2209376 bytes). Not read back after the install: `ota_1` and `otadata` (the install code does not touch them; shown only in QEMU). Not tried: power cut during the write.
-- On the same unit, with the published Releases: 0.1.0 to 0.1.1 on 2026-12-18, 0.1.1 to 0.2.0 on 2026-12-22 and 0.2.0 to 0.3.0 on 2026-12-24 (reported by the owner; `ota_0` not read back after the last two).
+- On the same unit, with the published Releases: 0.1.0 to 0.1.1 on 2026-12-18, 0.1.1 to 0.2.0 on 2026-12-22 and 0.2.0 to 0.3.0 on 2026-12-24 (reported by the owner; `ota_0` not read back after the last two). 0.4.0 on 2026-12-27, from a test build that called itself 0.3.0 (reported by the owner; `ota_0` not read back).
 
 ## Alternatives rejected
 - **Standard OTA into the inactive slot:** overwrites the original firmware.
 - **Download on the device, install from the computer:** safe, but does not remove the need for a computer.
 - **sha256 without signature:** whoever controls the GitHub account could install firmware on every device.
-- **Automatic check:** battery, RAM, and Wi-Fi is not stable yet.
+- **Automatic check:** battery, RAM, and Wi-Fi is not stable yet. (Changed in 0.3.0: check and notice only, see point 1; automatic install stays rejected.)
