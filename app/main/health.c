@@ -1,11 +1,12 @@
 /* Origin: HighwayStar/c606-oss @ ec9f1ee6ef88bda847091ef94180399831e63f87, main/health.c
  * Copyright (C) Vitalii Tomin (HighwayStar) and contributors. GPL-3.0-or-later.
- * Modified by openvelo (real time between ticks), comments edited (vendor references removed); see UPSTREAM.md. */
+ * Modified by openvelo (real time between ticks, calories from the heart rate), comments edited (vendor references removed); see UPSTREAM.md. */
 /*
  * Rider profile, calories and training zones. See health.h.
  *
- * The calorie model follows the vendor firmware (see upstream c606-oss
- * docs/HARDWARE.md): once a second the best source decides the rate.
+ * Once a second the best source decides the rate. Power and speed follow the
+ * vendor firmware (see upstream c606-oss docs/HARDWARE.md); the heart rate
+ * is ours.
  *   power meter:  kcal/s = W / 990         (1 kJ of work ~ 1.01 kcal; the
  *                                           usual ~24 % metabolic efficiency)
  *   heart rate:   Keytel et al. 2005, kcal/min =
@@ -13,6 +14,8 @@
  *                   female (-20.4022 + 0.4472 HR - 0.1263 kg + 0.0740 age) / 4.184
  *                 (the vendor adds the weight term for women; the paper
  *                 subtracts it, which is what we do)
+ *                 With a resting HR in the profile: the paper's other
+ *                 equation, which knows the fitness (see hr_kcal_min()).
  *   speed only:   kcal/s = MET x kg / 3600 with the vendor's MET steps for
  *                 cycling: 4.2 below 16 km/h, 6.3 / 8.4 / 10.5 / 12.6 / 14.7
  *                 from 16 / 19.2 / 22.4 / 25.6 / 30.6 km/h, 16.8 from 32.
@@ -29,6 +32,10 @@
 #include "utc.h"
 
 #define GPS_FRESH_MS 3000
+#define HR_FIT_PCT_MAX 57     /* Keytel's exercise started here, in percent of max HR */
+#define HR_REST_DEFAULT 60    /* bpm, when the profile has none */
+#define VO2MAX_LOW   25.0f    /* ml/min/kg: an estimate outside these is not believed; limits chosen by us, not from a study */
+#define VO2MAX_HIGH  65.0f
 #define TICK_CAP_MS  5000     /* a longer gap between two ticks counts as this much */
 
 /* zone lower bounds in percent of the reference value */
@@ -201,6 +208,49 @@ static float met_for_speed(float kmh)
     return 16.8f;
 }
 
+/* kcal/min at rest */
+static float rest_kcal_min(float kg)
+{
+    int bmr = health_bmr_kcal();
+    return bmr ? bmr / 1440.0f : kg / 60.0f;   /* profile incomplete: 1 kcal/kg/h */
+}
+
+/* Keytel et al. 2005, kcal/min; vo2max in ml/min/kg, 0 = not known */
+static float keytel_kcal_min(float bpm, float kg, float age, float vo2max, bool woman)
+{
+    float kj;
+    if (vo2max > 0) {
+        kj = woman ? -59.3954f + 0.4498f * bpm + 0.3802f * vo2max + 0.1032f * kg + 0.2735f * age
+                   : -95.7735f + 0.6344f * bpm + 0.4044f * vo2max + 0.3942f * kg + 0.2713f * age;
+    } else {
+        kj = woman ? -20.4022f + 0.4472f * bpm - 0.1263f * kg + 0.0740f * age
+                   : -55.0969f + 0.6309f * bpm + 0.1988f * kg + 0.2017f * age;
+    }
+    return kj / 4.184f;
+}
+
+/* kcal/min from the heart rate. A resting HR gives the fitness: VO2max = 15.3 x max HR / resting HR (Uth et al. 2004,
+ * tested on trained men only). Below the range of Keytel's data a straight line goes down to the consumption at rest,
+ * at the resting HR. */
+static float hr_kcal_min(int bpm)
+{
+    const app_cfg_t *c = config_get();
+    int years = health_age();
+    float age = years ? years : 35;
+    float kg = c->weight_kg ? c->weight_kg : 75;
+    float max = health_max_hr();
+    float vo2max = c->rest_hr ? 15.3f * max / c->rest_hr : 0;
+    if (vo2max > 0) vo2max = vo2max < VO2MAX_LOW ? VO2MAX_LOW : vo2max > VO2MAX_HIGH ? VO2MAX_HIGH : vo2max;
+    float at_rest = rest_kcal_min(kg);
+    float low = max * HR_FIT_PCT_MAX / 100.0f;
+    float rate = keytel_kcal_min(bpm > low ? bpm : low, kg, age, vo2max, c->sex);
+    if (rate < at_rest) rate = at_rest;
+    if (bpm >= low) return rate;
+    float rest = c->rest_hr ? c->rest_hr : HR_REST_DEFAULT;
+    if (rest > low - 10) rest = low - 10;      /* an odd profile: keep a slope */
+    return bpm <= rest ? at_rest : at_rest + (rate - at_rest) * (bpm - rest) / (low - rest);
+}
+
 /* kcal burnt in one second from the best available source */
 static float kcal_second(void)
 {
@@ -213,12 +263,7 @@ static float kcal_second(void)
     }
     if (ant_live(ANT_DEV_HR, ANT_DEV_HR) && a.hr_bpm) {
         s_source = "HR";
-        float age = health_age() ? health_age() : 35;
-        float kg = c->weight_kg ? c->weight_kg : 75;
-        float per_min = c->sex
-            ? (-20.4022f + 0.4472f * a.hr_bpm - 0.1263f * kg + 0.0740f * age) / 4.184f
-            : (-55.0969f + 0.6309f * a.hr_bpm + 0.1988f * kg + 0.2017f * age) / 4.184f;
-        return per_min > 0 ? per_min / 60.0f : 0;
+        return hr_kcal_min(a.hr_bpm) / 60.0f;
     }
     float kmh = -1;
     if (ant_live(ANT_DEV_SPEED, ANT_DEV_SPD_CAD)) {
