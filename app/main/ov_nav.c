@@ -29,6 +29,7 @@
 #include "ov_tr.h"
 
 #define LOOK_AHEAD_M 400.0f      /* a new search starts every 200 m, so this always reaches past the 200 m card */
+#define LOOK_SLACK_M 60.0f       /* a turn is found a little further than asked: it is kept */
 #define STRAIGHT_STEP_M 20.0f    /* roads count when within 12 m of the point: a smaller step than 24 m misses nothing */
 #define STRAIGHT_GAP_M 60.0f     /* one announcement per junction */
 #define STRAIGHT_CLEAR_M 30.0f   /* stay this far before a real turn */
@@ -36,6 +37,8 @@
 #define SHOW_M       200.0f
 #define ZOOM_M       100.0f
 #define PASSED_M     10.0f
+#define TAIL_STEP_M  5.0f    /* the search goes on this far after the bend out of a roundabout */
+#define RING_OVERLAP_M 15.0f /* the ring of a roundabout may begin this much before the end of the one before it */
 #define THEN_M       100.0f  /* a second turn this close to the first is on the same card */
 #define BRIEF_MS     8000     /* away from the map: at SHOW_M; from NEAR_M the card stays */
 #define NEAR_M       50.0f
@@ -49,6 +52,7 @@ static nav_t s_nav;
 static int s_mode = -1;
 static volatile uint32_t s_asked_ms;   /* when a next turn cell last asked for the turn, 0 = never */
 static lv_obj_t *s_box, *s_icon;
+static uint32_t s_gen;       /* the route the search task works on */
 static float s_straight_m = -1000;   /* where "straight on" was last announced */
 
 ov_nav_mode_t ov_nav_mode(void)
@@ -90,83 +94,169 @@ static bool cell_asks(void)
     return s_asked_ms && (int32_t)((uint32_t)(esp_timer_get_time() / 1000) - s_asked_ms) < 3000;
 }
 
-/* First junction between from_m and to_m where the track goes on straight and the road changes its name (or has four
- * roads, if a name is missing): a "turn" of 0 degrees.
+/* Something to announce: a turn, a "straight on" (0 degrees), or a roundabout as one turn, from its entry to end_m. */
+typedef struct {
+    ov_turn_t turn;
+    float end_m;   /* where a roundabout is left; else the turn itself */
+    bool ring;
+} step_t;
+
+static step_t step_of(const ov_turn_t *t) { return (step_t){ .turn = *t, .end_m = t->at_m }; }
+
+/* From here on the card is over: the exit of a roundabout, or some metres after a turn. */
+static float over_m(const step_t *s) { return s->ring ? s->end_m : s->end_m + PASSED_M; }
+
+/* `next`, found after `s`, is only the end of it: of the corner, or of the bend out of a roundabout. */
+static bool step_tail(const step_t *s, const ov_turn_t *next)
+{
+    if (!s->ring) return ov_turn_same(&s->turn, next);
+    return next->at_m - s->end_m < OV_TURN_CLUSTER_M && fabsf(remainderf(next->out - s->turn.out, 360.0f)) < 45.0f;
+}
+
+/* The track at m, and the roads there. False outside the track; *mapped = false where no map has roads. */
+static bool look_at(float m, ov_turn_t *turn, ov_arms_t *arms, bool *mapped)
+{
+    const int32_t *x, *y, *ele;
+    const float *cum;
+    float px = 0, py = 0;
+    route_lock();
+    size_t n = route_points(&x, &y);
+    route_profile(&cum, &ele);
+    bool ok = ov_turn_at(x, y, cum, n, m, turn, &px, &py);
+    route_unlock();
+    if (!ok) return false;
+    memset(arms, 0, sizeof *arms);
+    *mapped = mapview_arms(mapfile_py_to_lat((int32_t)py, 20), mapfile_px_to_lon((int32_t)px, 20), arms);
+    return true;
+}
+
+/* The roundabout the track goes through at m, or just after it, if it is not over at from_m and does not begin before the
+ * end of `before` (NULL: any). False also when the roads cannot be read: then its turns are told one by one. */
+static bool find_ring(float m, float from_m, const step_t *before, step_t *step, char *name)
+{
+    static ov_roads_t *roads;   /* about 18 KB in PSRAM, taken on first use */
+    static ov_arms_t arms;
+    if (!roads && !(roads = malloc(sizeof *roads))) return false;
+    const int32_t *x, *y, *ele;
+    const float *cum;
+    float px = 0, py = 0, exit_m;
+    ov_turn_t t;
+    route_lock();
+    size_t n = route_points(&x, &y);
+    route_profile(&cum, &ele);
+    bool ok = ov_turn_at(x, y, cum, n, m, &t, &px, &py);
+    route_unlock();
+    if (!ok) return false;
+    const double lat = mapfile_py_to_lat(py, 20);
+    ov_ring_t ring;
+    if (!mapview_roads(lat, mapfile_px_to_lon(px, 20), roads) || !ov_ring_find(roads, &ring)) return false;
+    const float px_m = (float)(256.0 * (1 << 20) / (40075016.7 * cos(lat * M_PI / 180.0)));   /* zoom 20 */
+    route_lock();
+    n = route_points(&x, &y);   /* the route may have changed meanwhile */
+    route_profile(&cum, &ele);
+    ok = ov_ring_pass(roads, x, y, cum, n, m, &ring, px_m, &t, &exit_m);
+    route_unlock();
+    if (!ok || exit_m <= from_m || (before && t.at_m < before->end_m - RING_OVERLAP_M)) return false;
+    *step = (step_t){ .turn = t, .end_m = exit_m, .ring = true };
+    bool mapped;
+    name[0] = 0;
+    if (look_at(exit_m, &t, &arms, &mapped) && mapped) strcpy(name, ov_arms_name(&arms, step->turn.out));
+    return true;
+}
+
+/* The search of the second turn takes a while: the metres on the card go on meanwhile. */
+static void keep_metres(void)
+{
+    static uint32_t last;
+    const uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    float remaining, off;
+    if (now - last < 500 || s_gen != route_generation()) return;   /* another route: these metres are of the old one */
+    last = now;
+    if (!route_remaining(&remaining, &off) || off > OFF_ROUTE_M) return;
+    const float along = route_length_m() - remaining;
+    portENTER_CRITICAL(&s_mux);
+    if (s_nav.state == OV_NAV_TURN) s_nav.dist_m = fmaxf(s_nav.at_m - along, 0);
+    portEXIT_CRITICAL(&s_mux);
+}
+
+/* First roundabout between from_m and to_m, or, up to straight_m, junction where the track goes on straight and the road
+ * changes its name (or has four roads, if a name is missing): a "turn" of 0 degrees.
  * Silent where the map has no roads. The map is read one point at a time, with a pause so the map page keeps drawing. */
-static bool find_straight(float from_m, float to_m, ov_turn_t *turn, char *name)
+static bool find_on_way(float from_m, float to_m, float straight_m, const step_t *before, step_t *step, char *name)
 {
     static ov_arms_t arms;
-    float m = from_m;
-    if (m >= s_straight_m && m < s_straight_m + STRAIGHT_GAP_M) m = s_straight_m + STRAIGHT_GAP_M;
-    for (; m <= to_m; m += STRAIGHT_STEP_M) {
-        const int32_t *x, *y, *ele;
-        const float *cum;
-        float px = 0, py = 0;
-        route_lock();
-        size_t n = route_points(&x, &y);
-        route_profile(&cum, &ele);
-        bool ok = ov_turn_at(x, y, cum, n, m, turn, &px, &py);
-        route_unlock();
-        if (!ok) return false;
-        if (fabsf(turn->angle) >= 45.0f) continue;     /* a real turn: not for here */
-        memset(&arms, 0, sizeof arms);
-        if (mapview_arms(mapfile_py_to_lat((int32_t)py, 20), mapfile_px_to_lon((int32_t)px, 20), &arms) &&
-            ov_arms_straight(&arms, turn->out - turn->angle, turn->out)) {
-            strcpy(name, ov_arms_name(&arms, turn->out));
-            s_straight_m = turn->at_m;
-            return true;
+    const float gap_end = s_straight_m + STRAIGHT_GAP_M;
+    float next;
+    for (float m = from_m; m <= to_m; m = next) {
+        const bool gap = m >= s_straight_m && m < gap_end;
+        next = gap ? fminf(m + STRAIGHT_STEP_M, gap_end) : m + STRAIGHT_STEP_M;
+        ov_turn_t turn;
+        bool mapped;
+        if (!look_at(m, &turn, &arms, &mapped)) return false;
+        if (mapped && ov_arms_junction(&arms)) {   /* a ring has one where it is entered and left */
+            if (find_ring(m, from_m, before, step, name)) return true;
+            if (!gap && m <= straight_m && fabsf(turn.angle) < 45.0f && ov_arms_straight(&arms, turn.out - turn.angle, turn.out)) {
+                /* the road may change its name just before a roundabout: that one counts */
+                if (find_ring(m + STRAIGHT_STEP_M, from_m, before, step, name)) return true;
+                strcpy(name, ov_arms_name(&arms, turn.out));
+                s_straight_m = turn.at_m;
+                *step = step_of(&turn);
+                return true;
+            }
         }
         vTaskDelay(pdMS_TO_TICKS(10));
+        if (before) keep_metres();
     }
     return false;
 }
 
-/* Next turn after from_m that is at a junction (or cannot be checked); before it, a junction to go straight over.
- * With `first`: the turn that follows that one, real turns only. With `passed`, a turn just left behind: the end of its
- * corner is not another turn. */
-static bool find(float from_m, float to_m, const ov_turn_t *first, const ov_turn_t *passed, ov_turn_t *turn, char *name)
+/* Next turn after from_m that is at a junction (or cannot be checked); before it, a roundabout, or a junction to go
+ * straight over. With `first`: what follows that one, no "straight on". With `passed`, a turn just left behind: the end
+ * of its corner is not another turn. */
+static bool find(float from_m, float to_m, const step_t *first, const step_t *passed, step_t *step, char *name)
 {
     static ov_arms_t arms;
-    ov_turn_t st;
-    const ov_turn_t *corner = first ? first : passed;
-    bool tail = corner != NULL;   /* once: rounding must not find the same tail for ever */
+    const step_t *corner = first ? first : passed;
+    bool tail = corner != NULL;   /* a corner has one, looked for once: rounding must not find it for ever; after a ring the search moves on each time */
     while (true) {
         const int32_t *x, *y, *ele;
         const float *cum;
         int32_t tx = 0, ty = 0;
+        ov_turn_t turn;
         route_lock();
         size_t n = route_points(&x, &y);
         route_profile(&cum, &ele);
         /* points are zoom 20 pixels: the direction does not depend on the scale */
-        bool found = ov_turn_next(x, y, cum, n, from_m, to_m, turn);
-        if (found) { tx = x[turn->index]; ty = y[turn->index]; }
+        bool found = ov_turn_next(x, y, cum, n, from_m, to_m, &turn);
+        if (found) { tx = x[turn.index]; ty = y[turn.index]; }
         route_unlock();
         name[0] = 0;
-        if (tail && found && ov_turn_same(corner, turn)) {
-            tail = false;
-            from_m = corner->at_m + OV_TURN_CLUSTER_M;
+        if (tail && found && step_tail(corner, &turn)) {
+            /* a real turn may follow the bend out of a ring at once: look again just after it, not beyond the corner */
+            tail = corner->ring;
+            from_m = tail ? turn.at_m + TAIL_STEP_M : corner->end_m + OV_TURN_CLUSTER_M;
             continue;
         }
         /* a "straight on" before the turn (30 m clear of it: the turn itself is announced there) */
-        if (!first && find_straight(from_m, found ? turn->at_m - STRAIGHT_CLEAR_M : to_m, &st, name)) {
-            *turn = st;
-            return true;
-        }
+        const float straight_m = first ? -1 : found ? turn.at_m - STRAIGHT_CLEAR_M : to_m;
+        if (find_on_way(from_m, found ? turn.at_m : to_m, straight_m, corner, step, name)) return true;
         if (!found) return false;
+        if (find_ring(turn.at_m, from_m, corner, step, name)) return true;
+        *step = step_of(&turn);
         memset(&arms, 0, sizeof arms);
         if (!mapview_arms(mapfile_py_to_lat(ty, 20), mapfile_px_to_lon(tx, 20), &arms)) return true;
         if (ov_arms_junction(&arms)) {
-            strcpy(name, ov_arms_name(&arms, turn->out));
+            strcpy(name, ov_arms_name(&arms, turn.out));
             return true;
         }
-        from_m = turn->at_m + 30;    /* a bend of the same road: not a turn */
+        from_m = turn.at_m + 30;    /* a bend of the same road: not a turn */
     }
 }
 
 static void nav_task(void *arg)
 {
-    uint32_t gen = 0;
-    ov_turn_t turn, then, passed = { 0 };   /* `passed`: the last one left behind, angle 0 = none */
+    s_gen = 0;
+    step_t turn, then, passed = { 0 };   /* `passed`: the last one left behind, all 0 = none */
     char name[OV_TURN_NAME], then_name[OV_TURN_NAME];
     bool have = false, have_then = false, then_searched = false;   /* `then`: the turn soon after `turn` */
     float searched_from = 0, searched_to = -1;
@@ -194,22 +284,22 @@ static void nav_task(void *arg)
             continue;
         }
         float along = route_length_m() - remaining;
-        if (gen != route_generation()) {
-            gen = route_generation();
+        if (s_gen != route_generation()) {
+            s_gen = route_generation();
             shown = OV_NAV_SEARCH;   /* the turn of the old route is over */
             s_straight_m = -1000;
-            passed = (ov_turn_t){ 0 };
+            passed = (step_t){ 0 };
             have = false;
             searched_to = -1;
         }
-        if (have && have_then && along > turn.at_m + PASSED_M && along <= then.at_m + PASSED_M) {
+        if (have && have_then && along > over_m(&turn) && along <= over_m(&then)) {
             passed = turn;
             turn = then;   /* known already: no search, which would show it late */
             strcpy(name, then_name);
             have_then = then_searched = false;
         }
-        if (have && (along > turn.at_m + PASSED_M || turn.at_m - along > LOOK_AHEAD_M)) {
-            if (along > turn.at_m) passed = turn;
+        if (have && (along > over_m(&turn) || turn.turn.at_m - along > LOOK_AHEAD_M + LOOK_SLACK_M)) {
+            if (along > turn.end_m) passed = turn;
             have = false;
             searched_to = -1;
         }
@@ -219,27 +309,28 @@ static void nav_task(void *arg)
                 nav_t wait = { .state = OV_NAV_SEARCH };
                 publish(&wait);
             }
-            have = find(along + PASSED_M / 2, along + LOOK_AHEAD_M, NULL, along > passed.at_m ? &passed : NULL, &turn, name);
+            have = find(along + PASSED_M / 2, along + LOOK_AHEAD_M, NULL, along > passed.end_m ? &passed : NULL, &turn, name);
             have_then = then_searched = false;
             searched_from = along;
             searched_to = along + LOOK_AHEAD_M;
+            if (have && route_remaining(&remaining, &off)) along = route_length_m() - remaining;   /* the search took a while */
         }
         if (have) {
             out.state = OV_NAV_TURN;
-            out.dist_m = turn.at_m > along ? turn.at_m - along : 0;
-            out.at_m = turn.at_m;
-            out.angle = turn.angle;
+            out.dist_m = turn.turn.at_m > along ? turn.turn.at_m - along : 0;   /* 0 all the way through a roundabout */
+            out.at_m = turn.turn.at_m;
+            out.angle = turn.turn.angle;
             strcpy(out.name, name);
             if (have_then) {
-                out.then_gap_m = then.at_m - turn.at_m;
-                out.then_angle = then.angle;
+                out.then_gap_m = fmaxf(then.turn.at_m - turn.end_m, 1);   /* two rings may touch */
+                out.then_angle = then.turn.angle;
             }
         }
         shown = out.state;
         publish(&out);
         if (have && !then_searched) {   /* after publishing: the first turn does not wait for it */
-            have_then = find(turn.at_m + PASSED_M * 1.5f, turn.at_m + THEN_M, &turn, NULL, &then, then_name) &&
-                        then.at_m - turn.at_m <= THEN_M;   /* the sharpest point may lie a little further than asked */
+            have_then = find(turn.end_m + PASSED_M * (turn.ring ? 0.5f : 1.5f), turn.end_m + THEN_M, &turn, NULL, &then, then_name) &&
+                        then.turn.at_m - turn.end_m <= THEN_M;   /* the sharpest point may lie a little further than asked */
             then_searched = true;
         }
     }

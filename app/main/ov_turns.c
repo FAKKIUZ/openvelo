@@ -17,6 +17,8 @@
 #define RING_HOLES 2        /* ...and a road may be missing in this many */
 #define RING_STEEP 0.574f   /* sine of 35 degrees: a road that crosses the circle at more is not part of it */
 #define RING_EDGE  6.0f     /* the track is in the ring up to this far outside it: GPS noise */
+#define RING_CORNER 15.0f   /* the way in and out of a ring is looked at over LOOK_M, or up to a corner this far or more: closer, a kink */
+#define RING_KINK  6.0f     /* a corner is told from the direction this far before and after it */
 #define RING_BESIDE 3.0f    /* never closer than this, and no turn: a road beside the ring */
 #define RING_OTHER 2.0f     /* a road this close to the track, and this far outside the ring, is another road */
 
@@ -412,6 +414,26 @@ static float leaves(const int32_t *x, const int32_t *y, const float *cum, size_t
     return -1;
 }
 
+/* Bearing of the track from `m` on (step 1) or back (step -1), read away from the ring: over LOOK_M, but only up to a corner
+ * or to the next ring, which would bend it. False if the track ends there. */
+static bool ring_way(const int32_t *x, const int32_t *y, const float *cum, size_t n, size_t i, float m, float step, float *deg)
+{
+    float ax, ay, bx, by, cx, cy, look = RING_CORNER;
+    for (; look < LOOK_M; look += 1) {
+        at(x, y, cum, n, i, m + step * (look - RING_KINK), &ax, &ay);
+        at(x, y, cum, n, i, m + step * look, &bx, &by);
+        at(x, y, cum, n, i, m + step * (look + RING_KINK), &cx, &cy);
+        if ((bx == cx && by == cy) || (ax == bx && ay == by)) continue;   /* the end of the track, or a stop */
+        const float before = atan2f(bx - ax, ay - by) * DEG, after = atan2f(cx - bx, by - cy) * DEG;
+        if (fabsf(remainderf(after - before, 360.0f)) >= MIN_ANGLE) break;
+    }
+    at(x, y, cum, n, i, m, &ax, &ay);
+    at(x, y, cum, n, i, m + step * look, &bx, &by);
+    if (ax == bx && ay == by) return false;
+    *deg = atan2f(bx - ax, ay - by) * DEG;
+    return true;
+}
+
 bool ov_ring_pass(const ov_roads_t *w, const int32_t *x, const int32_t *y, const float *cum, size_t n, float m,
                   const ov_ring_t *ring, float px_m, ov_turn_t *turn, float *exit_m)
 {
@@ -441,14 +463,9 @@ bool ov_ring_pass(const ov_roads_t *w, const int32_t *x, const int32_t *y, const
     const float in_m = leaves(x, y, cum, n, i, m, -1, most, cx, cy, r, &c);
     const float out_m = leaves(x, y, cum, n, i, m, 1, most, cx, cy, r, &c);
     if (in_m < 0 || out_m < 0) return false;
-    float ax, ay, bx, by, ex, ey, fx, fy;
-    at(x, y, cum, n, i, in_m - LOOK_M, &ax, &ay);
-    at(x, y, cum, n, i, in_m, &bx, &by);
-    at(x, y, cum, n, i, out_m, &ex, &ey);
-    at(x, y, cum, n, i, out_m + LOOK_M, &fx, &fy);
-    if ((ax == bx && ay == by) || (ex == fx && ey == fy)) return false;
-    const float in = atan2f(bx - ax, ay - by) * DEG, out = atan2f(fx - ex, ey - fy) * DEG;
-    const float angle = remainderf(out - in, 360.0f);
+    float back, out;
+    if (!ring_way(x, y, cum, n, i, in_m, -1, &back) || !ring_way(x, y, cum, n, i, out_m, 1, &out)) return false;
+    const float angle = remainderf(out - back - 180.0f, 360.0f);
     if (c.d > (ring->r + RING_BESIDE) * px_m &&
         (fabsf(angle) < MIN_ANGLE || road_at(w, (c.x - ox) / px_m, (oy - c.y) / px_m, RING_OTHER, ring, false))) return false;
     while (i > 0 && cum[i] > in_m) i--;
