@@ -71,7 +71,7 @@ This project is **not affiliated with GEOID, Magene or Onelap**. Use of third-pa
 
 ## Known limits
 
-OpenVelo 0.4.x is early software. Be aware of these before you install it:
+OpenVelo 0.5.x is early software. Be aware of these before you install it:
 
 - Tested on **one unit** and one install procedure. Other hardware revisions and original-firmware versions are untested ([compat](compat/compat.json) lists them as `untested`).
 - Several features have been tried only in the simulator, or only briefly on a device. Do not rely on any of them for something important.
@@ -79,7 +79,7 @@ OpenVelo 0.4.x is early software. Be aware of these before you install it:
 - English, Spanish, French, German, Czech and Russian texts are drafts and need review.
 - Sensors, power calibration and sound are not fully verified on a device. Strava is not supported.
 - Bluetooth is used for phone notifications only, not for sensors. It has been tried with one iPhone and one Android phone, not during a ride. The Android app is not in a store: Play Protect blocks its install until you turn it off for a moment.
-- Much of what is new in 0.4.0 has been tried only on a computer or indoors, not on a ride: turn cards for close turns, the wrong way warning, route colours, the new cells of the data pages.
+- Much of what is new in 0.4.0 and 0.5.0 has been tried only on a computer or indoors, not on a ride. From 0.4.0: turn cards for close turns, the wrong way warning, route colours, the new cells of the data pages. From 0.5.0: roundabouts, the map that moves at every position (its battery use has not been measured), the new calorie estimate, the gradient recorded on slow climbs.
 - Rejoin, the arrival popup and changing route during a ride have not been tried on the road yet.
 - Climb thresholds are provisional.
 - A power cut during a self-update has not been tested.
