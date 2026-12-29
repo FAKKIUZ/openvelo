@@ -184,6 +184,15 @@ static lv_obj_t *end_button(lv_obj_t *list, btn_kind_t kind, const lv_image_dsc_
     return b;
 }
 
+/* Sets the width of a button without icon; a text that does not fit gets the smaller letters. */
+static void button_width(lv_obj_t *b, int w)
+{
+    lv_obj_t *l = lv_obj_get_child(b, 0);
+    lv_obj_set_width(b, w);
+    lv_obj_update_layout(l);
+    if (lv_obj_get_width(l) > w - 2 * GAP_XS) lv_obj_set_style_text_font(l, ui_font(&lv_font_montserrat_14), 0);
+}
+
 /* A selection row: the current choice gets a dot where the chevron is, the others lose the chevron. */
 static void row_mark(lv_obj_t *r, bool current)
 {
@@ -1714,7 +1723,7 @@ static void rcard_cell(lv_obj_t *row, const rcell_t *c, bool big)
     lv_obj_t *v = lbl(line, big ? &ov_font_num_22 : &lv_font_montserrat_18, &theme_st_text);
     lv_label_set_text(v, c->v);
     if (c->out) *c->out = v;
-    if (c->unit[0]) lv_label_set_text(lbl(line, &lv_font_montserrat_12, &theme_st_muted), c->unit);
+    if (c->unit[0]) lv_label_set_text(lbl(line, &lv_font_montserrat_12, &theme_st_muted), tr(c->unit));
     lv_label_set_text(lbl(col, &lv_font_montserrat_12, &theme_st_muted), c->label);
 }
 
@@ -2447,8 +2456,8 @@ static void ride_build(lv_obj_t *root, int idx)
     lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     if (ok && s_ride.n >= 2)
-        lv_obj_set_width(ov_button(bar, B_MAIN, NULL, "Usa percorso", BTN_H, ride_route_cb, (void *)(intptr_t)idx), h->vendor ? 220 : 128);
-    if (!h->vendor) lv_obj_set_width(ov_button(bar, B_RED, NULL, "Elimina", BTN_H, ride_del_cb, (void *)(intptr_t)idx), ok && s_ride.n >= 2 ? 86 : 220);
+        button_width(ov_button(bar, B_MAIN, NULL, "Usa percorso", BTN_H, ride_route_cb, (void *)(intptr_t)idx), h->vendor ? 220 : 128);
+    if (!h->vendor) button_width(ov_button(bar, B_RED, NULL, "Elimina", BTN_H, ride_del_cb, (void *)(intptr_t)idx), ok && s_ride.n >= 2 ? 86 : 220);
 }
 
 static void ride_close(void)
