@@ -409,7 +409,20 @@ static float leaves(const int32_t *x, const int32_t *y, const float *cum, size_t
         at(x, y, cum, n, i, m, &px, &py);
         const float d = hypotf(px - cx, py - cy);
         if (d < c->d) *c = (closest_t){ d, px, py };
-        if (d > r) return m;
+        if (d > r) {
+            if (gone == 0) return m;
+            float in = m - step, out = m;   /* the place itself, not the step after it: the same wherever the search began */
+            for (int k = 0; k < 7; k++) {
+                const float mid = (in + out) / 2;
+                size_t j = i;
+                while (j > 0 && cum[j] > mid) j--;
+                while (j + 2 < n && cum[j + 1] < mid) j++;
+                at(x, y, cum, n, j, mid, &px, &py);
+                if (hypotf(px - cx, py - cy) > r) out = mid;
+                else in = mid;
+            }
+            return out;
+        }
     }
     return -1;
 }

@@ -266,6 +266,20 @@ static void ring_passes(void)
     assert(ov_ring_pass(&s_roads, tx, ty, tc, tn, 90, &(ov_ring_t){ 0, 30, 20 }, 10, &t, &ex) && fabsf(t.at_m - 94) < 2);
     assert(ov_ring_pass(&s_roads, tx, ty, tc, tn, 100 + 10 * (float)M_PI, &(ov_ring_t){ -20, 0, 20 }, 10, &t, &ex) && fabsf(t.at_m - 94) < 2);
 
+    /* a corner 8 to 22 m after the exit, about where the direction stops being read: the same arrow wherever the search begins */
+    for (int c = 340; c <= 480; c++) {
+        tn = 0;
+        to(0, -120); to(0, (float)c / 10); to(100, (float)c / 10 - 30);
+        float lo = 1000, hi = -1000;
+        for (int f = 0; f < 20; f++) {
+            const float m = 90 + (float)f / 20;
+            assert(ov_ring_pass(&s_roads, tx, ty, tc, tn, m, &(ov_ring_t){ 0, 120 - m, 20 }, 10, &t, &ex));
+            lo = fminf(lo, t.angle);
+            hi = fmaxf(hi, t.angle);
+        }
+        assert(hi - lo < 5);
+    }
+
     /* a simplified track cuts across the middle */
     tn = 0;
     to(0, -120); to(0, 120); to(0, 200);

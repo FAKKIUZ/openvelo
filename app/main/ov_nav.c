@@ -39,6 +39,7 @@
 #define PASSED_M     10.0f
 #define TAIL_STEP_M  5.0f    /* the search goes on this far after the bend out of a roundabout */
 #define RING_OVERLAP_M 15.0f /* the ring of a roundabout may begin this much before the end of the one before it */
+#define RING_EXIT_M  15.0f   /* no "straight on" this close to the exit of a roundabout: it is still the exit */
 #define THEN_M       100.0f  /* a second turn this close to the first is on the same card */
 #define BRIEF_MS     8000     /* away from the map: at SHOW_M; from NEAR_M the card stays */
 #define NEAR_M       50.0f
@@ -186,16 +187,18 @@ static bool find_on_way(float from_m, float to_m, float straight_m, const step_t
 {
     static ov_arms_t arms;
     const float gap_end = s_straight_m + STRAIGHT_GAP_M;
+    const float exit_end = before && before->ring ? before->end_m + RING_EXIT_M : -1;
     float next;
     for (float m = from_m; m <= to_m; m = next) {
         const bool gap = m >= s_straight_m && m < gap_end;
         next = gap ? fminf(m + STRAIGHT_STEP_M, gap_end) : m + STRAIGHT_STEP_M;
+        if (m < exit_end) next = fminf(next, exit_end);   /* what comes just after it is not stepped over */
         ov_turn_t turn;
         bool mapped;
         if (!look_at(m, &turn, &arms, &mapped)) return false;
         if (mapped && ov_arms_junction(&arms)) {   /* a ring has one where it is entered and left */
             if (find_ring(m, from_m, before, step, name)) return true;
-            if (!gap && m <= straight_m && fabsf(turn.angle) < 45.0f && ov_arms_straight(&arms, turn.out - turn.angle, turn.out)) {
+            if (!gap && m >= exit_end && m <= straight_m && fabsf(turn.angle) < 45.0f && ov_arms_straight(&arms, turn.out - turn.angle, turn.out)) {
                 /* the road may change its name just before a roundabout: that one counts */
                 if (find_ring(m + STRAIGHT_STEP_M, from_m, before, step, name)) return true;
                 strcpy(name, ov_arms_name(&arms, turn.out));

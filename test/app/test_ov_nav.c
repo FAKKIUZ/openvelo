@@ -21,6 +21,7 @@ static float read_m;               /* metres ridden while the map is read once, 
 static void (*reading)(void);     /* happens once, while the map is read with a card shown */
 static float shown_m;              /* the metres on the card then */
 static float other_m;              /* and at the end of that search; -1 = not over */
+static float speed = 1;            /* metres ridden between two rounds of the task */
 static float lag_m;                /* the most the metres on the card were behind, during a search */
 
 /* the cards seen: one more each time a card comes up or its turn changes */
@@ -69,7 +70,7 @@ void vTaskDelay(unsigned ticks)
         card[cards - 1].last = along;
         card[cards - 1].then_gap_m = s_nav.then_gap_m;   /* it comes one round later */
     }
-    along += 1;
+    along += speed;
     if (event_at > 0 && along >= event_at) { event_at = 0; event(); }
     if (along > ride_to) longjmp(done, 1);
 }
@@ -271,6 +272,26 @@ static void roundabouts(void)
     route_new(); go(0, 150); end = around(20, 90); go(90, 120);
     ride(0, end + 100);
     assert(cards == 1 && angle_is(card[0].angle, 90));
+
+    /* the road changes its name at a crossing after the ring: 6 m on it is still the exit; further on, "straight on", never
+     * stepped over, whatever the speed and the place where the search begins */
+    static const int k_after[] = { 6, 12, 15, 18, 21, 24, 27, 40, 60 };
+    for (size_t i = 0; i < sizeof k_after / sizeof *k_after; i++) {
+        const float d = (float)k_after[i], at_n = 190 + d;
+        roads_n = 0;
+        ring_roads_at(0, 170, 20, 200);
+        road[1].n[1] = at_n;
+        street(0, at_n, 0, 400, "Dopo");
+        street(-60, at_n, 60, at_n, "Incrocio");
+        route_new(); go(0, 150); end = around(20, 180); go(0, 200);
+        for (int s = 0; s < 30; s++) {
+            speed = (float)(1 + s / 10 * 6);             /* 1, 7, 13 m/s */
+            ride((float)(s % 10) * speed / 10, end + 150);
+            assert(cards == (d < 9 ? 1 : 2) && fabsf(card[0].angle) < 5 && card[0].last < end + 9);
+            if (cards == 2) assert(fabsf(card[1].angle) < 22 && !strcmp(card[1].name, "Dopo") && fabsf(card[1].at_m - end - d) < 15);
+        }
+        speed = 1;
+    }
 
     /* the roads cannot be read: the turns are told one by one, exactly as before roundabouts were known (values of 501bcc8) */
     static const struct { int r, deg, out, cards; float at_m[4], angle[4], gap[4]; } k_old[] = {
