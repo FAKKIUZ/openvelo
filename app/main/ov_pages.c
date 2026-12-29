@@ -2,6 +2,7 @@
  * Memory: one page at a time is built (the one below is hidden but kept); lists use plain LVGL objects,
  * no images except flash icons, one 1 s timer while a page is open. Routes are read only for the detail page. */
 #include <limits.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -60,6 +61,7 @@
 #include "mapview.h"
 #include "ov_fit.h"
 #include "ov_elev.h"
+#include "ov_theme.h"
 #include "route.h"
 #include "ov_vroute.h"
 #include "sun.h"
@@ -1474,57 +1476,136 @@ void ov_pages_open_routes(void) { push(routes_build, 0, NULL, routes_close); }
 
 /* ---- the elevation chart under the map (detail of a route or of a ride) ---- */
 #define ELEV_COLS 100                  /* 2 px each */
-#define ELEV_H    72
+#define ELEV_TOP  20                   /* above the highest point: its label */
+#define ELEV_H    62                   /* of the drawing */
+#define ELEV_FOOT 20                   /* the distances */
+#define ELEV_BASE 4                    /* colour under the lowest point */
 #define ELEV_FLAT_CM 10000             /* the height stands for 100 m at least: a flat route looks flat */
-typedef struct { bool rev; int32_t ele[ELEV_COLS + 1]; } elev_t;
+typedef struct {
+    lv_obj_t *hi, *lo;                 /* labels of the highest and of the lowest point */
+    bool rev;
+    float col_m, lo_m;
+    int32_t ele[ELEV_COLS + 1];
+    uint8_t band[ELEV_COLS];           /* colour of the gradient, or OV_ELEV_PLAIN */
+    int16_t y[ELEV_COLS + 1];          /* the line, from the top of the drawing */
+} elev_t;
 static lv_obj_t *s_elev;               /* of the open route page, for "Percorri al contrario" */
 
+/* the colours first, one pixel at a time so that steep stretches have no steps, then the line over their edge */
 static void elev_draw_cb(lv_event_t *e)
 {
     const elev_t *p = lv_event_get_user_data(e);
     lv_layer_t *layer = lv_event_get_layer(e);
     lv_area_t a;
     lv_obj_get_coords(lv_event_get_current_target(e), &a);
-    int32_t lo = p->ele[0], hi = lo;
-    for (int i = 1; i <= ELEV_COLS; i++) {
-        if (p->ele[i] < lo) lo = p->ele[i];
-        if (p->ele[i] > hi) hi = p->ele[i];
-    }
-    int32_t span = hi - lo > ELEV_FLAT_CM ? hi - lo : ELEV_FLAT_CM, room = lv_area_get_height(&a) - 6;
+    const uint32_t *grade = (theme_current() == THEME_LIGHT ? &ov_palette_day : &ov_palette_night)->grade;
     lv_draw_rect_dsc_t dsc;
     lv_draw_rect_dsc_init(&dsc);
-    dsc.bg_color = theme_colors()->accent;
     for (int i = 0; i < ELEV_COLS; i++) {
-        int32_t l = p->ele[p->rev ? ELEV_COLS - i : i], r = p->ele[p->rev ? ELEV_COLS - i - 1 : i + 1];
-        int32_t yl = a.y2 - 3 - (int32_t)((int64_t)(l - lo) * room / span), yr = a.y2 - 3 - (int32_t)((int64_t)(r - lo) * room / span);
-        lv_area_t line = { a.x1 + 2 * i, LV_MIN(yl, yr) - 1, a.x1 + 2 * i + 1, LV_MAX(yl, yr) };
-        lv_area_t under = { line.x1, line.y2 + 1, line.x2, a.y2 };
-        dsc.bg_opa = LV_OPA_20;
-        lv_draw_rect(layer, &dsc, &under);
-        dsc.bg_opa = LV_OPA_COVER;
-        lv_draw_rect(layer, &dsc, &line);
+        dsc.bg_color = p->band[i] == OV_ELEV_PLAIN ? theme_colors()->line : lv_color_hex(grade[p->band[i]]);
+        for (int k = 0; k < 2; k++) {
+            int32_t x = a.x1 + 2 * i + k;
+            lv_area_t col = { x, a.y1 + (k ? (p->y[i] + p->y[i + 1]) / 2 : p->y[i]), x, a.y2 };
+            lv_draw_rect(layer, &dsc, &col);
+        }
+    }
+    lv_draw_line_dsc_t ln;
+    lv_draw_line_dsc_init(&ln);
+    ln.color = theme_colors()->fg;
+    ln.width = 2;
+    ln.round_start = ln.round_end = 1;
+    for (int i = 0; i < ELEV_COLS; i++) {
+        ln.p1.x = a.x1 + 2 * i;
+        ln.p1.y = a.y1 + p->y[i];
+        ln.p2.x = a.x1 + 2 * i + 2;
+        ln.p2.y = a.y1 + p->y[i + 1];
+        lv_draw_line(layer, &ln);
     }
 }
 
 static void elev_free_cb(lv_event_t *e) { lv_free(lv_event_get_user_data(e)); }
 
-/* Adds the chart to `list`; NULL (nothing added) for a track without elevations. */
-static lv_obj_t *elev_add(lv_obj_t *list, const route_info_t *info)
+static void elev_text(char *t, size_t n, float m)
+{
+    snprintf(t, n, "%.0f %s", rint(units_conv("m", m)) + 0.0, tr(units_label("m")));   /* + 0.0: -0.3 is "0", not "-0" */
+}
+
+/* Colours, line and labels from the elevations. The highest point has its label above it. The lowest too where the ground
+ * around is level enough to tell which point it is; else it goes to the top, on the side away from the other, as "min". */
+static void elev_place(elev_t *p)
+{
+    int32_t lo = p->ele[0], hi = lo;
+    int at_lo = 0, at_hi = 0;
+    for (int i = 1; i <= ELEV_COLS; i++) {
+        if (p->ele[i] < lo) { lo = p->ele[i]; at_lo = i; }
+        if (p->ele[i] > hi) { hi = p->ele[i]; at_hi = i; }
+    }
+    int32_t span = hi - lo > ELEV_FLAT_CM ? hi - lo : ELEV_FLAT_CM;
+    for (int i = 0; i <= ELEV_COLS; i++)
+        p->y[i] = (int16_t)(ELEV_H - 1 - ELEV_BASE - (int64_t)(p->ele[i] - lo) * (ELEV_H - 2 - ELEV_BASE) / span);
+    ov_elev_bands(p->ele, ELEV_COLS, p->col_m, p->band, ov_grade_band);
+
+    char v[24], t[40];
+    elev_text(v, sizeof v, p->lo_m);
+    lv_label_set_text(p->lo, v);
+    lv_obj_update_layout(p->hi);
+    int32_t left = PAD_H_S, wide = 2 * ELEV_COLS, h = lv_obj_get_height(p->hi), w = lv_obj_get_width(p->hi);
+    int32_t hx = LV_CLAMP(0, 2 * at_hi - w / 2, wide - w), hy = ELEV_TOP + p->y[at_hi] - 2 - h;
+    lv_obj_set_pos(p->hi, left + hx, hy);
+
+    int32_t lw = lv_obj_get_width(p->lo), lx = 0, top = -1;
+    for (int32_t x = LV_MAX(0, 2 * at_lo - lw); x <= LV_MIN(2 * at_lo, wide - lw); x += 2) {   /* over the point, where the ground is lowest */
+        int32_t y = p->y[at_lo];
+        for (int i = x / 2; i <= ELEV_COLS && 2 * i <= x + lw; i++) y = LV_MIN(y, p->y[i]);
+        if (y > top) { top = y; lx = x; }
+    }
+    int32_t ly = ELEV_TOP + top - 2 - h;
+    bool meet = lx < hx + w + GAP_XS && hx < lx + lw + GAP_XS && ly < hy + h && hy < ly + h;
+    if (p->y[at_lo] - top > 10 || meet) {
+        snprintf(t, sizeof t, ov_tr("min %s"), v);
+        lv_label_set_text(p->lo, t);
+        lv_obj_update_layout(p->lo);
+        lx = at_hi > ELEV_COLS / 2 ? 0 : wide - lv_obj_get_width(p->lo);
+        ly = ELEV_TOP - 2 - h;
+    }
+    lv_obj_set_pos(p->lo, left + lx, ly);
+}
+
+/* Adds the chart to `list`, with the length and the highest and lowest elevation that the page shows, in metres; NULL
+ * (nothing added) for a track without elevations. */
+static lv_obj_t *elev_add(lv_obj_t *list, const route_info_t *info, float len_m, float hi_m, float lo_m)
 {
     elev_t *p = lv_malloc_zeroed(sizeof *p);
     if (!p) return NULL;
     if (!info->has_ele || !ov_elev_columns(info->dist_m, info->ele, info->n, p->ele, ELEV_COLS)) { lv_free(p); return NULL; }
+    p->col_m = (info->dist_m[info->n - 1] - info->dist_m[0]) / ELEV_COLS;
+    p->lo_m = lo_m;
     lv_obj_t *box = plain(list);
-    lv_obj_set_size(box, LV_PCT(100), ELEV_H);
+    lv_obj_set_size(box, LV_PCT(100), ELEV_TOP + ELEV_H + ELEV_FOOT);
     lv_obj_add_style(box, &theme_st_panel, 0);
     lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(box, R_BOX, 0);
     lv_obj_t *g = plain(box);
-    lv_obj_set_size(g, 2 * ELEV_COLS, ELEV_H - 2 * GAP);
-    lv_obj_center(g);
+    lv_obj_set_size(g, 2 * ELEV_COLS, ELEV_H);
+    lv_obj_set_pos(g, PAD_H_S, ELEV_TOP);
     lv_obj_set_user_data(g, p);
     lv_obj_add_event_cb(g, elev_draw_cb, LV_EVENT_DRAW_MAIN, p);
     lv_obj_add_event_cb(g, elev_free_cb, LV_EVENT_DELETE, p);
+
+    char t[24];
+    elev_text(t, sizeof t, hi_m);
+    p->hi = lbl(box, &lv_font_montserrat_12, &theme_st_text);
+    lv_label_set_text(p->hi, t);
+    p->lo = lbl(box, &lv_font_montserrat_12, &theme_st_text);
+    for (int i = 0; i < 3; i++) {      /* start, middle, end */
+        lv_obj_t *l = lbl(box, &lv_font_montserrat_12, &theme_st_muted);
+        if (i == 0) snprintf(t, sizeof t, "0");
+        else if (i == 1) snprintf(t, sizeof t, "%.1f", units_conv("km", len_m / 2000.0));
+        else units_far(t, sizeof t, len_m, 1);
+        lv_label_set_text(l, t);
+        lv_obj_align(l, i == 0 ? LV_ALIGN_BOTTOM_LEFT : i == 1 ? LV_ALIGN_BOTTOM_MID : LV_ALIGN_BOTTOM_RIGHT, (1 - i) * PAD_H_S, -2);
+    }
+    elev_place(p);
     return g;
 }
 
@@ -1547,7 +1628,14 @@ static size_t outline_thin(route_info_t *info)
 static void elev_reverse(lv_obj_t *g, bool rev)
 {
     elev_t *p = lv_obj_get_user_data(g);
+    if (p->rev == rev) return;
     p->rev = rev;
+    for (int i = 0, j = ELEV_COLS; i < j; i++, j--) {
+        int32_t v = p->ele[i];
+        p->ele[i] = p->ele[j];
+        p->ele[j] = v;
+    }
+    elev_place(p);
     lv_obj_invalidate(g);
 }
 
@@ -1829,7 +1917,7 @@ static void route_detail_build(lv_obj_t *root, int idx)
         s_mk_first = marker(box, s_pts[0].x, s_pts[0].y, MK_START);
         s_mk_last = marker(box, s_pts[n - 1].x, s_pts[n - 1].y, MK_END);
         snap_start(box, ln, s_mk_first, s_mk_last, info.x20, info.y20, n);
-        s_elev = elev_add(list, &info);
+        s_elev = elev_add(list, &info, info.len_m, info.max_ele_m, info.min_ele_m);
         if (s_elev) lv_obj_move_to_index(lv_obj_get_parent(s_elev), lv_obj_get_index(box) + 1);   /* above the switch */
         rcell_t sum[2], ele[3];
         rc_num(&sum[0], "Distanza", units_label("km"), true, "%.1f", units_conv("km", info.len_m / 1000.0));
@@ -2304,7 +2392,8 @@ static void ride_build(lv_obj_t *root, int idx)
         lv_obj_t *mk_a = marker(box, s_pts[0].x, s_pts[0].y, MK_START);
         lv_obj_t *mk_b = marker(box, s_pts[n - 1].x, s_pts[n - 1].y, MK_END);
         snap_start(box, ln, mk_a, mk_b, s_ride.x20, s_ride.y20, n);
-        elev_add(list, &s_ride);
+        elev_add(list, &s_ride, f->distance_m >= 0 ? f->distance_m : s_ride.len_m,
+                 f->has_alt ? f->max_alt_m : s_ride.max_ele_m, f->has_alt ? f->min_alt_m : s_ride.min_ele_m);
     }
 
     if (ok) {

@@ -40,3 +40,38 @@ static inline bool ov_elev_columns(const float *dist_m, const int32_t *ele, size
     }
     return true;
 }
+
+#define OV_ELEV_PLAIN 0xFF     /* level or downhill */
+#define OV_ELEV_RUN   4        /* a colour is at least this many columns wide */
+
+static inline uint8_t ov_elev_band(const int32_t *ele, int a, int b, float col_m, int (*of)(double))
+{
+    double g = ((double)ele[b] - ele[a]) / 100 / ((b - a) * (double)col_m);
+    return g < 0.02 ? OV_ELEV_PLAIN : (uint8_t)of(g);
+}
+
+/* Colour of each of the cols columns between the edges of ov_elev_columns(), left to right, col_m metres each: of(gradient)
+ * where it climbs 2 % or more, else OV_ELEV_PLAIN. The gradient is taken over 200 m at least (over the whole chart if it is
+ * shorter). A stretch too narrow to be read is joined to the one next to it that is most like it, and the two get the
+ * colour of their average gradient. */
+static inline void ov_elev_bands(const int32_t *ele, int cols, float col_m, uint8_t *band, int (*of)(double))
+{
+    int w = 2;
+    while (w < cols && (float)(2 * w - 1) * col_m < 200) w++;
+    for (int i = 0; i < cols; i++)
+        band[i] = ov_elev_band(ele, i + 1 - w < 0 ? 0 : i + 1 - w, i + w > cols ? cols : i + w, col_m, of);
+    for (;;) {
+        int at = 0, len = OV_ELEV_RUN;                  /* the narrowest stretch */
+        for (int i = 0, n; i < cols; i += n) {
+            for (n = 1; i + n < cols && band[i + n] == band[i]; n++) { }
+            if (n < len) { at = i; len = n; }
+        }
+        if (len == OV_ELEV_RUN || len == cols) return;
+        int a = at, b = at + len, me = (int8_t)band[at];                                 /* OV_ELEV_PLAIN is -1 here */
+        int left = a > 0 ? me - (int8_t)band[a - 1] : 1000, right = b < cols ? me - (int8_t)band[b] : 1000;
+        if (left * left <= right * right) { uint8_t c = band[a - 1]; while (a > 0 && band[a - 1] == c) a--; }
+        else { uint8_t c = band[b]; while (b < cols && band[b] == c) b++; }
+        uint8_t to = ov_elev_band(ele, a, b, col_m, of);
+        for (int i = a; i < b; i++) band[i] = to;
+    }
+}

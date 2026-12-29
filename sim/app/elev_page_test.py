@@ -21,7 +21,7 @@ ROUTES, HISTORY = 95, 205                              # rows of Home, scrolled 
 
 
 class Sim(p.Sim):
-    def __init__(self, ele):                           # one route (level, then up to its last metre) and the made-up rides
+    def __init__(self, ele, base=100):                 # one route (level, then up to its last metre) and the made-up rides
         self.tmp = tempfile.TemporaryDirectory()
         d = os.path.join(self.tmp.name, "openvelo")
         for name in ("routes", "rides"):
@@ -31,7 +31,7 @@ class Sim(p.Sim):
         at = [(45.6940 + i * 0.0002, 9.6600 + i * 0.0001) for i in range(150)]   # more points than the page keeps
         with open(os.path.join(d, "routes/climb.gpx"), "w") as f:
             f.write('<gpx version="1.1"><trk><trkseg>%s</trkseg></trk></gpx>' % "".join(
-                '<trkpt lat="%f" lon="%f">%s</trkpt>' % (la, lo, "<ele>%d</ele>" % (100 + 3 * max(0, i - 75)) if ele else "")
+                '<trkpt lat="%f" lon="%f">%s</trkpt>' % (la, lo, "<ele>%.1f</ele>" % (base if i < 76 else 100 + 3 * (i - 75)) if ele else "")
                 for i, (la, lo) in enumerate(at)))
         track = os.path.join(self.tmp.name, "track.txt")
         with open(track, "w") as f:
@@ -63,9 +63,16 @@ class Sim(p.Sim):
         p.at_rest(self)
 
 
-def chart(raw):                                        # height of the pale blue under the line, from left to right
-    def pale(c): return 22 < c[0] < 29 and c[2] >= 29 and c[2] - c[0] >= 3
-    return [sum(pale(g.px(raw, x, y)) for y in range(70, 255)) for x in range(24, 217, 8)]
+LEVEL = (0xD3 >> 3, 0xD9 >> 2, 0xE1 >> 3)
+FILL = {LEVEL} | {(c >> 19, c >> 10 & 63, c >> 3 & 31) for c in (0x2E8B57, 0xD99A00, 0xE8650A, 0xC0261E, 0x6A1B6E)}   # then by gradient
+
+
+def chart(raw):                                        # height of the colour under the line, from left to right
+    return [sum(g.px(raw, x, y) in FILL for y in range(70, 255)) for x in range(24, 217, 8)]
+
+
+def climbing(raw):                                     # is the ground in the colour of a climb, from left to right
+    return [any(g.px(raw, x, y) in FILL - {LEVEL} for y in range(70, 255)) for x in range(24, 217, 8)]
 
 
 def blue(raw, x, y):
@@ -86,13 +93,40 @@ def route(s):
     h = chart(s.step())
     assert h[0] == h[8] and h[-1] > h[0] + 25, "level, then up: %s" % h
     assert all(b >= a for a, b in zip(h, h[1:])), "never down: %s" % h
+    up = climbing(s.step())
+    assert not any(up[:11]) and all(up[14:]), "colours: %s" % up
     y = switch(s.step())
     s.tap(198, y)
+    assert not any(climbing(s.step())), "downhill in the colour of a climb"
     assert blue(s.step(), 186, y), "the switch is not on"
     back = chart(s.step())
     assert max(abs(a - b) for a, b in zip(back, h[::-1])) <= 3, "not turned round: %s %s" % (h, back)
     s.tap(198, y)
     assert chart(s.step()) == h, "not turned back"
+
+
+def dark(raw, x0, x1, y0, y1):                         # pixels of a text
+    return {(x, y) for x in range(x0, x1) for y in range(y0, y1) if g.px(raw, x, y)[0] < 20}
+
+
+def texts(s):                                          # the page of a route: lowest, highest, and the pixels of the three distances
+    s.open(ROUTES, 124)
+    s.scroll()
+    raw = s.step()
+    low, end = (min(y for y in range(70, 255) if g.px(raw, x, y) in FILL) for x in (24, 216))
+    foot = max(y for y in range(70, 255) if g.px(raw, 24, y) in FILL) + 1
+    lowest = {(x, y - low) for x, y in dark(raw, 18, 90, low - 20, low - 4)}
+    return lowest, dark(raw, 160, 224, end - 20, end - 4), [len(dark(raw, a, b, foot + 2, foot + 18)) for a, b in ((18, 40), (100, 140), (170, 222))]
+
+
+def labels(s):                                         # below the sea by less than half a metre: "0 m", not "-0 m"
+    lowest, highest, foot = texts(s)
+    assert len(lowest) > 10 and len(highest) > 10 and min(foot) > 3, "a text is missing: %d %d %s" % (len(lowest), len(highest), foot)
+    sea = Sim(True, 0)
+    try:
+        assert texts(sea)[0] == lowest, "-0.3 m is not written like 0 m"
+    finally:
+        sea.close()
 
 
 def no_elevation(s):
@@ -183,7 +217,7 @@ def unreadable_pause(s):
 
 
 def run(case, bad):
-    s = Sim(case is not no_elevation)
+    s = Sim(case is not no_elevation, -0.3 if case is labels else 100)
     try:
         case(s)
         print("ok:", case.__name__)
@@ -196,6 +230,6 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    g.together(run, [(c,) for c in (route, no_elevation, ride, from_activity, unreadable_activity,
+    g.together(run, [(c,) for c in (route, labels, no_elevation, ride, from_activity, unreadable_activity,
                                      unreadable_routes, unreadable_pause)], bad)
     sys.exit("\n".join(bad) if bad else 0)

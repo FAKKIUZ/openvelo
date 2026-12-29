@@ -107,6 +107,7 @@ T("Zone e calorie", "Zones and calories", "Зоны и калории", "Zonas y
 T("Tempo totale", "Total time", "Общее время", "Tiempo total", "Temps total", "Gesamtzeit", "Celkový čas")
 T("Massima", "Max", "Макс.", "Máxima", "Maximum", "Maximum", "Maximum")
 T("Minima", "Min", "Мин.", "Mínima", "Minimum", "Minimum", "Minimum")
+T("min %s", "min %s", "мин. %s", "mín. %s", "min. %s", "min. %s", "min. %s")
 T("Frequenza cardiaca", "Heart rate", "Пульс", "Frecuencia cardíaca", "Fréquence cardiaque", "Herzfrequenz", "Tepová frekvence")
 T("Elevazione", "Elevation", "Высота", "Altitud", "Altitude", "Höhe", "Výškový profil")
 T("Pendenza", "Grade", "Уклон", "Pendiente", "Pente", "Steigung", "Sklon")
