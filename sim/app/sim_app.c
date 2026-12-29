@@ -150,7 +150,7 @@ static uint32_t now_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 const char *esp_err_to_name(esp_err_t e) { return e == ESP_OK ? "ESP_OK" : "error"; }
 const esp_app_desc_t *esp_app_get_description(void)
 {
-    static const esp_app_desc_t d = { "0.4.0", "openvelo", __DATE__, __TIME__, "PC" };
+    static const esp_app_desc_t d = { "0.5.0", "openvelo", __DATE__, __TIME__, "PC" };
     return &d;
 }
 
