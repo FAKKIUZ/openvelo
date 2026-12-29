@@ -30,8 +30,9 @@
 
 #define LOOK_AHEAD_M 400.0f      /* a new search starts every 200 m, so this always reaches past the 200 m card */
 #define LOOK_SLACK_M 60.0f       /* a turn is found a little further than asked: it is kept */
-#define STRAIGHT_STEP_M 20.0f    /* roads count when within 12 m of the point: a smaller step than 24 m misses nothing */
+#define STRAIGHT_STEP_M 20.0f    /* roads count when within 12 m of the point: a crossing is seen; a "straight on" that holds for less than this may be missed */
 #define STRAIGHT_GAP_M 60.0f     /* one announcement per junction */
+#define SAME_ROAD_M 20.0f        /* the name of the road is compared this far before and after a "straight on" */
 #define STRAIGHT_CLEAR_M 30.0f   /* stay this far before a real turn */
 #define OFF_ROUTE_M  50.0f
 #define SHOW_M       200.0f
@@ -180,6 +181,22 @@ static void keep_metres(void)
     portEXIT_CRITICAL(&s_mux);
 }
 
+/* The road has the same name before and after m: the other one, read at the junction, is that of a side street.
+ * False when a name is missing. */
+static bool same_road(float m)
+{
+    static ov_arms_t arms;
+    char before[OV_TURN_NAME];
+    ov_turn_t turn;
+    bool mapped;
+    vTaskDelay(pdMS_TO_TICKS(10));
+    if (!look_at(m - SAME_ROAD_M, &turn, &arms, &mapped) || !mapped) return false;
+    strcpy(before, ov_arms_name(&arms, turn.out - turn.angle + 180.0f));
+    if (!before[0]) return false;
+    vTaskDelay(pdMS_TO_TICKS(10));
+    return look_at(m + SAME_ROAD_M, &turn, &arms, &mapped) && mapped && !strcmp(before, ov_arms_name(&arms, turn.out));
+}
+
 /* First roundabout between from_m and to_m, or, up to straight_m, junction where the track goes on straight and the road
  * changes its name (or has four roads, if a name is missing): a "turn" of 0 degrees.
  * Silent where the map has no roads. The map is read one point at a time, with a pause so the map page keeps drawing. */
@@ -201,10 +218,12 @@ static bool find_on_way(float from_m, float to_m, float straight_m, const step_t
             if (!gap && m >= exit_end && m <= straight_m && fabsf(turn.angle) < 45.0f && ov_arms_straight(&arms, turn.out - turn.angle, turn.out)) {
                 /* the road may change its name just before a roundabout: that one counts */
                 if (find_ring(m + STRAIGHT_STEP_M, from_m, before, step, name)) return true;
-                strcpy(name, ov_arms_name(&arms, turn.out));
-                s_straight_m = turn.at_m;
-                *step = step_of(&turn);
-                return true;
+                if (!same_road(m)) {
+                    strcpy(name, ov_arms_name(&arms, turn.out));
+                    s_straight_m = turn.at_m;
+                    *step = step_of(&turn);
+                    return true;
+                }
             }
         }
         vTaskDelay(pdMS_TO_TICKS(10));

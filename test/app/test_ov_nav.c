@@ -335,6 +335,50 @@ static void roundabouts(void)
     roads_n = 0;
 }
 
+/* "Straight on" over a crossing at 200 m: only when the road changes its name, wherever the search begins.
+ * `middle` is the name for `half` metres on each side. */
+static void straight_on(void)
+{
+    static const struct { const char *before, *middle, *after; float half, side_e, side_n; bool crossing; int cards; } k[] = {
+        { "Via", "", "Via", 0, 50, 113, false, 0 },      /* seen from 13 m before, the road ahead has the name of the side street */
+        { "Via", "", "Via", 30, 100, 200, true, 0 },     /* no name at the crossing itself */
+        { "Via", "", "Dopo", 0, 100, 200, false, 1 },
+        { "Via", "", "Dopo", 0, 100, 200, true, 1 },
+        { "Via", "", "", 0, 100, 200, true, 1 },         /* a name is missing: a real crossing is told */
+        { "", "", "Via", 0, 100, 200, true, 1 },
+    };
+    for (size_t i = 0; i < sizeof k / sizeof *k; i++) {
+        roads_n = 0;
+        street(0, 200, k[i].side_e, k[i].side_n, "Traversa");   /* read first: its name wins on the road ahead */
+        street(0, 0, 0, 200 - k[i].half, k[i].before);
+        if (k[i].half) { street(0, 200 - k[i].half, 0, 200, k[i].middle); street(0, 200, 0, 200 + k[i].half, k[i].middle); }
+        street(0, 200 + k[i].half, 0, 500, k[i].after);
+        if (k[i].crossing) street(0, 200, -k[i].side_e, k[i].side_n, "Traversa");
+        route_new(); go(0, 500);
+        for (int from = 0; from < 20; from++) {
+            ride((float)from, 400);
+            assert(cards == k[i].cards);
+            if (cards) assert(fabsf(card[0].angle) < 5 && fabsf(card[0].at_m - 200) < 15);
+        }
+    }
+
+    /* another name only on the 40 m before the crossing: a look from 189 to 192 m finds the same name on both sides, the next one tells it */
+    roads_n = 0;
+    street(0, 0, 0, 160, "Via");
+    street(0, 160, 0, 200, "Corta");
+    street(0, 200, 0, 500, "Via");
+    street(0, 200, 100, 200, "Traversa");
+    route_new(); go(0, 500);
+    int later = 0;
+    for (int from = 0; from < 20; from++) {
+        ride((float)from, 400);
+        assert(cards == 1 && !strcmp(card[0].name, "Via") && fabsf(card[0].at_m - 200) < 15);
+        later += card[0].at_m > 208.5f;
+    }
+    assert(later == 4);
+    roads_n = 0;
+}
+
 int main(void)
 {
     s_mode = OV_NAV_STREET;
@@ -366,6 +410,7 @@ int main(void)
     ride(112, 300);
     assert(cards == 2 && about(card[0].at_m, 127) && about(card[1].at_m, 207));
     roundabouts();
+    straight_on();
     puts("nav: ok");
     return 0;
 }
