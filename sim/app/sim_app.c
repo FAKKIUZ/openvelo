@@ -392,7 +392,7 @@ static void command(char *line, lv_display_t *d)
     else if (line[0] == 't' && n == 1) { config_get()->theme_auto = 0; config_get()->theme = a ? THEME_LIGHT : THEME_DARK; theme_set(config_get()->theme); }
     else if (line[0] == 'd' && n == 2) route_from_phone(a, b);
     else if (line[0] == 'h' && n == 3) { s_bpm = a; s_watts = b; config_get()->ftp_w = c; }   /* h 150 220 250: heart rate, power (0 = no sensor), FTP */
-    else if (line[0] == 'm' && n == 3 && c >= 0) { config_get()->remind_min[0] = (uint8_t)a; config_get()->remind_min[1] = (uint8_t)b; s_skip_us += c * 60000000LL; ride_step(0); }   /* a new position at once: the last one is minutes old now */
+    else if (line[0] == 'm' && n == 3 && c >= 0) { if (a >= 0) config_get()->remind_min[0] = (uint8_t)a; if (b >= 0) config_get()->remind_min[1] = (uint8_t)b; s_skip_us += c * 60000000LL; ride_step(0); }   /* a new position at once: the last one is minutes old now */
     else if (line[0] == 'g' && n == 1) s_gps_off = a;
     else if (line[0] == 'w' && n == 1) s_wifi_from_phone = a;
     else if (line[0] == 'l' && n >= 2) {   /* links: phone 0/1 (1 also pairs it), signal of the network in dBm (1 = no network), 1 = forgetting the phone fails, 2 = stored phone not readable */

@@ -126,9 +126,9 @@ def units(s):                                          # miles chosen after the 
         s.tap(20, 48)
     s.drag(120, 280, 120, 60)
     s.tap(120, 260)                                    # Settings
-    for _ in range(2):
+    for _ in range(4):                                 # to the end of the list
         s.drag(120, 280, 120, 60)
-    s.tap(120, 135)                                    # Language and region
+    s.tap(120, 115)                                    # Language and region
     s.tap(120, 150)                                    # Distance
     s.tap(120, 150)                                    # Miles
     s.cmd("k 2 0")                                     # the ride starts, the menus close

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""The reminders to drink and to eat during a ride in the firmware simulator: window, sound, pause, and the wait near a turn.
+"""The reminders to drink and to eat during a ride in the firmware simulator: window, sound, pause, the wait near a turn,
+and the minutes chosen in Settings > Reminders.
 
     make remind-page-test      (builds build/appsim first; not part of `make check`)
 
-Command m of sim_app.c sets the minutes and moves the clock of the ride on. No maps needed. The cases run at the same time.
+Command m of sim_app.c sets the minutes (-1: as they are) and moves the clock of the ride on. No maps needed. The cases run at the same time.
 Standard library only. SPDX-License-Identifier: GPL-3.0-or-later
 """
 import os
@@ -97,6 +98,42 @@ def turn(s):                                           # the card first; after a
     assert drink(s.step()), "the turn that let it open closed it"
 
 
+def chosen(s):                                         # Settings > Reminders: the minutes, kept after a restart, in the ride
+    s.cmd("t 1")
+    s.wait(50)                                         # boot screen
+    s.english()
+    for _ in range(2):                                 # Next, Next: Home
+        s.tap(120, 282)
+    s.drag(120, 280, 120, 60)
+    s.tap(120, 260)                                    # Settings
+    s.drag(120, 280, 120, 60)
+    s.tap(120, 215)                                    # Reminders
+    for y, plus in ((97, 3), (151, 2)):                # Drink 15 min, Eat 10 min
+        s.tap(120, y)
+        for _ in range(plus):
+            s.tap(192, 116)
+        s.tap(20, 47)                                  # back
+    s.wait(30)                                         # the settings are written
+    s.p.stdin.close()
+    s.p.terminate()
+    s.p.wait()
+    s.p = g.subprocess.Popen(s.p.args, stdin=g.subprocess.PIPE, stdout=g.subprocess.PIPE, stderr=g.subprocess.DEVNULL, cwd=g.ROOT)
+    s.cmd("t 1")
+    s.wait(50)
+    s.key(2)
+    s.cmd("r")
+    s.cmd("v 4")
+    s.wait(15)
+    s.cmd("m -1 -1 9")
+    t.never(s, "a reminder before its time", window, 25)
+    s.cmd("m -1 -1 1")
+    s.until("time to eat, after 10 minutes", lambda r: eat(r) and not drink(r))
+    s.press(120, 160)
+    s.until("closed with a tap", lambda r: not window(r), 10)
+    s.cmd("m -1 -1 5")
+    s.until("time to drink, after 15 minutes", lambda r: drink(r) and not eat(r))
+
+
 def run(case, bad):
     s = t.Sim()
     try:
@@ -111,5 +148,5 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    g.together(run, [(c,) for c in (ride, paused, turn)], bad)
+    g.together(run, [(c,) for c in (ride, paused, turn, chosen)], bad)
     sys.exit("\n".join(bad) if bad else 0)

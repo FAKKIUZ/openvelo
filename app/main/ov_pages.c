@@ -14,6 +14,7 @@
 #include "ov_mapfiles.h"
 #include "ov_autobl.h"
 #include "ov_goal.h"
+#include "ov_remind.h"
 #include "board.h"
 #include "ov_pages.h"
 #include "ui.h"
@@ -3390,7 +3391,7 @@ static void note(lv_obj_t *parent, const char *text)
 }
 
 /* values with a stepper page ------------------------------------------------ */
-enum { ST_PAUSE_SPEED, ST_LAPS, ST_CLIMB_LEN, ST_CLIMB_GRAD, ST_WEIGHT, ST_HEIGHT, ST_BIRTH, ST_MAXHR, ST_LTHR, ST_FTP, ST_TZ, ST_AUTOLOCK, ST_SCREENOFF, ST_AUTOOFF, ST_RESTHR, ST_CLIMB_WARN, ST_GOAL_KM, ST_GOAL_MIN, ST_GOAL_ZONE, ST_CLIMB_GAIN };
+enum { ST_PAUSE_SPEED, ST_LAPS, ST_CLIMB_LEN, ST_CLIMB_GRAD, ST_WEIGHT, ST_HEIGHT, ST_BIRTH, ST_MAXHR, ST_LTHR, ST_FTP, ST_TZ, ST_AUTOLOCK, ST_SCREENOFF, ST_AUTOOFF, ST_RESTHR, ST_CLIMB_WARN, ST_GOAL_KM, ST_GOAL_MIN, ST_GOAL_ZONE, ST_CLIMB_GAIN, ST_DRINK, ST_EAT };
 
 typedef struct {
     const char *title;
@@ -3418,6 +3419,8 @@ static const stepper_t k_stepper[] = {
     [ST_GOAL_MIN] = {"Tempo", 5, 600, 5},
     [ST_GOAL_ZONE] = {"Zona cardio", 1, 5, 1},
     [ST_CLIMB_GAIN] = {"Dislivello min.", 0, CFG_CLIMB_GAIN_MAX, 1},
+    [ST_DRINK] = {"Bere", 0, CFG_REMIND_MAX_MIN, CFG_REMIND_STEP_MIN},
+    [ST_EAT] = {"Mangiare", 0, CFG_REMIND_MAX_MIN, CFG_REMIND_STEP_MIN},
 };
 
 /* id = ST_* | activity << 8; the activity values are read and written in the per-activity arrays */
@@ -3445,6 +3448,8 @@ static int st_get(int id)
     case ST_GOAL_KM: return c->goal_km;
     case ST_GOAL_MIN: return c->goal_min;
     case ST_GOAL_ZONE: return c->goal_zone;
+    case ST_DRINK: return c->remind_min[OV_REMIND_DRINK];
+    case ST_EAT: return c->remind_min[OV_REMIND_EAT];
     default: return c->climb_grad10;
     }
 }
@@ -3480,6 +3485,8 @@ static void st_set(int id, int v)
     case ST_GOAL_KM: c->goal_km = (uint16_t)v; break;
     case ST_GOAL_MIN: c->goal_min = (uint16_t)v; break;
     case ST_GOAL_ZONE: c->goal_zone = (uint8_t)v; break;
+    case ST_DRINK: c->remind_min[OV_REMIND_DRINK] = (uint8_t)v; break;
+    case ST_EAT: c->remind_min[OV_REMIND_EAT] = (uint8_t)v; break;
     default: c->climb_grad10 = (uint8_t)v; break;
     }
     config_save();
@@ -3507,6 +3514,11 @@ static void st_text(int id, int v, char *b, size_t n)
     case ST_AUTOOFF:
         if (v) snprintf(b, n, ov_tr("%d min"), v);
         else snprintf(b, n, "Mai");
+        break;
+    case ST_DRINK:
+    case ST_EAT:
+        if (v) snprintf(b, n, ov_tr("%d min"), v);
+        else snprintf(b, n, "Spento");
         break;
     case ST_AUTOLOCK:
         if (v) snprintf(b, n, "%d s", v);
@@ -5518,6 +5530,16 @@ static void climb_set_build(lv_obj_t *root, int arg)
     info(root, "Avviso a: quanto prima della salita si apre la sua pagina, con un bip. Lunghezza, pendenza e dislivello scelgono quali salite contare.");
 }
 
+static void remind_set_build(lv_obj_t *root, int arg)
+{
+    (void)arg;
+    title_bar(root, "Promemoria");
+    lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
+    st_row(list, ST_DRINK);
+    st_row(list, ST_EAT);
+    info(root, "Ogni quanti minuti di corsa ricordarti di bere e di mangiare. Le pause non contano. Vicino a una svolta l'avviso aspetta.");
+}
+
 static void bar_item_cb(lv_event_t *e)
 {
     uint8_t bit = (uint8_t)(intptr_t)lv_event_get_user_data(e);
@@ -5885,10 +5907,12 @@ static void act_set_async(void *u) { (void)u; push(act_set_build, 0, NULL, NULL)
 static void profile_async(void *u) { (void)u; push(profile_build, 0, NULL, NULL); }
 static void profile_cb(lv_event_t *e) { (void)e; lv_async_call(profile_async, NULL); }
 static void climb_set_async(void *u) { (void)u; push(climb_set_build, 0, NULL, NULL); }
+static void remind_set_async(void *u) { (void)u; push(remind_set_build, 0, NULL, NULL); }
 static void screen_set_async(void *u) { (void)u; push(screen_set_build, 0, screen_set_tick, screen_set_close); }
 static void bikes_async(void *u) { (void)u; push(bikes_build, 0, NULL, NULL); }
 static void act_set_cb(lv_event_t *e) { (void)e; lv_async_call(act_set_async, NULL); }
 static void climb_set_cb(lv_event_t *e) { (void)e; lv_async_call(climb_set_async, NULL); }
+static void remind_set_cb(lv_event_t *e) { (void)e; lv_async_call(remind_set_async, NULL); }
 static void screen_set_cb(lv_event_t *e) { (void)e; lv_async_call(screen_set_async, NULL); }
 static void bikes_cb(lv_event_t *e) { (void)e; lv_async_call(bikes_async, NULL); }
 
@@ -6058,6 +6082,7 @@ static void settings_build(lv_obj_t *root, int arg)
     nav_row(list, &ov_icon_bike_17, DISC_BIKE, "Bici", NULL, bikes_cb, NULL, NULL);
     nav_row(list, &ov_icon_map_17, DISC_MAP, "Mappa", NULL, map_set_cb, NULL, NULL);
     nav_row(list, &ov_icon_mount_17, DISC_CLIMB, "Salite", NULL, climb_set_cb, NULL, NULL);
+    nav_row(list, &ov_icon_note_17, DISC_REMIND, "Promemoria", NULL, remind_set_cb, NULL, NULL);
     nav_row(list, &ov_icon_brightness_17, DISC_SCREEN, "Schermo", NULL, screen_set_cb, NULL, NULL);
     nav_row(list, &ov_icon_speaker_17, DISC_AUDIO, "Suoni", NULL, sound_cb, NULL, NULL);
     nav_row(list, &ov_icon_globe_17, DISC_LANG, "Lingua e regione", NULL, lang_set_cb, NULL, NULL);
