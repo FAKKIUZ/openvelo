@@ -138,4 +138,12 @@ with tempfile.TemporaryDirectory() as t:
     assert [c["path"] for c in i] == ["europe/france", "europe/italy"]
     assert i[1]["date"] == "2027-03-16" and i[1]["catalog"].endswith("/europe-italy-2/catalog.json")
     assert rel("index", index, "../x", "t", "2026-12-16") != 0, "bad path"
+    limit = [int(re.search(p, (TOOL.parents[2] / f).read_text(encoding="utf-8"), re.M).group(1)) for f, p in (
+        ("app/main/ov_mapdl.h", r"^#define OV_MAPDL_COUNTRIES (\d+)"), ("tools/maps/release.py", r"^MAX_COUNTRIES = (\d+)"))]
+    assert limit[0] == limit[1], "the firmware and release.py hold the same number of countries"
+    full = json.dumps({"version": 1, "countries": [{"path": f"africa/c{n}", "date": "2026-12-16", "catalog": "u"} for n in range(limit[0])]})
+    index.write_text(full)
+    assert rel("index", index, "europe/italy", "europe-italy-1", "2026-12-16") != 0, "one country more than the firmware holds"
+    assert index.read_text() == full
+    assert rel("index", index, "africa/c0", "africa-c0-2", "2027-03-16") == 0, "a country already there can be updated"
 print("PASS: map catalog")

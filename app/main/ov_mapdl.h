@@ -34,7 +34,7 @@ typedef struct {
 bool ov_mapdl_parse(const char *json, size_t len, ov_mapdl_catalog_t *out);
 
 /* index.json: where the catalog of each country is. */
-#define OV_MAPDL_COUNTRIES 64
+#define OV_MAPDL_COUNTRIES 160   /* all the countries with a catalog; ~33 KB of PSRAM */
 typedef struct {
     char path[48];          /* "europe/italy" */
     char catalog[160];

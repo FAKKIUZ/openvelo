@@ -74,6 +74,14 @@ static void index_and_delete(void)
     const char *path = "{\"version\":1,\"countries\":[{\"path\":\"../x\",\"catalog\":\"https://github.com/FAKKIUZ/openvelo-maps/releases/download/a/c.json\"}]}";
     assert(!ov_mapdl_parse_index(path, strlen(path), &ix));
     assert(!ov_mapdl_parse_index("{}", 2, &ix));
+    static char big[32768];   /* a full index is read; one country more is refused */
+    for (int extra = 0; extra <= 1; extra++) {
+        int n = snprintf(big, sizeof big, "{\"version\":1,\"countries\":[");
+        for (int i = 0; i < OV_MAPDL_COUNTRIES + extra; i++)
+            n += snprintf(big + n, sizeof big - n, "%s{\"path\":\"africa/c\",\"catalog\":\"https://github.com/FAKKIUZ/openvelo-maps/releases/download/a/c.json\"}", i ? "," : "");
+        n += snprintf(big + n, sizeof big - n, "]}");
+        assert(n < (int)sizeof big && ov_mapdl_parse_index(big, n, &ix) == !extra);
+    }
 
     char dir[] = "/tmp/ovmapdelXXXXXX", p[256], cmd[512];
     assert(mkdtemp(dir));

@@ -52,6 +52,9 @@ def check(root, previous):
     print(f"ok: {len(names)} files")
 
 
+MAX_COUNTRIES = 160   # OV_MAPDL_COUNTRIES: the firmware rejects a longer index
+
+
 def index(path, country, tag, date):
     if not re.fullmatch(r"[a-z0-9-]+/[a-z0-9-]+", country) or not re.fullmatch(r"[a-z0-9][a-z0-9.-]*", tag):
         sys.exit("bad country or tag")
@@ -60,6 +63,8 @@ def index(path, country, tag, date):
     countries = [c for c in old if c["path"] != country]
     countries.append({"path": country, "date": date, "catalog": f"{REPO}/{tag}/catalog.json"})
     countries.sort(key=lambda c: c["path"])
+    if len(countries) > MAX_COUNTRIES:
+        sys.exit(f"index: {len(countries)} countries, the firmware holds {MAX_COUNTRIES}")
     path.write_text(json.dumps({"version": 1, "countries": countries}, indent=1) + "\n", encoding="utf-8")
 
 

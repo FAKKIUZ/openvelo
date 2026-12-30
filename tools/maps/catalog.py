@@ -453,10 +453,7 @@ SA_BRAZIL_NORTH = {
     "sa-north-gxsjq": "North 2.3S 47.7W",
     "sa-north-gynlg": "North 1.8S 64.0W",
     "sa-north-gynmh": "North 1.9S 61.3W",
-    "sa-north-hdfwk": "North 0.5N 67.7W",
-    "sa-north-herit": "North 1.2N 54.5W",
     "sa-north-hgnie": "North 2.0N 51.2W",
-    "sa-north-hhdcq": "North 2.4N 63.9W",
     "sa-north-hhdev": "North 2.4N 58.3W",
     "sa-north-hijcl": "North 2.9N 61.2W",
     "sa-northeast-fvggl": "Northeast 16.2S 40.0W",
@@ -522,7 +519,6 @@ SA_PARAGUAY = {
 }
 SA_VENEZUELA = {
     "sa-venezuela-hhntp": "Venezuela 2.6N 63.9W",
-    "sa-venezuela-hijaf": "Venezuela 2.9N 67.0W",
     "sa-venezuela-hpicv": "Venezuela 6.3N 64.7W",
     "sa-venezuela-hpiea": "Venezuela 6.3N 61.5W",
     "sa-venezuela-hpnkb": "Venezuela 6.5N 67.8W",
