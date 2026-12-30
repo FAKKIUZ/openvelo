@@ -31,7 +31,7 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: models-fit-test cell-test theme-zone-test nav-test rideroute-test datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test turn-page-test graph-page-test laps-page-test keys-page-test bar-page-test remind-page-test backwards-page-test elev-page-test climbauto-page-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test roads-test android-test elev-test fit-test fitread-test route-test size-test scan-test track-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+.PHONY: models-fit-test cell-test theme-zone-test nav-test rideroute-test datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test turn-page-test back-page-test graph-page-test laps-page-test keys-page-test bar-page-test remind-page-test backwards-page-test elev-page-test climbauto-page-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test roads-test android-test elev-test fit-test fitread-test route-test size-test scan-test track-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
 test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test townsign-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test keys-test season-test logfiles-test climbauto-test eta-test remind-test hist-test ride-time-test health-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test track-test elev-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
@@ -325,6 +325,11 @@ turn-page-test:
 	sh sim/app/build.sh
 	python3 -B sim/app/turn_page_test.py
 
+# the yellow card of the way back: arrow and words when the line starts behind, far from its turn and near it, in the firmware simulator (about 90 seconds)
+back-page-test:
+	sh sim/app/build.sh
+	python3 -B sim/app/back_page_test.py
+
 # the status bar with everything on fits the screen, in the firmware simulator (about 20 seconds)
 bar-page-test:
 	sh sim/app/build.sh
@@ -593,7 +598,7 @@ $(BUILD)/test_ov_cell: $(CELL_SRCS) $(wildcard app/main/l10n_*.inc app/main/*.h)
 nav-test: $(BUILD)/test_ov_nav
 	$(BUILD)/test_ov_nav
 
-NAV_SRCS := test/app/test_ov_nav.c app/main/ov_turns.c
+NAV_SRCS := test/app/test_ov_nav.c app/main/ov_turns.c app/main/ov_icons.c
 $(BUILD)/test_ov_nav: $(NAV_SRCS) app/main/ov_nav.c $(wildcard app/main/*.h) | $(BUILD)
 	$(CC) -std=gnu11 -O1 -g -Wall $(SANFLAGS) -D_GNU_SOURCE -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_20=1 -DLV_FONT_MONTSERRAT_28=1 -ffunction-sections -fdata-sections -Wl,--gc-sections -Isim/app/shim -Isim/shim -Iapp/main -isystem build/deps/lvgl -o $@ $(NAV_SRCS) -lm
 

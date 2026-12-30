@@ -28,6 +28,8 @@ int main(void)
         bool behind = !k[i].behind;
         assert(ov_back_arrow(k[i].kmh, k[i].line, k[i].turn_m, k[i].turn, 7, &behind) == k[i].arrow && behind == k[i].behind);
     }
+    /* the words of the card are for the turn only when the arrow is */
+    assert(ov_back_at_turn(0) && ov_back_at_turn(200) && !ov_back_at_turn(201) && !ov_back_at_turn(-1));
     /* standing, the course means nothing: what was told stays */
     bool behind = true;
     assert(ov_back_arrow(0, 0, 100, 90, 178, &behind) == 178 && behind);

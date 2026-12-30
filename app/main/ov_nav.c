@@ -17,6 +17,7 @@
 #include "route.h"
 #include "theme.h"
 #include "ov_style.h"
+#include "ov_icons.h"
 #include "ov_store.h"
 #include "ov_turns.h"
 #include "ov_nav.h"
@@ -444,61 +445,33 @@ static void nav_task(void *arg)
 #define THEN_TILE 30
 #define THEN_ICON 26
 
-static float seg_dist(float px, float py, float ax, float ay, float bx, float by)
+/* White arrow of a turn, side * side pixels: the drawing for the nearest 45 degrees, mirrored for the left, shrunk by the
+ * area each pixel covers. To turn round is always drawn to the left: that is how it is done where one rides on the right. */
+static void arrow_pixels(uint32_t *pix, int side, float angle)
 {
-    float dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
-    float t = l2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
-    t = t < 0 ? 0 : t > 1 ? 1 : t;
-    return hypotf(px - ax - t * dx, py - ay - t * dy);
-}
-
-/* White arrow, smoothed (4x4 samples per pixel): a stem that curves into the new direction, solid head. */
-void ov_nav_arrow(lv_obj_t *canvas, uint32_t *pix, int side, float angle)
-{
-    const float k = side / 48.0f;   /* drawn on a 48 pixel grid, then scaled */
-    float a = angle * (float)M_PI / 180.0f, ux = sinf(a), uy = -cosf(a);
-    /* built around the corner at (0, 0), then centred on its own outline */
-    const float pt[6][3] = { { 0, 17 * k, 3.5f * k }, { 0, 0, 3.5f * k }, { 22 * k * ux, 22 * k * uy, 0 },
-                             { (9 * ux - 10 * uy) * k, (9 * uy + 10 * ux) * k, 0 }, { (9 * ux + 10 * uy) * k, (9 * uy - 10 * ux) * k, 0 }, { 0, 17 * k, 3.5f * k } };
-    float x0 = 0, x1 = 0, y0 = 0, y1 = 0;
-    for (int i = 0; i < 6; i++) {
-        x0 = fminf(x0, pt[i][0] - pt[i][2]); x1 = fmaxf(x1, pt[i][0] + pt[i][2]);
-        y0 = fminf(y0, pt[i][1] - pt[i][2]); y1 = fmaxf(y1, pt[i][1] + pt[i][2]);
-    }
-    float cx = side / 2 - (x0 + x1) / 2, cy = side / 2 - (y0 + y1) / 2;
-    float bx = cx + 9 * k * ux, by = cy + 9 * k * uy;              /* base of the head */
-    float curve[9][2];                                     /* from the stem to the head, around the corner */
-    for (int i = 0; i < 9; i++) {
-        float t = i / 8.0f, s = 1 - t;
-        curve[i][0] = s * s * cx + 2 * s * t * cx + t * t * bx;
-        curve[i][1] = s * s * (cy + 11 * k) + 2 * s * t * cy + t * t * by;
-    }
-    float tx = cx + 22 * k * ux, ty = cy + 22 * k * uy;            /* tip */
-    const float len = hypotf(tx - bx, ty - by), slope = 10 * k / len;
+    static const lv_image_dsc_t *const k_turn[5] = { &ov_icon_turn_0_72, &ov_icon_turn_45_72, &ov_icon_turn_90_72, &ov_icon_turn_135_72, &ov_icon_turn_180_72 };
+    int q = (int)lroundf(remainderf(angle, 360.0f) / 45);
+    bool left = q < 0 || q == 4;
+    const lv_image_dsc_t *m = k_turn[abs(q)];
+    int n = m->header.w;
+    /* in units where a pixel of the drawing is `side` wide and one of the result `n` */
     for (int y = 0; y < side; y++) {
         for (int x = 0; x < side; x++) {
-            /* from the middle of the pixel (its samples are less than 0.6 away): all inside or all outside needs no samples */
-            float mx = x + 0.5f, my = y + 0.5f, d = seg_dist(mx, my, cx, cy + 17 * k, cx, cy + 11 * k);
-            for (int i = 0; i < 8; i++) d = fminf(d, seg_dist(mx, my, curve[i][0], curve[i][1], curve[i + 1][0], curve[i + 1][1]));
-            float al = (mx - bx) * ux + (my - by) * uy, ac = fabsf((mx - bx) * -uy + (my - by) * ux), edge = 0.6f * (1 + slope);
-            bool in_head = al >= 0.6f && al <= len - 0.6f && ac <= slope * (len - al) - edge;
-            bool near_head = al >= -0.6f && al <= len + 0.6f && ac <= slope * (len - al) + edge;
-            if (in_head || d <= 3.5f * k - 0.6f || (!near_head && d > 3.5f * k + 0.6f)) {
-                pix[y * side + x] = in_head || d <= 3.5f * k ? 0xffffffff : 0x00ffffff;
-                continue;
+            int x0 = (left ? side - 1 - x : x) * n, y0 = y * n;
+            uint32_t sum = 0;
+            for (int j = y0 / side; j * side < y0 + n; j++) {
+                int h = LV_MIN((j + 1) * side, y0 + n) - LV_MAX(j * side, y0);
+                for (int i = x0 / side; i * side < x0 + n; i++)
+                    sum += (uint32_t)(h * (LV_MIN((i + 1) * side, x0 + n) - LV_MAX(i * side, x0))) * m->data[j * n + i];
             }
-            int hit = 0;
-            for (int s = 0; s < 16; s++) {
-                float px = x + (s % 4 + 0.5f) / 4, py = y + (s / 4 + 0.5f) / 4;
-                float along = (px - bx) * ux + (py - by) * uy, across = fabsf((px - bx) * -uy + (py - by) * ux);
-                bool line = seg_dist(px, py, cx, cy + 17 * k, cx, cy + 11 * k) <= 3.5f * k;
-                for (int i = 0; i < 8 && !line; i++)
-                    line = seg_dist(px, py, curve[i][0], curve[i][1], curve[i + 1][0], curve[i + 1][1]) <= 3.5f * k;
-                hit += line || (along >= 0 && along <= len && across <= 10 * k * (1 - along / len));
-            }
-            pix[y * side + x] = (uint32_t)(hit * 255 / 16) << 24 | 0xffffff;
+            pix[y * side + x] = (sum + n * n / 2) / (n * n) << 24 | 0xffffff;
         }
     }
+}
+
+void ov_nav_arrow(lv_obj_t *canvas, uint32_t *pix, int side, float angle)
+{
+    arrow_pixels(pix, side, angle);
     lv_canvas_set_buffer(canvas, pix, side, side, LV_COLOR_FORMAT_ARGB8888);
     lv_obj_invalidate(canvas);
 }
@@ -692,6 +665,7 @@ static bool back_card(void)
     }
     card_paint(&s_back);
     lv_obj_set_style_border_color(s_back.box, theme_status(TS_AMBER), 0);
+    if (ov_back_behind()) angle = 180;   /* the words say to turn round: so does the arrow, wherever the line starts */
     if (pix_get(&pix)) arrow_into(s_back.icon, pix, &drawn, 45 * roundf(angle / 45));
     int m = ((int)left + 5) / 10 * 10, t = ((int)turn_m + 5) / 10 * 10;
     /* the big number: to the next turn, or to the track when no turn is left */
@@ -705,7 +679,7 @@ static bool back_card(void)
     }
     char plain[OV_TURN_NAME] = "";
     if (name[0] && ov_nav_mode() != OV_NAV_ARROW) mapnames_fold(plain, name, sizeof plain);
-    const char *line = plain[0] ? plain : turn_m >= 0 ? ov_turn_text(angle) : ov_back_behind() ? "Torna indietro" : "Segui la linea gialla";
+    const char *line = plain[0] ? plain : ov_back_at_turn(turn_m) ? ov_turn_text(angle) : ov_back_behind() ? "Torna indietro" : "Segui la linea gialla";
     if (strcmp(lv_label_get_text(s_back.name), line)) lv_label_set_text(s_back.name, line);
     int strip = ui_strip_bottom();
     lv_obj_set_pos(s_back.box, 4, strip ? strip + 4 : 30);

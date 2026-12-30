@@ -18,17 +18,20 @@ static inline void ov_back_window(float on_m, float *lo, float *hi)
     *hi = on_m + OV_BACK_SKIP_M;
 }
 
+#define OV_BACK_ARROW_M 200.0f    /* closer than this the arrow shows the turn, further the way ahead */
+/* The arrow, and the words of the card, are for the turn. */
+static inline bool ov_back_at_turn(float turn_m) { return turn_m >= 0 && turn_m <= OV_BACK_ARROW_M; }
+
 /* The arrow of the way back, degrees from the course. line: where the line goes, against the course; turn_m, turn: metres
  * to its next turn (< 0: none) and the angle of that. A line that starts behind the rider asks to turn round first: the
  * angle of a turn that comes after that would point to the wrong side. Below 3 km/h the course means nothing: *behind and
  * the last arrow stay. */
-#define OV_BACK_ARROW_M 200.0f    /* closer than this the arrow shows the turn, further the way ahead */
 #define OV_BACK_BEHIND  120.0f    /* degrees: more than this, the line starts behind */
 #define OV_BACK_ROUND   100.0f    /* ... until it is less than this: around 120 the card does not change at every fix */
 static inline float ov_back_arrow(float kmh, float line, float turn_m, float turn, float last, bool *behind)
 {
     if (kmh > 3) *behind = fabsf(line) > (*behind ? OV_BACK_ROUND : OV_BACK_BEHIND);
-    if (!*behind && turn_m >= 0 && turn_m <= OV_BACK_ARROW_M) return turn;
+    if (!*behind && ov_back_at_turn(turn_m)) return turn;
     return kmh > 3 ? line : last;
 }
 

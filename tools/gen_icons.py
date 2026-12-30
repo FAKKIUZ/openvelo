@@ -26,6 +26,11 @@ UI_FILES = {
     "edit": "edit", "resize": "resize", "move": "move",
     "bottle": "bottle", "cookie": "cookie", "note": "sticky-note",
 }
+# Arrows of the turns (app/main/ov_nav.c), drawn to the right; the firmware mirrors and shrinks them. One size, thick lines
+# to be read while riding, each drawing in the middle of its square.
+TURNS = ("0", "45", "90", "135", "180")
+TURN_SIZE = 72
+TURN_STROKE = 'stroke-width="3"'
 # Bike icons are the owner's own SVGs (assets/bike-icons/, filled shapes in currentColor); name -> file
 BIKE_FILES = {"road": "strada", "gravel": "gravel", "mtb": "mtb", "trek": "cicloturismo"}
 # (name, pixel size): one mask per use
@@ -93,6 +98,25 @@ def render_bar(names, height):
             for n, b in zip(names, big)]
 
 
+def render_turn(name):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "ui-icons", "turn-" + name + ".svg")) as f:
+        svg = f.read().replace("currentColor", "#fff")
+    if svg.count('stroke-width="1.5"') != 1:
+        raise SystemExit("turn-%s.svg: one stroke-width=\"1.5\" expected" % name)
+    with tempfile.TemporaryDirectory() as d:
+        src, dst = os.path.join(d, "i.svg"), os.path.join(d, "i.png")
+        with open(src, "w") as f:
+            f.write(svg.replace('stroke-width="1.5"', TURN_STROKE))
+        side = TURN_SIZE * 8
+        subprocess.run(["inkscape", src, "-o", dst, "-w", str(side), "-h", str(side)], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        big = Image.open(dst).convert("RGBA").split()[3]
+    box = big.getbbox()
+    mid = Image.new("L", big.size)
+    mid.paste(big.crop(box), ((side - box[2] + box[0]) // 2, (side - box[3] + box[1]) // 2))
+    return mid.resize((TURN_SIZE, TURN_SIZE), Image.LANCZOS).tobytes()
+
+
 # Boot logo; (width, height) of tools/logo.svg (tracked) on screen
 LOGO = (170, 66)
 # Christmas boot screen: (mask, tracked file in tools/, width, height); the three hat masks lie on each other
@@ -120,6 +144,7 @@ def main():
     masks = [("ov_icon_%s_%d" % (n, s), s, s, render(n, s)) for n, s in ICONS]
     for names, height in BAR:
         masks += render_bar(names, height)
+    masks += [("ov_icon_turn_%s_%d" % (n, TURN_SIZE), TURN_SIZE, TURN_SIZE, render_turn(n)) for n in TURNS]
     masks.append(("ov_icon_logo",) + LOGO + (render_tracked("logo", *LOGO),))
     masks += [("ov_icon_" + n, w, ht, render_tracked(f, w, ht)) for n, f, w, ht in XMAS]
     for sym, w, ht, data in masks:

@@ -475,6 +475,49 @@ static void done_stretch(void)
     done_from = done_to = 0;
 }
 
+/* the arrows, at the sizes in use: left and right are mirrored, the shapes differ, nothing is cut at the edge */
+static void arrows(void)
+{
+    static const int k_side[] = { 26, 40, 48, 72 };
+    static uint32_t l[72 * 72 + 1], r[72 * 72 + 1], other[72 * 72 + 1];
+    for (int s = 0; s < 4; s++) {
+        int n = k_side[s];
+        l[n * n] = r[n * n] = 0x12345678;
+        for (int a = 0; a <= 135; a += 45) {
+            arrow_pixels(r, n, a);
+            arrow_pixels(l, n, -a);
+            int ink = 0, off = 0;
+            long x_mid = 0;
+            for (int y = 0; y < n; y++) {
+                for (int x = 0; x < n; x++) {
+                    int v = r[y * n + x] >> 24;
+                    assert((r[y * n + x] & 0xffffff) == 0xffffff);
+                    if (a) assert(l[y * n + x] == r[y * n + n - 1 - x]);
+                    if (!x || !y || x == n - 1 || y == n - 1) assert(!v);
+                    ink += v;
+                    x_mid += (long)v * (2 * x - n + 1);
+                }
+            }
+            assert(ink > 255 * n * n / 10 && ink < 255 * n * n / 2);
+            if (!a) assert(labs(x_mid) < ink);          /* straight on: in the middle */
+            arrow_pixels(other, n, a + 45);
+            for (int i = 0; i < n * n; i++) off += (other[i] >> 24) != (r[i] >> 24);
+            assert(off > n * n / 10);
+        }
+        /* 270 is a left turn; both ways to turn round are the same drawing, with the head at the left */
+        arrow_pixels(r, n, 270);
+        arrow_pixels(l, n, -90);
+        assert(!memcmp(l, r, sizeof *l * n * n));
+        arrow_pixels(r, n, 180);
+        arrow_pixels(l, n, -180);
+        assert(!memcmp(l, r, sizeof *l * n * n));
+        long low = 0;
+        for (int y = n * 3 / 4; y < n; y++) for (int x = 0; x < n; x++) low += (long)(r[y * n + x] >> 24) * (2 * x - n + 1);
+        assert(low < 0);
+        assert(l[n * n] == 0x12345678 && r[n * n] == 0x12345678);
+    }
+}
+
 int main(void)
 {
     s_mode = OV_NAV_STREET;
@@ -510,6 +553,7 @@ int main(void)
     bend_then_junction();
     straight_after_turn();
     done_stretch();
+    arrows();
     puts("nav: ok");
     return 0;
 }
