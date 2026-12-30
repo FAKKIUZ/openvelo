@@ -39,7 +39,7 @@ The same tree continues under `asia/`, `north-america/`, `central-america/`, `so
 `path` is relative to `openvelo/maps/`. Asset names are unique within a release. A file needs a download when its `sha256` differs from the installed one.
 
 ## Refresh
-`refresh.yml` in `openvelo-maps` runs on the 1st of each month and rebuilds, one country at a time, the countries of that month's continents (Europe in January, April, July, October; Asia and Oceania the month after; Americas and Africa the month after that). Tried once on a month without countries; first real rebuild is 1 January (Europe). The index holds at most 64 countries (firmware limit).
+`refresh.yml` in `openvelo-maps` runs on the 1st of each month and rebuilds, one country at a time, the countries of that month's continents (Europe in January, April, July, October; Asia and Oceania the month after; Americas and Africa the month after that). Tried once on a month without countries; first real rebuild is 1 January (Europe). The index holds at most 160 countries (firmware limit). Versions up to 0.5.1 stop at 64 and reject a longer index: they must be updated to download maps.
 
 ## Licence
 Map data: (c) OpenStreetMap contributors, ODbL. Every published map needs that credit; the build script writes it in the file comment.
