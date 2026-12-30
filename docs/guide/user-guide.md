@@ -78,8 +78,15 @@ Wi-Fi networks are saved in Settings > Connections > Wi-Fi networks ("Add from p
 
 ## Status bar icons
 
-- **Bluetooth**: no icon = switched off; grey = on, no phone connected; dark (white at night) = phone connected.
+*(After version 0.5.1 the icons have this order and the battery number has no percent sign.)* On the left: time, temperature, a red dot while recording (amber when paused) and a padlock when the touch is locked. On the right:
+
 - **Wi-Fi**: no icon = switched off; grey = on, not connected; grey and barred = off for the ride, pauses included (it comes back when the ride ends); dark (white at night) = connected, with one to three arcs for the signal. Up to version 0.2.0 Wi-Fi connects only while a function needs it (maps, update, time, GPS help), so the icon is grey most of the time. From version 0.3.0, with the switch on and out of a ride, the device joins a saved network nearby by itself (not a hidden one) and stays connected; it turns Wi-Fi off when the ride starts and joins again when the ride ends. What this costs in battery is not measured yet. With "Get from phone" it lights up when the phone joins the device's network.
+- **Bluetooth**: no icon = switched off; grey = on, no phone connected; dark (white at night) = phone connected.
+- **Sensors**: the number of sensors connected now; the icon is grey when there are none (after version 0.5.1).
+- **GPS**: green = position found; amber = searching; grey = no signal from the GPS receiver.
+- **Battery**: the number is the charge in percent; a bolt = charging.
+
+Settings > Display > Status bar hides the temperature, GPS, sensors or the battery percentage.
 
 ## Control centre and pause menu
 
