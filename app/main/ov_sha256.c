@@ -1,5 +1,27 @@
 /* openvelo: see ov_sha256.h. SPDX-License-Identifier: GPL-3.0-or-later */
+#include <string.h>
 #include "ov_sha256.h"
+
+#ifdef ESP_PLATFORM
+
+void ov_sha256_init(ov_sha256_t *s)
+{
+    mbedtls_sha256_init(&s->c);
+    s->failed = mbedtls_sha256_starts(&s->c, 0) != 0;
+}
+
+void ov_sha256_update(ov_sha256_t *s, const void *data, size_t n)
+{
+    if (!s->failed) s->failed = mbedtls_sha256_update(&s->c, data, n) != 0;
+}
+
+void ov_sha256_finish(ov_sha256_t *s, uint8_t out[32])
+{
+    if (s->failed || mbedtls_sha256_finish(&s->c, out) != 0) memset(out, 0, 32);
+    mbedtls_sha256_free(&s->c);
+}
+
+#else
 
 static const uint32_t K[64] = {
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -60,3 +82,5 @@ void ov_sha256_finish(ov_sha256_t *s, uint8_t out[32])
     ov_sha256_update(s, pad, n + 8);
     for (int i = 0; i < 32; i++) out[i] = (uint8_t)(s->h[i / 4] >> (24 - 8 * (i & 3)));
 }
+
+#endif

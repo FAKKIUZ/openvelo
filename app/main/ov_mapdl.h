@@ -62,6 +62,15 @@ typedef enum { OV_MAPDL_OK, OV_MAPDL_NET, OV_MAPDL_DISK, OV_MAPDL_BAD, OV_MAPDL_
                OV_MAPDL_BUSY /* the radio is taken by another function */,
                OV_MAPDL_CARD /* the saved networks cannot be read */ } ov_mapdl_err_t;
 
+/* where the time of one downloaded file went, in ms */
+typedef struct {
+    uint32_t connect;       /* until the first byte of the file: connections, certificates, redirect */
+    uint32_t body;          /* the transfer, `write` included */
+    uint32_t write;         /* of it, writing to the card */
+    uint32_t check;         /* reading it back for the sha256 */
+    uint32_t bytes;         /* received now: less than the file if it was continued */
+} ov_mapdl_times_t;
+
 typedef struct {
     /* GET url starting at byte `from`. Calls begin(arg, partial) once before the body (partial: the server honoured
      * `from`; false: the body is the whole file), then data() for each piece. Both return false to abort.
@@ -71,6 +80,8 @@ typedef struct {
     /* may be NULL; false stops. Bytes of the whole area (the files that are missing), also called while the sha256 of
      * a file is checked and once more just before the files are put in place. */
     bool (*progress)(void *ctx, uint32_t done, uint32_t total);
+    /* may be NULL; after each file that arrived whole and was checked, right or wrong */
+    void (*times)(void *ctx, const char *name, const ov_mapdl_times_t *t);
     void *ctx;
 } ov_mapdl_net_t;
 

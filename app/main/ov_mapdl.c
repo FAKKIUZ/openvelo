@@ -4,12 +4,17 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
+#include <fcntl.h>
 #include <unistd.h>
 #include <dirent.h>
 #include "cJSON.h"
 #include "ov_mapdl.h"
 #include "ov_mapfiles.h"
 #include "ov_sha256.h"
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+#endif
 
 #define BASE_PREFIX "https://github.com/FAKKIUZ/openvelo-maps/releases/download/"
 
@@ -228,31 +233,75 @@ static bool make_dirs(const char *root, const char *path)
     return stat(p, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
+static uint32_t now_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint32_t)((uint64_t)t.tv_sec * 1000 + (uint64_t)t.tv_nsec / 1000000);
+}
+
+/* The card is read and written in blocks of this size with read() and write(), not with stdio, which reads 128 bytes at a
+ * time; and through internal RAM, because the card driver moves PSRAM one 512-byte sector at a time (as in mapfile.c). */
+enum { CARD_BLOCK = 8192 };
+static uint8_t *card_buf(void)
+{
+    uint8_t *b = NULL;
+#ifdef ESP_PLATFORM
+    b = heap_caps_malloc(CARD_BLOCK, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+#endif
+    return b ? b : malloc(CARD_BLOCK);
+}
+
 /* one transfer into the partial file */
 typedef struct {
     const ov_mapdl_net_t *net;
     const char *part;
-    FILE *f;
-    uint32_t done, total;
+    int f;                  /* -1: not open */
+    uint8_t *buf;           /* CARD_BLOCK, the bytes not written yet */
+    size_t fill;
+    uint32_t done, total;   /* done: received, `fill` included */
     uint32_t before, all;   /* of the area: bytes of the files before this one, and of all of them */
     ov_mapdl_err_t err;
+    uint32_t began;         /* ms, when the body started */
+    ov_mapdl_times_t t;
 } xfer_t;
+
+static bool write_out(xfer_t *x)
+{
+    uint32_t t0 = now_ms();
+    bool ok = !x->fill || write(x->f, x->buf, x->fill) == (ssize_t)x->fill;
+    x->t.write += now_ms() - t0;
+    x->fill = 0;
+    return ok;
+}
 
 static bool on_begin(void *arg, bool partial)
 {
     xfer_t *x = arg;
+    x->began = now_ms();
     if (!partial) x->done = 0;
-    x->f = fopen(x->part, partial ? "ab" : "wb");
-    if (!x->f) x->err = OV_MAPDL_DISK;
-    return x->f != NULL;
+    x->buf = card_buf();
+    x->f = x->buf ? open(x->part, O_WRONLY | O_CREAT | (partial ? 0 : O_TRUNC), 0664) : -1;
+    if (x->f < 0 || lseek(x->f, 0, SEEK_END) != (off_t)x->done) x->err = OV_MAPDL_DISK;
+    return x->err == OV_MAPDL_OK;
 }
 
 static bool on_data(void *arg, const void *p, size_t n)
 {
     xfer_t *x = arg;
     if (n > x->total - x->done) { x->err = OV_MAPDL_BAD; return false; }
-    if (fwrite(p, 1, n, x->f) != n) { x->err = OV_MAPDL_DISK; return false; }
-    x->done += (uint32_t)n;
+    x->t.bytes += (uint32_t)n;
+    for (const uint8_t *from = p; n;) {
+        /* up to the next multiple of a block in the file, also when it was continued from the middle of one */
+        size_t k = CARD_BLOCK - x->done % CARD_BLOCK;
+        if (k > n) k = n;
+        memcpy(x->buf + x->fill, from, k);
+        x->fill += k;
+        x->done += (uint32_t)k;
+        from += k;
+        n -= k;
+        if (x->done % CARD_BLOCK == 0 && !write_out(x)) { x->err = OV_MAPDL_DISK; return false; }
+    }
     if (x->net->progress && !x->net->progress(x->net->ctx, x->before + x->done, x->all)) { x->err = OV_MAPDL_STOPPED; return false; }
     return true;
 }
@@ -261,20 +310,19 @@ static bool on_data(void *arg, const void *p, size_t n)
  * (a large file takes a while, and the rider may give up meanwhile). Only BAD is a reason to delete it. */
 static ov_mapdl_err_t check(const char *p, const char *want, const ov_mapdl_net_t *net, uint32_t done, uint32_t all)
 {
-    FILE *f = fopen(p, "rb");
-    if (!f) return OV_MAPDL_DISK;
+    int f = open(p, O_RDONLY);
+    if (f < 0) return OV_MAPDL_DISK;
     bool stopped = false;
-    enum { CHUNK = 16384 };
-    uint8_t *buf = malloc(CHUNK), d[32];
+    uint8_t *buf = card_buf(), d[32];
     ov_sha256_t h;
     ov_sha256_init(&h);
-    size_t n;
-    while (buf && !stopped && (n = fread(buf, 1, CHUNK, f)) > 0) {
-        ov_sha256_update(&h, buf, n);
+    ssize_t n = 0;
+    while (buf && !stopped && (n = read(f, buf, CARD_BLOCK)) > 0) {
+        ov_sha256_update(&h, buf, (size_t)n);
         stopped = net->progress && !net->progress(net->ctx, done, all);
     }
-    bool ok = buf && !ferror(f);
-    fclose(f);
+    bool ok = buf && n >= 0;
+    close(f);
     free(buf);
     ov_sha256_finish(&h, d);
     char hex[65];
@@ -294,16 +342,27 @@ static ov_mapdl_err_t one(const char *root, const char *base, const char *path, 
     if (snprintf(url, sizeof url, "%s%s", base, f->name) >= (int)sizeof url) return OV_MAPDL_BAD;
     long had = size_of(part);
     if (had > (long)f->size) { remove(part); had = -1; }
-    xfer_t x = { .net = net, .part = part, .done = had > 0 ? (uint32_t)had : 0, .total = f->size,
+    xfer_t x = { .net = net, .part = part, .f = -1, .done = had > 0 ? (uint32_t)had : 0, .total = f->size,
                  .before = before, .all = all };
     if (x.done < f->size) {
+        uint32_t asked = now_ms();
+        x.began = asked;
         bool whole = net->get(net->ctx, url, x.done, on_begin, on_data, &x);
-        if (x.f && fclose(x.f) != 0 && x.err == OV_MAPDL_OK) x.err = OV_MAPDL_DISK;
+        if (x.f >= 0) {   /* also after a drop or a stop: the next call continues from here */
+            bool kept = write_out(&x);
+            if ((close(x.f) != 0 || !kept) && x.err == OV_MAPDL_OK) x.err = OV_MAPDL_DISK;
+        }
+        free(x.buf);
         if (x.err == OV_MAPDL_BAD) remove(part);
         if (x.err != OV_MAPDL_OK) return x.err;
         if (!whole || x.done != f->size) return OV_MAPDL_NET;
+        x.t.connect = x.began - asked;
+        x.t.body = now_ms() - x.began;
     }
+    uint32_t t0 = now_ms();
     ov_mapdl_err_t e = check(part, f->sha256, net, before + f->size, all);
+    x.t.check = now_ms() - t0;
+    if (net->times && (e == OV_MAPDL_OK || e == OV_MAPDL_BAD)) net->times(net->ctx, f->name, &x.t);
     if (e == OV_MAPDL_BAD) remove(part);
     return e;
 }
