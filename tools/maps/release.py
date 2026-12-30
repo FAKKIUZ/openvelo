@@ -12,6 +12,8 @@ MAGIC = {".map": b"mapsforge binary OSM", ".ovroads": b"OVRD\x01\x00", ".ovtowns
 # smaller than this is a broken build, also the first time, when there is nothing to compare with
 FLOOR = {".map": 500_000, ".ovroads": 200_000, ".ovtowns": 5_000}
 MIN_OF_BEFORE = 0.7             # a file this much smaller than last time is a broken build
+# the far north and the outback have almost no municipal boundaries: a town file with few or no towns is expected there
+NO_TOWNS_FLOOR = ("yukon-", "northwest-territories-", "northern-territory-", "western-australia-", "pac-", "carib-", "sa-")
 
 
 def check(root, previous):
@@ -38,7 +40,8 @@ def check(root, previous):
                 bad.append(f"{f['name']}: wrong header")
             if size > 2**31 - 1:   # a release asset must stay under 2 GiB
                 bad.append(f"{f['name']}: {size} bytes, over the limit")
-            if size < FLOOR.get(kind, 0):
+            exempt = kind == ".ovtowns" and f["name"].startswith(NO_TOWNS_FLOOR)
+            if size < FLOOR.get(kind, 0) and not exempt:
                 bad.append(f"{f['name']}: only {size} bytes")
             if size < MIN_OF_BEFORE * before.get(f["name"], 0):
                 bad.append(f"{f['name']}: {size} bytes, was {before[f['name']]}")

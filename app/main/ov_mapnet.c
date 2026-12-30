@@ -147,6 +147,13 @@ static bool on_progress(void *ctx, uint32_t done, uint32_t total)
     return true;
 }
 
+static void log_times(void *ctx, const char *name, const ov_mapdl_times_t *t)
+{
+    (void)ctx;
+    ESP_LOGI(TAG, "%s: %u B, connect %u ms, body %u ms (card %u ms), check %u ms", name, (unsigned)t->bytes,
+             (unsigned)t->connect, (unsigned)t->body, (unsigned)t->write, (unsigned)t->check);
+}
+
 static void download(uint32_t gen, uint32_t job, int area)
 {
     const ov_mapdl_area_t *a = &s_cat->area[area];
@@ -156,7 +163,7 @@ static void download(uint32_t gen, uint32_t job, int area)
     s_total = total;
     s_done = 0;
     prog_t p = { .gen = gen, .job = job };
-    ov_mapdl_net_t net = { .get = ov_mapdl_esp_get, .progress = on_progress, .ctx = &p };
+    ov_mapdl_net_t net = { .get = ov_mapdl_esp_get, .progress = on_progress, .times = log_times, .ctx = &p };
     /* ov_mapdl_esp_get takes no context, so the same ctx serves the progress */
     ov_mapdl_err_t e = ov_mapdl_fetch(MAPS_ROOT, s_cat->base, a, &net);
     ESP_LOGI(TAG, "%s: result %d, internal RAM lowest %u B", a->path, (int)e,
@@ -186,7 +193,7 @@ static void download_release(uint32_t gen, uint32_t job)
     s_total = s_update->file.size;
     s_done = 0;
     prog_t p = { .gen = gen, .job = job };
-    ov_mapdl_net_t net = { .get = ov_mapdl_esp_get, .progress = on_progress, .ctx = &p };
+    ov_mapdl_net_t net = { .get = ov_mapdl_esp_get, .progress = on_progress, .times = log_times, .ctx = &p };
     ov_mapdl_err_t e = ov_update_fetch(OV_ROOT, s_update, &net);
     if (e == OV_MAPDL_OK) {   /* "ready to install" is said only of an image that passes every check */
         void *image = heap_caps_malloc(s_update->file.size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);

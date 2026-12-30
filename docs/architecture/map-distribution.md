@@ -1,6 +1,6 @@
 # Map distribution
 
-Status: build, publication and the device download screen exist. Device download measured with a test build (2026-12-16: 47.1 MB in 228 s, 207 KB/s, lowest free internal RAM 31 KB) and later over Wi-Fi from the release (2026-12-17, "Gestisci mappe" in `ota_0`).
+Status: build, publication and the device download screen exist. Device download measured with a test build (2026-12-16: 47.1 MB in 228 s, 207 KB/s, lowest free internal RAM 31 KB) and later over Wi-Fi from the release (2026-12-17, "Gestisci mappe" in `ota_0`). With the larger receive window, the faster file check and 8 KB card writes (2026-12-30, test build, one download, Bluetooth on): 16.25 MB in 78 s, of which 56 s network, 7 s writing to the card, 12 s connections (4 s per file), 2 s check; a stopped download continued from where it was; lowest free internal RAM 48.4 KB.
 
 ## Build one map tile
 `tools/maps/build_map.sh <extract.osm.pbf> <name> <south> <west> <north> <east> [style]` writes `<name>.map` (Mapsforge v3, zoom intervals `5,0,7 / 10,8,11 / 14,12,21`, type `hd`).
@@ -34,7 +34,7 @@ europe/<country>/<country>/<country>.ovroads, .ovtowns
              {"name": "lombardia.ovroads", "size": 1, "sha256": "..."}]}]}
 ```
 
-The same tree continues under `asia/`, `north-america/` and `oceania/`; in the United States the folder above the areas is a part of the country (`us-west`, `us-midwest`, `us-northeast`, `us-south`), not the country. In `oceania/` it is `australia` or `pacific` (island areas of several countries).
+The same tree continues under `asia/`, `north-america/`, `central-america/`, `south-america/` and `oceania/`; in the United States the folder above the areas is a part of the country (`us-west`, `us-midwest`, `us-northeast`, `us-south`), not the country. In `oceania/` it is `australia` or `pacific` (island areas of several countries). In `central-america/` it is `mainland` (one area per country, such as Costa Rica or Panama) or `caribbean` (one area per island or country). In `south-america/` Brazil is split into `brazil-north` and `brazil-south`, and `guianas` holds Guyana, Suriname and French Guiana.
 
 `path` is relative to `openvelo/maps/`. Asset names are unique within a release. A file needs a download when its `sha256` differs from the installed one.
 

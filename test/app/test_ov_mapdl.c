@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "ov_mapflow.h"
@@ -200,6 +202,100 @@ static void area_progress(void)
     assert(system(cmd) == 0);
 }
 
+/* a file of several reads: right, then with one wrong byte at the end; the times are reported both ways */
+static uint8_t big[20001];
+static int tm_calls;
+static uint32_t tm_bytes;
+static bool big_get(void *ctx, const char *url, uint32_t from, bool (*begin)(void *arg, bool partial),
+                    bool (*data)(void *arg, const void *p, size_t n), void *arg)
+{
+    return begin(arg, from > 0) && data(arg, big + from, 7000) && data(arg, big + from + 7000, sizeof big - from - 7000);
+}
+static void tm(void *ctx, const char *name, const ov_mapdl_times_t *t)
+{
+    assert(!strcmp(name, "x.map") && t->write <= t->body);
+    tm_calls++;
+    tm_bytes = t->bytes;
+}
+static void long_file(void)
+{
+    char dir[] = "/tmp/ovmaplongXXXXXX", p[256], cmd[128];
+    assert(mkdtemp(dir));
+    for (size_t i = 0; i < sizeof big; i++) big[i] = (uint8_t)(i * 7 + i / 251);
+    ov_mapdl_area_t a = { .path = "europe/x", .n = 1 };
+    strcpy(a.file[0].name, "x.map");
+    a.file[0].size = sizeof big;
+    hash(big, sizeof big, a.file[0].sha256);
+    ov_mapdl_net_t net = { .get = big_get, .times = tm };
+    big[sizeof big - 1] ^= 1;
+    assert(ov_mapdl_fetch(dir, "http://x/", &a, &net) == OV_MAPDL_BAD && tm_calls == 1 && tm_bytes == sizeof big);
+    snprintf(p, sizeof p, "%s/europe/x/x.map.%.8s.part", dir, a.file[0].sha256);
+    assert(access(p, F_OK) != 0);
+    big[sizeof big - 1] ^= 1;
+    FILE *f = fopen(p, "wb");                            /* continued from byte 5000 */
+    assert(f && fwrite(big, 1, 5000, f) == 5000 && fclose(f) == 0);
+    assert(ov_mapdl_fetch(dir, "http://x/", &a, &net) == OV_MAPDL_OK && tm_calls == 2 && tm_bytes == sizeof big - 5000);
+    snprintf(cmd, sizeof cmd, "rm -r %s", dir);
+    assert(system(cmd) == 0);
+}
+
+/* pieces of odd sizes, dropped and continued at odd places: every byte received is on the card, and in its place */
+static size_t odd_cut;
+static bool odd_get(void *ctx, const char *url, uint32_t from, bool (*begin)(void *arg, bool partial),
+                    bool (*data)(void *arg, const void *p, size_t n), void *arg)
+{
+    static const size_t piece[] = { 1, 700, 8192, 3, 4096, 9000 };
+    if (!begin(arg, from > 0)) return false;
+    for (size_t at = from, k = 0; at < sizeof big; k++) {
+        size_t end = at < odd_cut ? odd_cut : sizeof big, n = piece[k % 6];
+        if (n > end - at) n = end - at;
+        if (!data(arg, big + at, n)) return false;
+        at += n;
+        if (at == odd_cut) return false;
+    }
+    return true;
+}
+static void blocks_and_drops(void)
+{
+    static const size_t cuts[] = { 1, 5001, 8191, 8192, 8193, 16384, 20000 };
+    char dir[] = "/tmp/ovmapblockXXXXXX", p[256], cmd[128];
+    assert(mkdtemp(dir));
+    ov_mapdl_area_t a = { .path = "europe/x", .n = 1 };
+    strcpy(a.file[0].name, "x.map");
+    a.file[0].size = sizeof big;
+    hash(big, sizeof big, a.file[0].sha256);
+    ov_mapdl_net_t net = { .get = odd_get };
+    struct stat st;
+    snprintf(p, sizeof p, "%s/europe/x/x.map.%.8s.part", dir, a.file[0].sha256);
+    for (int i = 0; i < 7; i++) {                        /* every drop leaves exactly what had arrived */
+        odd_cut = cuts[i];
+        assert(ov_mapdl_fetch(dir, "http://x/", &a, &net) == OV_MAPDL_NET);
+        assert(stat(p, &st) == 0 && st.st_size == (off_t)cuts[i]);
+    }
+    odd_cut = 0;
+    assert(ov_mapdl_fetch(dir, "http://x/", &a, &net) == OV_MAPDL_OK);
+
+    /* a full card, on a whole block and on the rest at the end: said as such, never a finished file */
+    signal(SIGXFSZ, SIG_IGN);
+    struct rlimit was, small;
+    assert(getrlimit(RLIMIT_FSIZE, &was) == 0);
+    snprintf(cmd, sizeof cmd, "rm %s/europe/x/x.map*", dir);
+    assert(system(cmd) == 0);
+    for (int i = 0; i < 2; i++) {
+        small = was;
+        small.rlim_cur = i ? 20000 : 10000;
+        assert(setrlimit(RLIMIT_FSIZE, &small) == 0);
+        ov_mapdl_err_t e = ov_mapdl_fetch(dir, "http://x/", &a, &net);
+        assert(setrlimit(RLIMIT_FSIZE, &was) == 0);
+        assert(e == OV_MAPDL_DISK);
+        snprintf(p, sizeof p, "%s/europe/x/x.map.new", dir);
+        assert(access(p, F_OK) != 0);
+    }
+    assert(ov_mapdl_fetch(dir, "http://x/", &a, &net) == OV_MAPDL_OK);   /* room again: it continues */
+    snprintf(cmd, sizeof cmd, "rm -r %s", dir);
+    assert(system(cmd) == 0);
+}
+
 /* a card that cannot be read says nothing about the file: it must stay. A folder opens but every read of it fails. */
 static void unreadable_part(void)
 {
@@ -227,6 +323,8 @@ static void unreadable_part(void)
 
 int main(void)
 {
+    long_file();
+    blocks_and_drops();
     unreadable_part();
     area_progress();
     partial_and_back();
