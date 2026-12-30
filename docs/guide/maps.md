@@ -11,10 +11,10 @@ Maps are built from OpenStreetMap data (© OpenStreetMap contributors, ODbL) and
 | File | Used for |
 |---|---|
 | `<region>.map` | the map you see |
-| `<region>.ovroads` | street names and finding a way back to your route |
+| `<region>.ovroads` | finding a way back to your route |
 | `<region>.ovtowns` | the town name sign above the map |
 
-A region works without the last two, with less: no street names and no rejoin guidance.
+A region works without the last two, with less: no rejoin guidance and no town name sign.
 
 ## Where they go
 
