@@ -63,12 +63,22 @@ with tempfile.TemporaryDirectory() as t:
     assert run(t) == 0
     last = json.loads((root / "catalog.json").read_text())["regions"][-1]
     assert last["path"] == f"oceania/australia/{act.name}" and last["name"] == "Canberra 35.5S 149.0E"
+    for path, name in (("central-america/mainland/ca-panama", "Panama"), ("central-america/caribbean/carib-jamaica", "Jamaica"),
+                       ("south-america/guianas/sa-guyane-hkkmf", "Guyane 4.0N 53.1W")):
+        d = root / path
+        d.mkdir(parents=True)
+        for k in ("map", "ovroads", "ovtowns"):
+            (d / f"{d.name}.{k}").write_bytes(b"c")
+        assert run(t) == 0
+        found = {r["path"]: r["name"] for r in json.loads((root / "catalog.json").read_text())["regions"]}
+        assert found.get(path) == name
 
 # every continent folder of the catalog has a name on the device, or it is shown untranslated
 continents = re.findall(r'"([a-z-]+)"', re.search(r"for continent in \((.*?)\)", TOOL.read_text(encoding="utf-8")).group(1))
 pages = (TOOL.parents[2] / "app/main/ov_mappages.inc").read_text(encoding="utf-8")
 known = re.findall(r'\{ "([a-z-]+)", "[^"]+" \}', re.search(r"known\[\]\[2\] = \{(.*?)\};", pages, re.S).group(1))
 assert "oceania" in continents and not set(continents) - set(known), set(continents) - set(known)
+assert {"mainland", "caribbean"} <= set(known), "the folders of central-america need a name on the device"
 
 # release.py: the checks before a release goes public, and the index of the countries
 REL = TOOL.parent / "release.py"
@@ -108,6 +118,18 @@ with tempfile.TemporaryDirectory() as t:
     write()
     (d / "molise.map").write_bytes(b"y" * 1000)
     assert rel("check", root) != 0, "file differs from the catalog"
+    out = pathlib.Path(t) / "few-towns"   # areas with almost no municipal boundaries: a tiny town file is right there, and only there
+    d = out / "central-america/caribbean/carib-jamaica"
+    d.mkdir(parents=True)
+    (d / "carib-jamaica.map").write_bytes(b"mapsforge binary OSM".ljust(2_000_000, b"x"))
+    (d / "carib-jamaica.ovroads").write_bytes(b"OVRD\x01\x00".ljust(300_000, b"r"))
+    (d / "carib-jamaica.ovtowns").write_bytes(b"OVTN" + bytes(100))
+    assert run(out) == 0 and rel("check", out) == 0
+    (d / "carib-jamaica.ovroads").write_bytes(b"OVRD\x01\x00")
+    assert run(out) == 0 and rel("check", out) != 0, "a tiny roads file is still a broken build"
+    d = root / "europe/italy/molise"
+    write(towns=b"OVTN" + bytes(100))
+    assert rel("check", root) != 0, "few towns elsewhere is a broken build"
     index = pathlib.Path(t) / "index.json"
     assert rel("index", index, "europe/italy", "europe-italy-1", "2026-12-16") == 0
     assert rel("index", index, "europe/france", "europe-france-1", "2026-12-17") == 0
