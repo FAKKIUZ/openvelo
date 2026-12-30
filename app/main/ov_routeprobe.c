@@ -53,6 +53,7 @@ static int counted_seek(FILE *f, long at, int whence)
 #define ov_router_covers probe_router_covers
 #define ov_router_each   probe_router_each
 #define ov_router_back   probe_router_back
+#define ov_road_cost     probe_road_cost
 #define fread counted_read
 #define fseek counted_seek
 #include "ov_router.c"

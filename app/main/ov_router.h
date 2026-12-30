@@ -11,6 +11,8 @@ typedef struct { int32_t lat, lon; } ov_pt_t;           /* microdegrees */
 
 typedef struct ov_router ov_router_t;
 
+extern const float ov_road_cost[4][7];                 /* factor of a metre by profile and road class; never below 1 */
+
 ov_router_t *ov_router_open(const char *path);          /* NULL: no file or not a road graph */
 void ov_router_close(ov_router_t *r);
 bool ov_router_covers(const char *path, ov_pt_t p);     /* p is inside the rectangle of the file; reads the header only */

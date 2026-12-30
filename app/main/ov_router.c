@@ -22,7 +22,7 @@
 #define M_LAT       0.11132f            /* metres per microdegree */
 #define NONE        0xffffffffu
 
-static const float k_cost[4][7] = {     /* per metre: big, mid, road, cycleway, gravel, path, steps */
+const float ov_road_cost[4][7] = {      /* per metre: big, mid, road, cycleway, gravel, path, steps */
     { 1.5f, 1.15f, 1.1f, 1.0f, 4.0f, 6.0f, 30.0f },
     { 3.0f, 1.6f, 1.15f, 1.0f, 1.1f, 2.5f, 20.0f },
     { 4.0f, 2.2f, 1.5f, 1.3f, 1.0f, 1.1f, 10.0f },
@@ -357,7 +357,7 @@ int ov_router_back(ov_router_t *r, ov_pt_t from, float course, const ov_pt_t *tr
                    int profile, ov_pt_t *out, int max, float *len_m)
 {
     if (!r || ntrack < 1 || max < 2) return OV_ROUTER_ERROR;
-    const float *cost = k_cost[profile >= 0 && profile < 4 ? profile : 0];
+    const float *cost = ov_road_cost[profile >= 0 && profile < 4 ? profile : 0];
     r->m_lon = M_LAT * cosf((float)from.lat * 1e-6f * 0.01745329f);
     int result = OV_ROUTER_ERROR;
     line_t line = {0};

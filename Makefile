@@ -64,6 +64,9 @@ $(BUILD)/test_ov_climb: test/app/test_ov_climb.c app/main/ov_climb.h $(CLIMB_SRC
 $(BUILD)/test_ov_router: test/app/test_ov_router.c app/main/ov_router.c app/main/ov_router.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_router.c app/main/ov_router.c $(LDLIBS)
 
+$(BUILD)/test_ov_routeto: test/app/test_ov_routeto.c app/main/ov_routeto.c app/main/ov_routeto.h app/main/ov_router.c app/main/ov_router.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_routeto.c app/main/ov_routeto.c app/main/ov_router.c $(LDLIBS)
+
 $(BUILD)/test_ov_routeprobe: test/app/test_ov_routeprobe.c app/main/ov_routeprobe.c app/main/ov_routeprobe.h app/main/ov_router.c app/main/ov_router.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_routeprobe.c app/main/ov_routeprobe.c app/main/ov_router.c $(LDLIBS)
 
@@ -123,8 +126,9 @@ back-test: $(BUILD)/test_ov_back
 $(BUILD)/test_ov_back: test/app/test_ov_back.c app/main/ov_back.h | $(BUILD)
 	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_back.c
 
-router-test: $(BUILD)/test_ov_router $(BUILD)/test_ov_routeprobe
+router-test: $(BUILD)/test_ov_router $(BUILD)/test_ov_routeprobe $(BUILD)/test_ov_routeto
 	python3 -B test/app/test_ov_router.py $(BUILD)/test_ov_router $(BUILD)
+	python3 -B test/app/test_ov_routeto.py $(BUILD)/test_ov_routeto $(BUILD)
 	$(BUILD)/test_ov_routeprobe $(BUILD)/test.ovroads
 
 turns-test: $(BUILD)/test_ov_turns
