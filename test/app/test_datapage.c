@@ -9,6 +9,7 @@
 #include "theme.h"
 #include "ui_fonts.h"
 
+static bool s_edit;   /* what the last drawing was told */
 static const char *s_hr = "145", *s_point = "";
 const char *field_name(field_id_t id) { return id == FIELD_TIME_OF_DAY ? "Orario" : id == FIELD_NEXT_POINT ? "Prossimo punto" : "FC"; }
 const char *field_unit(field_id_t id) { return id == FIELD_TIME_OF_DAY ? "" : id == FIELD_NEXT_POINT ? "km" : "bpm"; }
@@ -16,17 +17,19 @@ void field_value(field_id_t id, char *buf, size_t n)
 {
     snprintf(buf, n, "%s", id == FIELD_TIME_OF_DAY ? "14:31:05" : id == FIELD_NEXT_POINT ? "1.25" : s_hr);
 }
+void field_example(field_id_t id, char *buf, size_t n) { snprintf(buf, n, "%s", id == FIELD_TIME_OF_DAY ? "10:24:36" : "133"); }
 bool ov_ride_next_point(const char **name, float *metres) { *name = s_point; *metres = 1250; return true; }
 lv_obj_t *ov_ride_climbprof_create(lv_obj_t *parent, int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; return lv_obj_create(parent); }
-void ov_ride_climbprof_update(lv_obj_t *o) { (void)o; }
+void ov_ride_climbprof_update(lv_obj_t *o, bool edit) { (void)o; s_edit = edit; }
 lv_obj_t *ov_ride_routeprof_create(lv_obj_t *parent, int x, int y, int w, int h) { (void)x; (void)y; (void)w; (void)h; return lv_obj_create(parent); }
-void ov_ride_routeprof_update(lv_obj_t *o) { (void)o; }
+void ov_ride_routeprof_update(lv_obj_t *o, bool edit) { (void)o; s_edit = edit; }
 
 /* the zone bars: what the page asks for (the drawing is tested in test_zonebar.c) */
 static struct { lv_obj_t *obj; field_id_t field; int w, h, updates; } s_bar[2];
 static int s_bars;
-lv_obj_t *ov_zonebar_create(lv_obj_t *parent, field_id_t f, int w, int h)
+lv_obj_t *ov_zonebar_create(lv_obj_t *parent, field_id_t f, int w, int h, bool edit)
 {
+    s_edit = edit;
     lv_obj_t *o = lv_obj_create(parent);
     if (s_bars < 2) { s_bar[s_bars].obj = o; s_bar[s_bars].field = f; s_bar[s_bars].w = w; s_bar[s_bars].h = h; }
     s_bars++;
@@ -36,8 +39,9 @@ void ov_zonebar_update(lv_obj_t *o) { for (int i = 0; i < 2; i++) if (s_bar[i].o
 
 static struct { lv_obj_t *obj; field_id_t field; int w, h, updates; } s_graph[3];
 static int s_graphs;
-lv_obj_t *ov_graph_create(lv_obj_t *parent, field_id_t f, int w, int h)
+lv_obj_t *ov_graph_create(lv_obj_t *parent, field_id_t f, int w, int h, bool edit)
 {
+    s_edit = edit;
     lv_obj_t *o = lv_obj_create(parent);
     if (s_graphs < 3) { s_graph[s_graphs].obj = o; s_graph[s_graphs].field = f; s_graph[s_graphs].w = w; s_graph[s_graphs].h = h; }
     s_graphs++;
@@ -156,6 +160,31 @@ int main(void)
     CHECK(s_alone);
     datapage_delete(&dp);
     CHECK(!datapage_has_turn(&dp));
+
+    /* examples: only in the editor, only where data is missing, in the colour of a value */
+    static const page_cfg_t two = { 1, 2, { { FIELD_STAT(STAT_HR, AGG_CUR), 0, 0, GRID_1x1 }, { FIELD_TIME_OF_DAY, 1, 0, GRID_1x1 } } };
+    for (int edit = 0; edit < 2; edit++) {
+        datapage_set_edit(&dp, edit);
+        s_hr = "--";
+        datapage_build(&dp, lv_screen_active(), &two, 0, 0, 240, 248);
+        CHECK(shows(dp.cell[0].val, edit ? "133" : "--") && hidden(dp.cell[0].unit) == !edit && shows(dp.cell[1].val, "14:31"));
+        CHECK(same(lv_obj_get_style_text_color(dp.cell[0].val, 0), edit ? theme_colors()->fg : theme_colors()->muted));
+        s_hr = "145";
+        datapage_refresh(&dp);
+        CHECK(shows(dp.cell[0].val, "145"));
+        static const field_id_t k_drawn[] = { FIELD_HR_ZONE_BAR, FIELD_HR_GRAPH, FIELD_CLIMB_PROFILE, FIELD_ROUTE_PROFILE };
+        for (int i = 0; i < 4; i++) {
+            page_cfg_t one = { 1, 1, { { k_drawn[i], 0, 0, i ? GRID_2x2 : GRID_2x1 } } };
+            s_edit = !edit;
+            datapage_build(&dp, lv_screen_active(), &one, 0, 0, 240, 248);
+            CHECK(s_edit == edit);
+        }
+        static const page_cfg_t map = { 1, 1, { { FIELD_MAP, 0, 0, GRID_2x3 } } };
+        datapage_build(&dp, lv_screen_active(), &map, 0, 0, 240, 248);
+        lv_refr_now(d);
+        CHECK(lv_obj_check_type(lv_obj_get_child(dp.cell[0].box, 0), &lv_label_class) == !edit);   /* the name in a ride, under the map */
+        datapage_delete(&dp);
+    }
 
     if (!s_bad) printf("test_datapage: ok\n");
     return s_bad != 0;

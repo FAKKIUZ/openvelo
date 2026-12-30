@@ -132,13 +132,21 @@ int main(void)
             lv_obj_delete(o);
         }
     }
-    /* in the editor it follows by itself, and stops when it is deleted */
+    /* in the editor: an example until there is a turn; it follows by itself, and stops when it is deleted */
+    s_feet = false;
+    for (int s = OV_NAV_SEARCH; s <= OV_NAV_NONE; s++) {
+        set((ov_nav_state_t)s, 0, 0, "");
+        lv_obj_t *x = ov_turncell_create(lv_screen_active(), 240, s_h = 99, true);
+        lv_obj_update_layout(x);
+        CHECK(hidden(kid(x, 5)) && !hidden(kid(x, TILE)) && shows(kid(x, DIST), "200") && shows(kid(x, 4), "Via Roma") && s_angle == 90);
+        lv_obj_delete(x);
+    }
     set(OV_NAV_SEARCH, 0, 0, "");
     lv_obj_t *o = ov_turncell_create(lv_screen_active(), 240, s_h = 49, true);
     set(OV_NAV_TURN, 118, 90, "");
     lv_tick_inc(600);
     lv_timer_handler();
-    CHECK(!hidden(kid(o, TILE)));
+    CHECK(!hidden(kid(o, TILE)) && shows(kid(o, DIST), "120"));
     lv_obj_delete(o);
     s_arrows = 0;
     s_nav.angle = -90;

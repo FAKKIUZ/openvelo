@@ -207,6 +207,18 @@ static void fmt_sunset_in(char *buf, size_t n)
     snprintf(buf, n, "%lu:%02lu", (unsigned long)(left / 60), (unsigned long)(left % 60));
 }
 
+static const char *const k_dir[][8] = {
+    [LANG_EN] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" },
+    [LANG_RU] = { "С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ" },
+    [LANG_IT] = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" },
+    [LANG_ES] = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" },
+    [LANG_FR] = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" },
+    [LANG_DE] = { "N", "NO", "O", "SO", "S", "SW", "W", "NW" },
+    [LANG_CS] = { "S", "SV", "V", "JV", "J", "JZ", "Z", "SZ" },
+};
+_Static_assert(sizeof k_dir / sizeof k_dir[0] == LANG_COUNT, "compass points of every language");
+static const char *const k_cat[] = { "Cat. 4", "Cat. 3", "Cat. 2", "Cat. 1", "HC" };
+
 void field_value(field_id_t id, char *buf, size_t n)
 {
     if (id >= FIELD_STAT_BASE && id < FIELD_STAT_END) {
@@ -244,16 +256,6 @@ void field_value(field_id_t id, char *buf, size_t n)
         break;
     }
     case FIELD_HEADING: {
-        static const char *const k_dir[][8] = {
-            [LANG_EN] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" },
-            [LANG_RU] = { "С", "СВ", "В", "ЮВ", "Ю", "ЮЗ", "З", "СЗ" },
-            [LANG_IT] = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" },
-            [LANG_ES] = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" },
-            [LANG_FR] = { "N", "NE", "E", "SE", "S", "SO", "O", "NO" },
-            [LANG_DE] = { "N", "NO", "O", "SO", "S", "SW", "W", "NW" },
-            [LANG_CS] = { "S", "SV", "V", "JV", "J", "JZ", "Z", "SZ" },
-        };
-        _Static_assert(sizeof k_dir / sizeof k_dir[0] == LANG_COUNT, "compass points of every language");
         gps_fix_t g;
         gps_get(&g);
         if (g.valid && g.speed_kmh > 2.0f) l10n_format(buf, n, "%s", k_dir[l10n_current()][((int)(g.course_deg + 22.5f) / 45) & 7]);
@@ -293,7 +295,6 @@ void field_value(field_id_t id, char *buf, size_t n)
     }
     case FIELD_CLIMB_IN: case FIELD_CLIMB_LEFT: case FIELD_CLIMB_UP: case FIELD_CLIMB_GRADE:
     case FIELD_CLIMB_AVG: case FIELD_CLIMB_NUM: case FIELD_CLIMB_CAT: {
-        static const char *const k_cat[] = { "Cat. 4", "Cat. 3", "Cat. 2", "Cat. 1", "HC" };
         ov_climb_info_t c;
         buf[0] = 0;
         if (!ov_ride_climb_info(&c)) c.count = 0;
@@ -406,6 +407,68 @@ void field_value(field_id_t id, char *buf, size_t n)
     default:
         buf[0] = 0;
         break;
+    }
+}
+
+/* openvelo: all of one ride: 7.8 km ridden, in the first of two climbs, 30.6 km left */
+void field_example(field_id_t id, char *buf, size_t n)
+{
+    static const float k_stat[STAT_COUNT][AGG_COUNT] = {   /* now, lowest, highest, average */
+        [STAT_SPEED]     = { 24.6f, 6.2f, 47.3f, 22.8f },
+        [STAT_ALTITUDE]  = { 328, 210, 328, 236 },
+        [STAT_HR]        = { 145, 92, 171, 138 },
+        [STAT_CADENCE]   = { 84, 42, 104, 81 },
+        [STAT_ANT_SPEED] = { 24.6f, 6.2f, 47.3f, 22.8f },
+        [STAT_POWER]     = { 210, 0, 480, 185 },
+        [STAT_TEMP]      = { 21.4f, 17.8f, 24.6f, 20.9f },
+        [STAT_PRESSURE]  = { 975, 974, 988, 985 },
+        [STAT_BATTERY]   = { 3950, 3900, 4150, 4010 },
+    };
+    static const struct { field_id_t id; float v; uint8_t decimals; } k_num[] = {   /* in the unit of the field, metric */
+        { FIELD_BATTERY_PCT, 80, 0 }, { FIELD_PRELAP_DIST, 5, 2 }, { FIELD_ROUTE_LEFT, 30.6f, 1 }, { FIELD_KCAL_H, 540, 0 },
+        { FIELD_HR_PCT_MAX, 78, 0 }, { FIELD_HR_PCT_LTHR, 88, 0 }, { FIELD_PWR_PCT_FTP, 84, 0 }, { FIELD_PWR_KG, 2.8f, 1 },
+        { FIELD_NEXT_POINT, 1.25f, 2 }, { FIELD_CLIMB_IN, 1.2f, 2 }, { FIELD_CLIMB_LEFT, 2.4f, 2 }, { FIELD_CLIMB_UP, 146, 0 },
+        { FIELD_CLIMB_GRADE, 7.5f, 1 }, { FIELD_CLIMB_AVG, 6.1f, 1 }, { FIELD_ASCENT, 125, 0 },
+        { FIELD_PWR_3S, 215, 0 }, { FIELD_PWR_10S, 208, 0 }, { FIELD_PWR_30S, 202, 0 },
+    };
+    if (id >= FIELD_STAT_BASE && id < FIELD_STAT_END) {
+        stat_id_t st = (id - FIELD_STAT_BASE) / AGG_COUNT;
+        stats_format(st, k_stat[st][(id - FIELD_STAT_BASE) % AGG_COUNT], true, buf, n);
+        return;
+    }
+    for (size_t i = 0; i < sizeof k_num / sizeof k_num[0]; i++) {
+        if (k_num[i].id != id) continue;
+        snprintf(buf, n, "%.*f", k_num[i].decimals, units_conv(k_other[other_idx(id)].unit, k_num[i].v));
+        return;
+    }
+    switch (id) {
+    case FIELD_TIME_OF_DAY: units_clock(buf, n, 10, 24); snprintf(buf + strlen(buf), n - strlen(buf), ":36"); break;
+    case FIELD_ARRIVAL:     units_clock(buf, n, 11, 45); break;
+    case FIELD_SUNRISE:     units_clock(buf, n, 6, 12); break;
+    case FIELD_SUNSET:      units_clock(buf, n, 20, 38); break;
+    case FIELD_SUNSET_IN:   snprintf(buf, n, "10:14"); break;
+    case FIELD_TIME_LEFT:   snprintf(buf, n, "1:21"); break;
+    case FIELD_PRELAP_TIME: fmt_hms(buf, n, 12 * 60 + 40); break;
+    case FIELD_ZONE_TIME:   fmt_hms(buf, n, 6 * 60 + 20); break;
+    case FIELD_GOAL:        /* without a value: no goal, or one in a zone */
+        if (config_get()->goal_kind == GOAL_ZONE) snprintf(buf, n, "3/%u", config_get()->goal_zone);
+        else snprintf(buf, n, "%.1f", units_conv("km", 12.4));
+        break;
+    case FIELD_SATS:        snprintf(buf, n, "12/18"); break;
+    case FIELD_HEADING:     l10n_format(buf, n, "%s", k_dir[l10n_current()][1]); break;
+    case FIELD_HR_ZONE: case FIELD_HR_ZONE_BAR: case FIELD_PWR_ZONE: case FIELD_PWR_ZONE_BAR:
+        snprintf(buf, n, "Z%d", FIELD_EXAMPLE_ZONE);
+        break;
+    case FIELD_HR_GRAPH:    field_example(FIELD_STAT(STAT_HR, AGG_CUR), buf, n); break;
+    case FIELD_PWR_GRAPH:   field_example(FIELD_STAT(STAT_POWER, AGG_CUR), buf, n); break;
+    case FIELD_SPEED_GRAPH: field_example(FIELD_STAT(STAT_SPEED, AGG_CUR), buf, n); break;
+    case FIELD_CLIMB_NUM:   snprintf(buf, n, "1/2"); break;
+    case FIELD_CLIMB_CAT:   snprintf(buf, n, "%s", k_cat[1]); break;
+    case FIELD_GEAR:        snprintf(buf, n, "5/11"); break;
+    case FIELD_GEAR_FRONT:  snprintf(buf, n, "1/2"); break;
+    case FIELD_GEAR_COMBO:  snprintf(buf, n, "1x5"); break;
+    case FIELD_SHIFT_BATT:  snprintf(buf, n, "80%%"); break;
+    default:                snprintf(buf, n, "--"); break;   /* times and distances of the ride: they always have a value */
     }
 }
 

@@ -24,7 +24,7 @@ typedef struct {
     uint32_t *pix;   /* the arrow, side * side */
     lv_timer_t *timer;   /* in the editor */
     int w, h, side, angle;
-    bool tall;
+    bool tall, alone;
     int placed;      /* the name of a low cell: 1 beside the arrow, 2 in the middle, 0 not yet */
 } tcell_t;
 
@@ -92,6 +92,7 @@ lv_obj_t *ov_turncell_create(lv_obj_t *parent, int w, int h, bool alone)
     c->w = w;
     c->h = h;
     c->tall = h >= TALL_H;
+    c->alone = alone;
     c->angle = 1000;   /* nothing drawn yet */
     /* low cell: the arrow over the whole height, name and distance beside it; tall: name, arrow and distance, street */
     int top = c->tall ? CELL_NAME_H : CELL_PAD_V, area = h - top - (c->tall ? STREET_H : CELL_PAD_V);
@@ -160,6 +161,7 @@ void ov_turncell_update(lv_obj_t *obj)
     if (!c) return;
     ov_nav_next_t n;
     ov_nav_next(&n);
+    if (c->alone && n.state != OV_NAV_TURN) n = (ov_nav_next_t){ .state = OV_NAV_TURN, .dist_m = 200, .angle = 90, .name = "Via Roma" };
     bool turn = n.state == OV_NAV_TURN;
     show(c->tile, turn);
     show(c->dist, turn);

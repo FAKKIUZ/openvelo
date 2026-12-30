@@ -22,6 +22,7 @@ typedef struct {
     int w, h;
     int now, x;          /* zone (-1: no data), left edge of the mark */
     theme_id_t theme;    /* the colours on screen */
+    bool edit;           /* an example without data */
 } zbar_t;
 
 int ov_zonebar_at(int zones, int (*low)(int z), int v)
@@ -91,7 +92,7 @@ static int text_w(const char *text, const lv_font_t *f)
     return z.x;
 }
 
-lv_obj_t *ov_zonebar_create(lv_obj_t *parent, field_id_t field, int w, int h)
+lv_obj_t *ov_zonebar_create(lv_obj_t *parent, field_id_t field, int w, int h, bool edit)
 {
     lv_obj_t *o = box(parent, w, h);
     zbar_t *b = calloc(1, sizeof *b);
@@ -99,6 +100,7 @@ lv_obj_t *ov_zonebar_create(lv_obj_t *parent, field_id_t field, int w, int h)
     lv_obj_set_user_data(o, b);
     lv_obj_add_event_cb(o, free_cb, LV_EVENT_DELETE, b);
     b->field = field;
+    b->edit = edit;
     b->w = w;
     b->h = h;
     b->now = -2;   /* nothing drawn yet */
@@ -138,6 +140,11 @@ void ov_zonebar_update(lv_obj_t *obj)
     field_id_t live = FIELD_STAT(is_hr(b) ? STAT_HR : STAT_POWER, AGG_CUR);
     field_value(b->field, zone, sizeof zone);
     field_value(live, val, sizeof val);
+    bool example = b->edit && ov_cell_no_data(val);   /* a live value without zones (no FTP) stays, as in a ride */
+    if (example) {
+        field_example(b->field, zone, sizeof zone);
+        field_example(live, val, sizeof val);
+    }
     set_text(b->zone, zone);
     if (set_text(b->val, val)) {   /* the name and the unit, where every cell has them */
         ov_cell_t c;
@@ -151,6 +158,10 @@ void ov_zonebar_update(lv_obj_t *obj)
     stats_get(is_hr(b) ? STAT_HR : STAT_POWER, &v);
     int now = is_hr(b) ? health_hr_zone_current() : health_pwr_zone_current();
     int at = now < 0 ? 0 : ov_zonebar_at(zones(b), is_hr(b) ? health_hr_zone_low : health_pwr_zone_low, (int)v.cur);
+    if (example) {   /* the middle of its zone */
+        now = FIELD_EXAMPLE_ZONE;
+        at = (2 * now - 1) * 500 / zones(b);
+    }
     int x = at * (lv_obj_get_style_width(b->bar, 0) - MARK_W - 2) / 1000;
     if (now == b->now && x == b->x && theme_current() == b->theme) return;
     b->now = now;

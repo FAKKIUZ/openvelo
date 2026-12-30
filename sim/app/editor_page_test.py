@@ -289,6 +289,9 @@ def swap(s):                                           # a full page: a widget c
     s.until("as before", no_undo)
 
 
+def map_at(raw, y0, y1): return blue(raw, 110, 170, y0, y1) > 0.03    # the route of the drawn map
+
+
 def swap_drawn(s):                                     # the map and the climb profile, drawn in their own way, change place too
     open_activity(s)
     s.tap(120, 269)                                    # Climb page
@@ -303,13 +306,13 @@ def swap_drawn(s):                                     # the map and the climb p
     s.tap(60, 50)
     s.until("the list", picker)
     pick(s, ROUTE)                                     # the map
-    s.until("the map above", lambda r: page(r) and dark(r, 60, 180, 130, 222) > 40 and dark(r, 60, 180, 32, 122) == 0)
+    s.until("the map above", lambda r: page(r) and map_at(r, 32, 122) and not map_at(r, 130, 222) and dark(r, 60, 180, 130, 222) > 40)
     s.tap(60, 50)
     s.tap(150, 298)
     s.until("the profile is lit", lambda r: not widget(r) and lit(r, 4, 236, 127, 225))
     s.tap(120, 200)
     s.until("the profile above", lambda r: widget(r) and frame(r, 0, 240, 126, 226) > 200
-            and dark(r, 60, 180, 32, 122) > 40 and dark(r, 60, 180, 130, 222) == 0)
+            and dark(r, 60, 180, 32, 122) > 40 and map_at(r, 130, 222) and not map_at(r, 32, 122))
 
 
 def stay(s):                                           # its own place: back to the widget, nothing changed and nothing written

@@ -21,7 +21,7 @@ struct datapage {
     lv_obj_t *cont;
     const page_cfg_t *cfg;
     int ncells, nwidgets, w, h, hl;   /* ncells = the boxes: the widgets, then the free cells when editing */
-    bool edit;                /* openvelo: draw a "+" in the free cells and the placeholders, and let them be clicked */
+    bool edit;                /* openvelo: draw a "+" in the free cells and the placeholders, let them be clicked, and show examples where data is missing */
     int x, y;                 /* position of cont inside its parent */
     int map_cell;             /* cell hosting the map (FIELD_MAP), -1 = none */
     struct {

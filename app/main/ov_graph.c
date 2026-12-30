@@ -1,4 +1,5 @@
 /* openvelo: the graph of a data page, see ov_graph.h. SPDX-License-Identifier: GPL-3.0-or-later */
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "ov_graph.h"
@@ -14,10 +15,10 @@
 #define LEAST_H 2    /* of the lowest value: a column without a value draws nothing */
 #define HEAD_H 30    /* name and live value */
 
-static const struct { stat_id_t stat; int least; const char *widest; } k_kind[OV_GRAPH_COUNT] = {
-    [OV_GRAPH_HR]    = { STAT_HR,    40,  "888" },
-    [OV_GRAPH_POWER] = { STAT_POWER, 100, "8888" },
-    [OV_GRAPH_SPEED] = { STAT_SPEED, 100, "888.8" },   /* 10 km/h */
+static const struct { stat_id_t stat; int least; const char *widest; int ex_low, ex_span; } k_kind[OV_GRAPH_COUNT] = {   /* ex_: of the example, it ends at field_example() */
+    [OV_GRAPH_HR]    = { STAT_HR,    40,  "888",   112, 47 },
+    [OV_GRAPH_POWER] = { STAT_POWER, 100, "8888",  80,  184 },
+    [OV_GRAPH_SPEED] = { STAT_SPEED, 100, "888.8", 110, 192 },   /* 10 km/h */
 };
 
 typedef struct {
@@ -28,6 +29,8 @@ typedef struct {
     uint32_t version;    /* of the columns on screen */
     theme_id_t theme;
     uint32_t limits;     /* of the zones the colours come from */
+    bool edit;           /* an example without data */
+    bool example;        /* the columns are one: a missing live value is too */
     uint8_t col_h[OV_GRAPH_COLS];   /* 0: no value */
     uint8_t zone[OV_GRAPH_COLS];    /* 0: below the first zone, or no zones */
 } graph_t;
@@ -50,10 +53,15 @@ bool ov_graph_range(const uint16_t *cols, int n, int least, int *low, int *high)
     return true;
 }
 
-static void columns(graph_t *g, const uint16_t *cols)
+static void columns(graph_t *g, uint16_t *cols)
 {
     int lo = 0, hi = 1, room = g->plot_h - 1 - LEAST_H;   /* 1: the line at the foot */
-    ov_graph_range(cols, OV_GRAPH_COLS, k_kind[g->kind].least, &lo, &hi);
+    g->example = !ov_graph_range(cols, OV_GRAPH_COLS, k_kind[g->kind].least, &lo, &hi) && g->edit;
+    if (g->example) {
+        for (int i = 0; i < OV_GRAPH_COLS; i++)
+            cols[i] = (uint16_t)(k_kind[g->kind].ex_low + k_kind[g->kind].ex_span * (0.5f + 0.35f * sinf(i / 14.0f) + 0.15f * sinf(i / 3.0f)));
+        ov_graph_range(cols, OV_GRAPH_COLS, k_kind[g->kind].least, &lo, &hi);
+    }
     for (int i = 0; i < OV_GRAPH_COLS; i++) {
         bool none = cols[i] == OV_GRAPH_NONE;
         g->col_h[i] = none ? 0 : (uint8_t)(LEAST_H + (cols[i] - lo) * room / (hi - lo));
@@ -129,7 +137,7 @@ static void head_place(graph_t *g)
     lv_obj_set_pos(g->unit, CELL_PAD_H + name_w + GAP, CELL_PAD_V);
 }
 
-lv_obj_t *ov_graph_create(lv_obj_t *parent, field_id_t field, int w, int h)
+lv_obj_t *ov_graph_create(lv_obj_t *parent, field_id_t field, int w, int h, bool edit)
 {
     lv_obj_t *o = box(parent, w, h);
     graph_t *g = calloc(1, sizeof *g);
@@ -140,6 +148,7 @@ lv_obj_t *ov_graph_create(lv_obj_t *parent, field_id_t field, int w, int h)
     g->plot_h = h - HEAD_H - CELL_PAD_V;
     const lv_font_t *small = ui_font(&lv_font_montserrat_12), *num = &ov_font_num_28;
     g->field = field;
+    g->edit = edit;
     g->w = w;
     g->name = label(o, small, &theme_st_muted, field_name(FIELD_STAT(k_kind[g->kind].stat, AGG_CUR)));
     g->unit = label(o, small, &theme_st_muted, field_unit(field));
@@ -165,22 +174,24 @@ void ov_graph_update(lv_obj_t *obj)
 {
     graph_t *g = lv_obj_get_user_data(obj);
     if (!g) return;
-    char val[24];
-    field_value(FIELD_STAT(k_kind[g->kind].stat, AGG_CUR), val, sizeof val);
-    if (strcmp(lv_label_get_text(g->val), val)) {
-        lv_label_set_text(g->val, val);
-        lv_obj_set_state(g->val, LV_STATE_USER_1, ov_cell_no_data(val));
-    }
     if (strcmp(lv_label_get_text(g->unit), field_unit(g->field))) {   /* the units were changed in the settings */
         lv_label_set_text(g->unit, field_unit(g->field));
         head_place(g);
     }
     uint16_t cols[OV_GRAPH_COLS];
     uint32_t version = ov_hist_graph(g->kind, cols), limits = zone_limits(g->kind);
-    if (version == g->version && theme_current() == g->theme && limits == g->limits) return;
-    g->limits = limits;
-    g->version = version;
-    g->theme = theme_current();
-    columns(g, cols);
-    lv_obj_invalidate(g->plot);
+    if (version != g->version || theme_current() != g->theme || limits != g->limits) {
+        g->limits = limits;
+        g->version = version;
+        g->theme = theme_current();
+        columns(g, cols);
+        lv_obj_invalidate(g->plot);
+    }
+    char val[24];
+    field_value(FIELD_STAT(k_kind[g->kind].stat, AGG_CUR), val, sizeof val);
+    if (g->example && ov_cell_no_data(val)) field_example(g->field, val, sizeof val);
+    if (strcmp(lv_label_get_text(g->val), val)) {
+        lv_label_set_text(g->val, val);
+        lv_obj_set_state(g->val, LV_STATE_USER_1, ov_cell_no_data(val));
+    }
 }

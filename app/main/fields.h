@@ -88,6 +88,9 @@ const char *field_name(field_id_t id);   /* "Avg Speed" */
 const char *field_unit(field_id_t id);   /* "km/h", "" for none */
 /* Current text of the field ("--" when unknown). */
 void field_value(field_id_t id, char *buf, size_t n);
+/* openvelo: a believable text in its place, for the editor of the data pages only: never in a ride. */
+void field_example(field_id_t id, char *buf, size_t n);
+#define FIELD_EXAMPLE_ZONE 3   /* the training zone of the examples */
 
 /* Sunrise / sunset text as shown in a cell (also used by the idle screen). */
 void field_fmt_sun(bool rise, char *buf, size_t n);

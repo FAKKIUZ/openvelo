@@ -12,6 +12,7 @@
 #include "ov_cell.h"
 #include "ov_graph.h"
 #include "ov_grid.h"
+#include "ov_mappic.h"
 #include "ov_turncell.h"
 #include "ov_zonebar.h"
 
@@ -160,8 +161,12 @@ void datapage_build(datapage_t *dp, lv_obj_t *parent, const page_cfg_t *cfg, int
             }
             continue;
         }
-        if (f == FIELD_MAP && dp->map_cell < 0) {   /* the map (mapview.c) is laid over this cell; the label shows in the editor */
+        if (f == FIELD_MAP && dp->map_cell < 0) {   /* the map (mapview.c) is laid over this cell; in the editor a drawing of it */
             dp->map_cell = i;
+            if (dp->edit) {
+                ov_mappic_fill(box, cw, ch);
+                continue;
+            }
             lv_obj_add_style(box, &theme_st_panel, 0);
             lv_obj_t *t = lv_label_create(box);
             lv_obj_set_style_text_font(t, ui_font(&lv_font_montserrat_20), 0);
@@ -179,7 +184,7 @@ void datapage_build(datapage_t *dp, lv_obj_t *parent, const page_cfg_t *cfg, int
             continue;
         }
         if (f == FIELD_HR_ZONE_BAR || f == FIELD_PWR_ZONE_BAR) {   /* openvelo: the training zones */
-            dp->cell[i].zones = ov_zonebar_create(box, f, cw, ch);
+            dp->cell[i].zones = ov_zonebar_create(box, f, cw, ch, dp->edit);
             continue;
         }
         if (f == FIELD_NEXT_TURN) {   /* openvelo: arrow, distance, street */
@@ -187,7 +192,7 @@ void datapage_build(datapage_t *dp, lv_obj_t *parent, const page_cfg_t *cfg, int
             continue;
         }
         if (f == FIELD_HR_GRAPH || f == FIELD_PWR_GRAPH || f == FIELD_SPEED_GRAPH) {   /* openvelo: the last 18 minutes */
-            dp->cell[i].graph = ov_graph_create(box, f, cw, ch);
+            dp->cell[i].graph = ov_graph_create(box, f, cw, ch, dp->edit);
             continue;
         }
         lv_obj_t *n = lv_label_create(box);
@@ -221,14 +226,15 @@ void datapage_refresh(datapage_t *dp)
 {
     char buf[24];
     for (int i = 0; i < dp->nwidgets; i++) {
-        if (dp->cell[i].prof) ov_ride_climbprof_update(dp->cell[i].prof);
-        if (dp->cell[i].route) ov_ride_routeprof_update(dp->cell[i].route);
+        if (dp->cell[i].prof) ov_ride_climbprof_update(dp->cell[i].prof, dp->edit);
+        if (dp->cell[i].route) ov_ride_routeprof_update(dp->cell[i].route, dp->edit);
         if (dp->cell[i].zones) ov_zonebar_update(dp->cell[i].zones);
         if (dp->cell[i].turn) ov_turncell_update(dp->cell[i].turn);
         if (dp->cell[i].graph) ov_graph_update(dp->cell[i].graph);
         if (!dp->cell[i].val) continue;
         field_id_t f = dp->cfg->w[i].field;
         field_value(f, buf, sizeof buf);
+        if (dp->edit && ov_cell_no_data(buf)) field_example(f, buf, sizeof buf);
         if (f == FIELD_TIME_OF_DAY && grid_fmt_cols(dp->cfg->w[i].fmt) == 1) {   /* openvelo: no seconds in a narrow cell */
             char *sec = strrchr(buf, ':');
             if (sec) *sec = 0;

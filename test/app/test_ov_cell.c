@@ -56,6 +56,19 @@ static bool possible(field_id_t f, const char *unit, const char *text)
     return !((st == STAT_HR || st == STAT_CADENCE) && strlen(text) > 3);
 }
 
+/* the example of the editor: a text, like those of the field, that fits */
+static void check_example(int lang, int w, int h, field_id_t f)
+{
+    char text[24] = "";
+    field_example(f, text, sizeof text);
+    if (f == FIELD_SESSION_TIME || f == FIELD_TOTAL_TIME || f == FIELD_DISTANCE || f == FIELD_LAPS || f == FIELD_LAP_DIST ||
+        f == FIELD_LAP_TIME || f == FIELD_LAP_SPEED || f == FIELD_CALORIES) return;   /* never without a value in field_value() */
+    CHECK(*text && !ov_cell_no_data(text), "%s: field %d, example \"%s\"", l10n_name((language_t)lang), f, text);
+    if (f == FIELD_HR_ZONE_BAR || f == FIELD_PWR_ZONE_BAR) return;   /* drawn: the unit is of the other number */
+    CHECK(possible(f, field_unit(f), text) || f == FIELD_SHIFT_BATT, "field %d cannot show \"%s\"", f, text);
+    check_cell(lang, w, h, field_name(f), field_unit(f), text);
+}
+
 static const lv_font_t *font(int w, int h, const char *text, const lv_font_t *keep)
 {
     ov_cell_t c;
@@ -92,6 +105,7 @@ int main(void)
                         int x, y, w, h;
                         grid_rect(&g, 240, k_page[p], &x, &y, &w, &h);
                         const char *unit = field_unit((field_id_t)f);
+                        check_example(l, w, h, (field_id_t)f);
                         for (size_t t = 0; t < sizeof k_text / sizeof k_text[0]; t++)
                             if (possible((field_id_t)f, unit, k_text[t]))
                                 check_cell(l, w, h, field_name((field_id_t)f), unit, k_text[t]);

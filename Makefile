@@ -606,8 +606,9 @@ $(BUILD)/test_ov_nav: $(NAV_SRCS) app/main/ov_nav.c $(wildcard app/main/*.h) | $
 rideroute-test: $(BUILD)/test_ov_ride
 	$(BUILD)/test_ov_ride
 
-$(BUILD)/test_ov_ride: test/app/test_ov_ride.c app/main/ov_ride.c $(wildcard app/main/*.h) | $(BUILD)
-	$(CC) -std=gnu11 -O1 -g -Wall $(SANFLAGS) -D_GNU_SOURCE -DLV_CONF_SKIP -ffunction-sections -fdata-sections -Wl,--gc-sections -Isim/app/shim -Isim/shim -Iapp/main -Ifirmware/components/ui_engine/src $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $@ test/app/test_ov_ride.c -lm
+RIDE_EX := $(addprefix app/main/,fields.c units.c stats.c l10n.c)   # field_example()
+$(BUILD)/test_ov_ride: test/app/test_ov_ride.c app/main/ov_ride.c $(RIDE_EX) $(wildcard app/main/l10n_*.inc) $(wildcard app/main/*.h) | $(BUILD)
+	$(CC) -std=gnu11 -O1 -g -Wall $(SANFLAGS) -D_GNU_SOURCE -DLV_CONF_SKIP -ffunction-sections -fdata-sections -Wl,--gc-sections -Isim/app/shim -Isim/shim -Iapp/main -Ifirmware/components/ui_engine/src $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $@ test/app/test_ov_ride.c $(RIDE_EX) -lm
 
 # The colours of the training zones on both themes. Needs LVGL, so it runs in `make check`.
 theme-zone-test: $(BUILD)/test_theme_zone
@@ -621,7 +622,7 @@ $(BUILD)/test_theme_zone: $(TZ_SRCS) app/main/theme.h firmware/components/ui_eng
 # `make san` builds these with the sanitizers in a folder of its own: the simulator in build/appsim stays without
 APPSIM ?= build/appsim
 SIMSAN = $(if $(filter build/appsim,$(APPSIM)),,$(SANFLAGS))
-DP_OBJS := $(addprefix $(APPSIM)/obj/,datapage.o ov_cell.o ov_grid.o theme.o ov_theme.o l10n.o ui_fonts.o ov_fonts.o font_*.o)
+DP_OBJS := $(addprefix $(APPSIM)/obj/,datapage.o ov_mappic.o ov_icons.o ov_cell.o ov_grid.o theme.o ov_theme.o l10n.o ui_fonts.o ov_fonts.o font_*.o)
 datapage-test: | $(BUILD)
 	O=$(APPSIM) EXTRA="$(SIMSAN)" sh sim/app/build.sh
 	$(CC) -std=gnu11 -O1 -g -Wall $(SIMSAN) -D_GNU_SOURCE -DLV_CONF_INCLUDE_SIMPLE -I$(APPSIM) -Isim/app/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $(BUILD)/test_datapage test/app/test_datapage.c $(DP_OBJS) $(APPSIM)/liblvgl.a -lm

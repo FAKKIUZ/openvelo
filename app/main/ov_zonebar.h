@@ -9,5 +9,6 @@
  * zone, which has no end, is drawn as wide as the one before it. Below zone 1 the place is 0. */
 int ov_zonebar_at(int zones, int (*low)(int z), int v);
 
-lv_obj_t *ov_zonebar_create(lv_obj_t *parent, field_id_t field, int w, int h);
+/* `edit`: for the editor, without data it shows an example */
+lv_obj_t *ov_zonebar_create(lv_obj_t *parent, field_id_t field, int w, int h, bool edit);
 void ov_zonebar_update(lv_obj_t *obj);

@@ -31,6 +31,8 @@ void field_value(field_id_t id, char *buf, size_t n)
     else snprintf(buf, n, bar ? "Z%d" : "%d", v);
 }
 
+void field_example(field_id_t id, char *buf, size_t n) { snprintf(buf, n, "%s", id == FIELD_HR_ZONE_BAR || id == FIELD_PWR_ZONE_BAR ? "Z3" : "145"); }
+
 static uint16_t s_fb[320][240];
 static uint8_t s_px[240 * 320 * 2];
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
@@ -75,7 +77,7 @@ int main(void)
         lv_obj_set_style_bg_color(lv_screen_active(), theme_colors()->bg, 0);
         s_bpm = s_watts = -1;
         s_ftp = true;
-        lv_obj_t *o = ov_zonebar_create(lv_screen_active(), hr ? FIELD_HR_ZONE_BAR : FIELD_PWR_ZONE_BAR, 240, h);
+        lv_obj_t *o = ov_zonebar_create(lv_screen_active(), hr ? FIELD_HR_ZONE_BAR : FIELD_PWR_ZONE_BAR, 240, h, false);
         lv_obj_t *bar = kid(o, 4);
         lv_refr_now(d);
         int x0 = lv_obj_get_x(bar), x1 = x0 + lv_obj_get_width(bar) - 1;
@@ -112,6 +114,24 @@ int main(void)
         s_ftp = false;   /* no FTP: the power without a zone */
         ov_zonebar_update(o);
         CHECK(shows(kid(o, 2), hr ? "Z5" : "--") && shows(kid(o, 3), hr ? "250" : "2000"));
+        lv_obj_delete(o);
+
+        s_bpm = s_watts = -1;   /* the editor: an example without data, the mark in the middle of zone 3, then the real value */
+        s_ftp = true;
+        o = ov_zonebar_create(lv_screen_active(), hr ? FIELD_HR_ZONE_BAR : FIELD_PWR_ZONE_BAR, 240, h, true);
+        lv_refr_now(d);
+        int a = x0 + (x1 - x0 + 1) * 2 / n, b = x0 + (x1 - x0 + 1) * 3 / n;
+        CHECK(shows(kid(o, 2), "Z3") && shows(kid(o, 3), "145") && shows(kid(o, 1), hr ? "bpm" : "W"));
+        CHECK(has(theme_zone(3), x0, x1) > 60 && has(theme_colors()->fg, a, b) == 3 * 22);
+        s_bpm = health_hr_zone_low(1);
+        s_watts = health_pwr_zone_low(2);
+        ov_zonebar_update(o);
+        CHECK(shows(kid(o, 2), hr ? "Z1" : "Z2"));
+        if (!hr) {                       /* no FTP: the real power stays, without a zone, as in a ride */
+            s_ftp = false;
+            ov_zonebar_update(o);
+            CHECK(shows(kid(o, 2), "--") && shows(kid(o, 3), "110"));
+        }
         lv_obj_delete(o);
     }
     if (!s_bad) printf("test_zonebar: ok\n");

@@ -35,6 +35,13 @@ void field_value(field_id_t id, char *buf, size_t n)
     CHECK(id == FIELD_STAT(s_asked == OV_GRAPH_HR ? STAT_HR : s_asked == OV_GRAPH_POWER ? STAT_POWER : STAT_SPEED, AGG_CUR));
     snprintf(buf, n, "%s", s_live);
 }
+static int s_example;
+void field_example(field_id_t id, char *buf, size_t n)   /* the same as in fields.c */
+{
+    s_example = id == FIELD_HR_GRAPH ? 145 : id == FIELD_PWR_GRAPH ? 210 : 246;
+    if (id == FIELD_SPEED_GRAPH) snprintf(buf, n, "24.6");
+    else snprintf(buf, n, "%d", s_example);
+}
 const char *field_name(field_id_t id) { return tr(id == FIELD_STAT(STAT_HR, AGG_CUR) ? "HR" : id == FIELD_STAT(STAT_POWER, AGG_CUR) ? "Power" : id == FIELD_STAT(STAT_SPEED, AGG_CUR) ? "Speed" : "?"); }
 const char *field_unit(field_id_t id) { return tr(id == FIELD_HR_GRAPH ? "bpm" : id == FIELD_PWR_GRAPH ? "W" : s_imperial ? "mph" : "km/h"); }
 
@@ -106,7 +113,7 @@ int main(int argc, char **argv)
         s_ftp = true;
         s_live = "--";
         clear();
-        lv_obj_t *o = ov_graph_create(lv_screen_active(), k_f[k], 240, h), *plot = kid(o, 3);
+        lv_obj_t *o = ov_graph_create(lv_screen_active(), k_f[k], 240, h, false), *plot = kid(o, 3);
         CHECK(s_asked == (ov_graph_t)k && shows(kid(o, 2), "--") && lv_obj_has_state(kid(o, 2), LV_STATE_USER_1));
         lv_refr_now(d);
         s_x0 = lv_obj_get_x(plot);
@@ -155,7 +162,7 @@ int main(int argc, char **argv)
             s_imperial = true;
             ov_graph_update(o);
             lv_obj_update_layout(o);
-            lv_obj_t *made = ov_graph_create(lv_screen_active(), k_f[k], 240, h);
+            lv_obj_t *made = ov_graph_create(lv_screen_active(), k_f[k], 240, h, false);
             lv_obj_update_layout(made);
             CHECK(shows(kid(o, 1), "mph") && lv_obj_get_x(kid(o, 1)) == lv_obj_get_x(kid(made, 1)) && lv_obj_get_width(kid(o, 0)) == lv_obj_get_width(kid(made, 0)));
             lv_obj_delete(made);
@@ -166,12 +173,30 @@ int main(int argc, char **argv)
         lv_obj_delete(o);
         theme_set(dark ? THEME_DARK : THEME_LIGHT);
 
+        /* the editor: an example without data, its last column at the value shown; real columns as soon as there are some */
+        clear();
+        s_ftp = true;
+        s_live = "--";
+        o = ov_graph_create(lv_screen_active(), k_f[k], 240, h, true);
+        lv_refr_now(d);
+        CHECK(!shows(kid(o, 2), "--") && !lv_obj_has_state(kid(o, 2), LV_STATE_USER_1));
+        lv_color_t end = k == 2 ? theme_colors()->accent : theme_zone(k ? health_pwr_zone(s_example) : health_hr_zone(s_example));
+        for (int i = 0; i < OV_GRAPH_COLS; i++) CHECK(tall(i, theme_colors()->bg) <= room - 2);
+        CHECK(tall(LAST, end) > room / 2 && tall(LAST, end) < room);
+        s_cols[LAST] = k_v[k][1];
+        s_version++;
+        ov_graph_update(o);
+        lv_refr_now(d);
+        CHECK(tall(LAST, c[1]) > 2 && tall(0, theme_colors()->bg) == room);
+        CHECK(shows(kid(o, 2), "--"));              /* real columns, sensor off: no invented number beside them */
+        lv_obj_delete(o);
+
         /* every language: the whole name, nothing over the longest value, all inside the cell */
         s_live = k_max[k];
         for (int l = 0; l < LANG_COUNT; l++) for (int imp = 0; imp < 2; imp++) {
             l10n_set((language_t)l);
             s_imperial = imp;
-            o = ov_graph_create(lv_screen_active(), k_f[k], 240, h);
+            o = ov_graph_create(lv_screen_active(), k_f[k], 240, h, false);
             lv_obj_update_layout(o);
             lv_obj_t *n = kid(o, 0), *u = kid(o, 1), *val = kid(o, 2);
             lv_point_t z;
@@ -194,7 +219,7 @@ int main(int argc, char **argv)
             s_live = k == 0 ? "152" : k == 1 ? "214" : "27.4";
             s_version++;
             l10n_set(LANG_IT);
-            o = ov_graph_create(lv_screen_active(), k_f[k], 240, h);
+            o = ov_graph_create(lv_screen_active(), k_f[k], 240, h, false);
             lv_refr_now(d);
             char name[40];
             snprintf(name, sizeof name, "graph-%d-%d-%s", h, k, dark ? "night" : "day");

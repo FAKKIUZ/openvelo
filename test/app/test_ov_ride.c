@@ -1,7 +1,9 @@
 /* app/main/ov_ride.c: what the climb page, the climb values and the next point are told, from the place on the route.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include "../../app/main/ov_ride.c"
 
 static app_cfg_t cfg;
@@ -37,8 +39,53 @@ void ov_climb_keep_gain(uint32_t min_ascent_cm) {}
 void ov_climb_drop_climbs(void) {}
 int ov_climb_waypoints(const char *path) { return 0; }
 
+/* the texts of field_example() (fields.c) are those of the invented route drawn beside them in the editor */
+static void says(field_id_t f, const char *unit_fmt, double v)
+{
+    char want[24], got[24];
+    snprintf(want, sizeof want, unit_fmt, v);
+    field_example(f, got, sizeof got);
+    if (strcmp(want, got)) { printf("field %d: \"%s\", the route has \"%s\"\n", f, got, want); assert(0); }
+}
+
+static void example(void)
+{
+    const ov_track_t *t = &k_example_track;
+    ovr_climb_t c;
+    ov_point_t foot, here, ahead, top, p;
+    uint32_t at = EXAMPLE_AT_CM;
+    assert(t->climb(NULL, 0, &c) && c.start_distance_cm < at && at < c.end_distance_cm);
+    assert(t->at(NULL, c.start_distance_cm, &foot) && t->at(NULL, at, &here) && t->at(NULL, at + 10000, &ahead) && t->at(NULL, c.end_distance_cm, &top));
+    says(FIELD_ROUTE_LEFT, "%.1f", (t->total_cm - at) / 1e5);
+    says(FIELD_CLIMB_LEFT, "%.2f", (c.end_distance_cm - at) / 1e5);
+    says(FIELD_CLIMB_UP, "%.0f", (top.elevation_cm - here.elevation_cm) / 100.0);
+    says(FIELD_CLIMB_GRADE, "%.1f", (ahead.elevation_cm - here.elevation_cm) / 100.0);
+    double avg = 100.0 * (top.elevation_cm - foot.elevation_cm) / (c.end_distance_cm - c.start_distance_cm);
+    says(FIELD_CLIMB_AVG, "%.1f", avg);
+    assert(fabs(avg * 100 - c.average_gradient) < 5 && c.category == 2);
+    says(FIELD_CLIMB_CAT, "Cat. %.0f", 5 - c.category);
+    says(FIELD_CLIMB_NUM, "1/%.0f", t->climb_count);
+    int32_t low = INT32_MAX, high = 0, peak = 0;
+    double up = 0;
+    for (uint32_t cm = 0, last = 0; cm <= t->total_cm; cm += 10000) {
+        assert(t->at(NULL, cm, &p));
+        if (p.elevation_cm > peak) peak = p.elevation_cm;
+        if (cm > at) continue;
+        if (cm && (uint32_t)p.elevation_cm > last) up += (p.elevation_cm - (double)last) / 100;
+        last = p.elevation_cm;
+        low = LV_MIN(low, p.elevation_cm);
+        high = LV_MAX(high, p.elevation_cm);
+    }
+    assert(peak == t->max_elevation_cm);
+    says(FIELD_ASCENT, "%.0f", up);
+    says(FIELD_STAT(STAT_ALTITUDE, AGG_CUR), "%.0f", here.elevation_cm / 100.0);
+    says(FIELD_STAT(STAT_ALTITUDE, AGG_MIN), "%.0f", low / 100.0);
+    says(FIELD_STAT(STAT_ALTITUDE, AGG_MAX), "%.0f", high / 100.0);
+}
+
 int main(void)
 {
+    example();
     /* metres off the route, on a stretch done long ago, the other way -> climb values, climb for the page, next point, profile */
     static const struct { float off; bool behind, backwards, info; int near; bool point, profile; } k[] = {
         { 0, false, false, true, 0, true, true },

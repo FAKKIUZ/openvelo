@@ -135,7 +135,41 @@ static const ov_track_t *profile_track(float *along_m, const char **why)
     return ov_climb_track_near(known, on_done_stretch() ? INFINITY : off, why);
 }
 
-void ov_ride_climbprof_update(lv_obj_t *obj)
+/* ---- an invented route for the editor: 38.4 km, two climbs, the rider in the first; the texts of field_example() go with it ---- */
+static const struct { uint32_t m; int16_t ele_m; } k_example[] = {
+    { 0, 210 }, { 3000, 225 }, { 6000, 218 }, { 7000, 268 }, { 8000, 343 }, { 9000, 388 }, { 10200, 474 }, { 13000, 300 }, { 16000, 240 },
+    { 20000, 262 }, { 24000, 270 }, { 25000, 305 }, { 26000, 360 }, { 27000, 405 }, { 30000, 260 }, { 38400, 214 },
+};
+#define EXAMPLE_N (sizeof k_example / sizeof k_example[0])
+#define EXAMPLE_AT_CM 780000u
+#define EXAMPLE_GEN UINT32_MAX   /* never the number of a real route */
+
+static bool example_at(void *ctx, uint32_t cm, ov_point_t *out)
+{
+    (void)ctx;
+    size_t i = 1;
+    while (i < EXAMPLE_N - 1 && k_example[i].m * 100 < cm) i++;
+    uint32_t from = k_example[i - 1].m * 100, to = k_example[i].m * 100;
+    float t = LV_MIN(1.0f, (float)(cm - from) / (float)(to - from));
+    *out = (ov_point_t){ .distance_cm = cm, .elevation_cm = (int32_t)(100 * (k_example[i - 1].ele_m + t * (k_example[i].ele_m - k_example[i - 1].ele_m))) };
+    return true;
+}
+
+static bool example_climb(void *ctx, uint32_t i, ovr_climb_t *out)
+{
+    (void)ctx;
+    static const ovr_climb_t k[] = {
+        { .start_distance_cm = 600000, .end_distance_cm = 1020000, .average_gradient = 610, .category = 2 },
+        { .start_distance_cm = 2400000, .end_distance_cm = 2700000, .average_gradient = 450, .category = 1 },
+    };
+    if (i >= sizeof k / sizeof k[0]) return false;
+    *out = k[i];
+    return true;
+}
+
+static const ov_track_t k_example_track = { .total_cm = 3840000, .climb_count = 2, .at = example_at, .climb = example_climb, .max_elevation_cm = 47400 };
+
+void ov_ride_climbprof_update(lv_obj_t *obj, bool edit)
 {
     ov_style_set_night(theme_current() == THEME_DARK);
     float along;
@@ -144,6 +178,10 @@ void ov_ride_climbprof_update(lv_obj_t *obj)
     if (t && route_backwards()) {
         t = NULL;
         why = "Senso contrario";
+    }
+    if (edit && (!t || !t->climb_count)) {
+        ov_climbprof_update(obj, &k_example_track, EXAMPLE_GEN, EXAMPLE_AT_CM, "");
+        return;
     }
     ov_climbprof_update(obj, t, s_climb_gen, ov_climb_at(along, t != NULL), why);
 }
@@ -156,11 +194,15 @@ lv_obj_t *ov_ride_routeprof_create(lv_obj_t *parent, int x, int y, int w, int h)
     return ov_routeprof_create(parent, x, y, w, h, field_name(FIELD_ROUTE_PROFILE));
 }
 
-void ov_ride_routeprof_update(lv_obj_t *obj)
+void ov_ride_routeprof_update(lv_obj_t *obj, bool edit)
 {
     ov_style_set_night(theme_current() == THEME_DARK);
     float along;
     const char *why;
     const ov_track_t *t = profile_track(&along, &why);
+    if (edit && (!t || t->max_elevation_cm == OV_ELE_UNKNOWN)) {
+        ov_routeprof_update(obj, &k_example_track, EXAMPLE_GEN, EXAMPLE_AT_CM, "");
+        return;
+    }
     ov_routeprof_update(obj, t, s_climb_gen, along > 0 ? (uint32_t)(along * 100.0f) : 0, why);
 }
