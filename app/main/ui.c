@@ -178,7 +178,7 @@ static void prog_update(void)
     if (s_prog) lv_obj_set_hidden(s_prog, !on);
     float left, off;
     uint32_t len = (uint32_t)route_length_m();
-    if (!on || !len || !route_remaining(&left, &off)) return;   /* keeps the last value */
+    if (!on || !len || !route_left(&left, &off)) return;   /* keeps the last value */
     float done = 1.0f - left / len;
     lv_obj_set_width(s_prog_fill, (int)(LCD_H_RES * (done < 0 ? 0 : done > 1 ? 1 : done)));
 }
@@ -1277,7 +1277,7 @@ static void strips_tick_cb(lv_timer_t *t)
     pause_card_update(s_mode == RIDE_PAUSED && ride_auto_paused());
 
     float left = 0, off = 0;
-    bool on_route = riding && route_loaded() && route_remaining(&left, &off);
+    bool on_route = riding && route_loaded() && route_left(&left, &off);
     off_s = on_route && off > 50.0f ? off_s + 1 : 0;
     char far[16];
     if (off < 1000) units_near(far, sizeof far, off);
@@ -1318,7 +1318,8 @@ static void strips_tick_cb(lv_timer_t *t)
     if (s_mode == RIDE_IDLE) arrived_shown = false;
     float len = route_length_m();
     if (on_route && left > len / 2) arrived_shown = false;   /* on another lap: its end is an arrival too */
-    if (on_route && !arrived_shown && !s_popup && len > 1000.0f && left < 30.0f && trip_distance_m() >= 200.0f) {
+    if (on_route && !arrived_shown && !s_popup && len > 1000.0f && left < 30.0f && off <= 50.0f &&   /* off the route: not there yet */
+        trip_distance_m() >= 200.0f) {
         arrived_shown = true;
         static const dlg_btn_t b[] = { { "Termina la corsa", B_MAIN, DA_OK }, { "Continua", B_SOFT, DA_CANCEL } };
         char far[16];

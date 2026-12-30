@@ -44,6 +44,10 @@ static struct {                        /* where the rider is on it */
     unsigned backwards_n, right_n;     /* fixes against the route since the last one along it; in a row along it, also further off */
     bool backwards;                    /* the route is ridden the other way, see route_backwards() */
     unsigned again_n;                  /* fixes in a row on the first metres after the end: another lap */
+    float done_m;                      /* where the route was last ridden the right way */
+    float away_m;                      /* metres ridden since done_m was set, on the route or not */
+    float redo_m;                      /* the lowest place since the rider came onto the route, see REDO_M */
+    bool behind;                       /* on a stretch done long before that, see route_behind() */
     int32_t qx, qy;                    /* the last fix, zoom-20 pixels */
     float m_per_px;
 } s_prog;
@@ -476,6 +480,9 @@ size_t route_profile(const float **cum_m, const int32_t **ele_cm)
 #define AGAINST_FIXES  5      /* fixes in a row against it: no more sure, the whole route is searched */
 #define BACKWARDS_FIXES 10    /* fixes against the route: ridden backwards; the search has had time to find another stretch */
 #define ON_TRACK_M     25.0f
+#define DONE_M         300.0f /* a stretch this far before the place last ridden the right way is done: it counts only on it */
+#define REDO_M         150.0f /* far from the place last ridden the right way it counts again only after this much along it: a road
+                               * crossed at a slant goes the way of the rider for a few fixes */
 #define KEEP_M         10.0f  /* further than that from the route the place stays, unless another is nearer by this much */
 #define START_M        50.0f  /* a ride that starts this close to the first point starts the route */
 #define START_ROUTE_M  150.0f /* the end of the route left out then; the first metres, for another lap */
@@ -568,6 +575,19 @@ static match_t match_near(int32_t qx, int32_t qy, float m_per_px, float course_d
     return best_match(qx, qy, m_per_px, from, to, course_deg, free_m, jump_max);
 }
 
+static float along_of(const match_t *m) { return s_cum[m->seg] + m->t * (s_cum[m->seg + 1] - s_cum[m->seg]); }
+static bool done_before(float along_m) { return along_m < s_prog.done_m - DONE_M; }
+
+/* The best place on the part of the route that is not done. */
+static match_t best_to_ride(int32_t qx, int32_t qy, float m_per_px, float course_deg, float free_m)
+{
+    const size_t seg = s_prog.seg, from = skip_to(0, s_n - 1, s_prog.done_m - DONE_M);
+    if (s_prog.seg < from) s_prog.seg = from;            /* where the search begins */
+    match_t m = best_match(qx, qy, m_per_px, from, s_n - 1, course_deg, free_m, JUMP_LOST_M);
+    s_prog.seg = seg;
+    return m;
+}
+
 static float to_start_m(void) { return hypotf((float)(s_x[0] - s_prog.qx), (float)(s_y[0] - s_prog.qy)) * s_prog.m_per_px; }
 
 void route_ride_start(void)
@@ -575,6 +595,8 @@ void route_ride_start(void)
     lock();
     s_prog.backwards = false;
     s_prog.backwards_n = s_prog.right_n = 0;
+    s_prog.done_m = 0;
+    s_prog.behind = false;
     if (s_n >= 2 && s_prog.valid) {
         float d = to_start_m();
         s_prog.start = d <= START_M;
@@ -606,9 +628,12 @@ void route_track(double lat, double lon, float course_deg, float speed_kmh)
         s_prog.backwards = false;
         s_prog.backwards_n = s_prog.right_n = 0;
         s_prog.start = true;
+        s_prog.done_m = 0;
+        s_prog.behind = false;
         s_prog.at_ms = now;
     }
     float free_m = JUMP_FREE_M + (heading ? speed_kmh / 3.6f * (float)(uint32_t)(now - s_prog.at_ms) / 1000 : 0);
+    if (heading && s_prog.valid) s_prog.away_m += hypotf((float)(qx - s_prog.qx), (float)(qy - s_prog.qy)) * m_per_px;
     s_prog.qx = qx;
     s_prog.qy = qy;
     s_prog.m_per_px = m_per_px;
@@ -628,24 +653,45 @@ void route_track(double lat, double lon, float course_deg, float speed_kmh)
             match_t near = match_near(qx, qy, m_per_px, -1, free_m, 0);
             if (near.d_m <= m.d_m + KEEP_M) m = near;
         }
+        /* off the route what is done does not count, however near; on it, it does, up to where such a stretch is left */
+        if (done_before(along_of(&m)) && m.d_m > (s_prog.behind ? TRACK_STICK_M : ON_TRACK_M)) {
+            m = best_to_ride(qx, qy, m_per_px, course_deg, free_m);
+            match_t near = match_near(qx, qy, m_per_px, -1, free_m, 0);
+            if (!done_before(along_of(&near)) && near.d_m <= m.d_m + KEEP_M) m = near;
+        }
     }
-    if (heading && s_cum[m.seg] + m.t * (s_cum[m.seg + 1] - s_cum[m.seg]) >= s_len_m - ON_TRACK_M) {
-        if (another_lap(qx, qy, m_per_px, course_deg, m.d_m, &m)) s_prog.sure = false;
+    if (heading && along_of(&m) >= s_len_m - ON_TRACK_M) {
+        if (another_lap(qx, qy, m_per_px, course_deg, m.d_m, &m)) {
+            s_prog.sure = false;
+            s_prog.done_m = 0;                           /* all of it is to ride again */
+        }
     } else {
         s_prog.again_n = 0;
     }
+    const bool on = m.d_m <= ON_TRACK_M;
+    const float along = along_of(&m);
+    /* a corner, where the course is across for a moment, does not start it again; the other way the lowest place follows */
+    if (!on || !s_prog.valid || fabsf(along - s_prog.along_m) > free_m || along < s_prog.redo_m) s_prog.redo_m = along;
     if (heading) {                                       /* standing still says nothing: the counts wait */
-        bool on = m.d_m <= ON_TRACK_M;
         s_prog.along_n = on && m.against == 0 ? s_prog.along_n + 1 : 0;
+        const bool ridden = along - s_prog.redo_m >= REDO_M;
         s_prog.against_n = on && m.against == 1 ? s_prog.against_n + 1 : 0;
-        if (s_prog.along_n >= SURE_FIXES) s_prog.sure = true;
+        if (s_prog.along_n >= SURE_FIXES && (ridden || !done_before(along))) {
+            s_prog.sure = true;
+            /* the same for a stretch far ahead: only crossed, it does not make what is before it done */
+            if (ridden || s_prog.done_m <= 0 || along - s_prog.done_m <= DONE_M) {
+                s_prog.done_m = along;
+                s_prog.away_m = 0;
+            }
+        }
         if (s_prog.against_n >= AGAINST_FIXES) s_prog.sure = false;
         /* Its own look at the direction: further than ON_TRACK_M the match may have left it out. Across the route says nothing. */
         float against = against_at(m.seg, course_deg);
         s_prog.right_n = against == 0 ? s_prog.right_n + 1 : 0;
         if (against == 0) s_prog.backwards_n = 0;
         else if (on && against == 1) s_prog.backwards_n++;
-        if (s_prog.backwards_n >= BACKWARDS_FIXES) s_prog.backwards = true;
+        /* on a stretch done long ago the whole route has been searched already: no need to wait */
+        if (s_prog.backwards_n >= (done_before(along) ? 1 : BACKWARDS_FIXES)) s_prog.backwards = true;
         if (s_prog.right_n >= SURE_FIXES) s_prog.backwards = false;
     }
     if (m.d_m > TRACK_STICK_M) {                         /* off the route: nothing to say about its direction */
@@ -653,7 +699,8 @@ void route_track(double lat, double lon, float course_deg, float speed_kmh)
         s_prog.backwards_n = 0;
     }
     s_prog.seg = m.seg;
-    s_prog.along_m = s_cum[m.seg] + m.t * (s_cum[m.seg + 1] - s_cum[m.seg]);
+    s_prog.along_m = along;
+    s_prog.behind = m.d_m <= TRACK_STICK_M && done_before(s_prog.along_m);
     s_prog.off_m = m.d_m;
     s_prog.at_ms = now;
     s_prog.valid = true;
@@ -674,6 +721,28 @@ bool route_backwards(void)
     bool back = s_prog.valid && s_prog.backwards;
     unlock();
     return back;
+}
+
+bool route_behind(void)
+{
+    lock();
+    bool behind = s_prog.valid && s_prog.behind;
+    unlock();
+    return behind;
+}
+
+bool route_left(float *left_m, float *off_track_m)
+{
+    lock();
+    bool ok = s_prog.valid && s_n >= 2;
+    if (ok) {
+        /* off the route the place is only the nearest one: further on than the rider can have gone, it is not believed */
+        const bool jumped = s_prog.off_m > TRACK_STICK_M && s_prog.done_m > 0 && s_prog.along_m > s_prog.done_m + s_prog.away_m + DONE_M;
+        *left_m = fmaxf(0, s_len_m - (s_prog.behind || jumped ? s_prog.done_m : s_prog.along_m));
+        if (off_track_m) *off_track_m = s_prog.off_m;
+    }
+    unlock();
+    return ok;
 }
 
 bool route_remaining(float *remaining_m, float *off_track_m)

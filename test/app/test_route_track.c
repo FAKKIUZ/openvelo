@@ -139,6 +139,139 @@ static int told(double from, double to, double north, double jitter)
     return n;
 }
 
+/* A loop with its first 200 m on the road of its last 200 m. Almost all of it is ridden; then a road closed at 4600 m, and home
+ * along the way out, ridden the other way: what is done is not forgotten, and the end is the end. */
+static void home_on_the_way_out(void)
+{
+    static const pt_t loop[] = { { 0, 0 }, { 200, 0 }, { 1000, 0 }, { 1000, 1000 }, { 200, 1000 }, { 200, 500 }, { -300, 500 }, { -300, 100 },
+                                 { 200, 100 }, { 200, 0 }, { 0, 0 } };
+    static const pt_t first[] = { { 0, 0 }, { 200, 0 }, { 1000, 0 }, { 1000, 1000 }, { 200, 1000 }, { 200, 700 } };
+    load(loop, 11, 20);
+    route_ride_start();
+    float a = ride("home on the way out: the loop", first, 6, 3, same, 60);
+    expect("  3100 m done", fabsf(a - 3100) < 20 && !route_behind());
+    /* across the fields to the road of the way out: off the route the place is never one ridden long ago */
+    bool ahead = true;
+    float left, far = 0;                                     /* the furthest the rider is told to be */
+    for (double e = 200; e < 700; e += 6) { ahead &= fix((pt_t){ e, 700 }, 90, 21.6, 3) > 2700; route_left(&left, NULL); far = fmaxf(far, route_length_m() - left); }
+    for (double n = 700; n > 30; n -= 6) { ahead &= fix((pt_t){ 700, n }, 180, 21.6, 3) > 2700; route_left(&left, NULL); far = fmaxf(far, route_length_m() - left); }
+    expect("  off the route: what is left does not jump to the end", far > 3000 && far < 4500);
+    expect("  off the route: not back at the start", ahead && !route_behind());
+    int behind = 0, back = 0, fixes = 0;
+    for (double e = 700; e > 230; e -= 6, fixes++) { a = fix((pt_t){ e, 0 }, 270 + noise(10), 21.6, 3); behind += route_behind(); back += route_backwards(); }
+    expect("  what is left: from the last place followed", route_left(&left, NULL) && fabsf(route_length_m() - left - 3100) < 20);
+    expect("  on the way out: behind, and backwards", behind >= fixes - 2 && back >= fixes - 4);
+    for (double e = 230; e > 0; e -= 6) a = fix((pt_t){ e, 0 }, 270, 21.6, 3);
+    expect("  the end is the end", a > route_length_m() - 30 && !route_behind());
+
+    /* a stretch of the way out only crossed changes nothing; ridden the right way it counts again */
+    load(loop, 11, 20);
+    route_ride_start();
+    ride("the loop again", first, 6, 3, same, 60);
+    for (double e = 200; e < 700; e += 6) fix((pt_t){ e, 700 }, 90, 21.6, 3);
+    for (double n = 700; n > -300; n -= 6) fix((pt_t){ 700, n }, 180, 21.6, 3);
+    a = fix((pt_t){ 700, -300 }, 180, 21.6, 0);
+    expect("  the way out crossed: still ahead", a > 2700 && !route_behind());
+    for (double e = 400; e < 700; e += 6) a = fix((pt_t){ e, 0 }, 90, 21.6, 3);
+    expect("  ridden again the right way", fabsf(a - 694) < 20 && !route_behind() && !route_backwards());
+}
+
+/* The way out crossed at a slant, off the route: for a few fixes it goes almost the way of the rider. Not ridden again, so what is
+ * done stays done. Followed for longer, it is. */
+static void crossed_at_a_slant(void)
+{
+    static const pt_t loop[] = { { 0, 0 }, { 200, 0 }, { 1000, 0 }, { 1000, 1000 }, { 200, 1000 }, { 200, 500 }, { -300, 500 }, { -300, 100 },
+                                 { 200, 100 }, { 200, 0 }, { 0, 0 } };
+    static const pt_t first[] = { { 0, 0 }, { 200, 0 }, { 1000, 0 }, { 1000, 1000 }, { 200, 1000 }, { 200, 700 } };
+    for (int deg = 20; deg <= 90; deg += 10) {
+        load(loop, 11, 20);
+        route_ride_start();
+        ride("the loop, then across", first, 6, 3, same, 60);
+        for (double e = 200; e < 600; e += 6) fix((pt_t){ e, 700 }, 90, 21.6, 3);
+        const double de = cos(deg * M_PI / 180), dn = -sin(deg * M_PI / 180);
+        bool told_ahead = true;
+        float a = 0;
+        for (double s = -300; s < 300; s += 6) {
+            a = fix((pt_t){ 600 + s * de, s * dn }, 90 + deg, 21.6, 1);
+            told_ahead &= a > 2700 || route_behind();
+            float left;
+            told_ahead &= route_left(&left, NULL) && route_length_m() - left > 2700;   /* what the rider reads never goes back */
+        }
+        printf("  at %d degrees\n", deg);
+        expect("  still ahead", a > 2700 && told_ahead && !route_behind());
+    }
+
+    /* a stretch still to ride, crossed at a slant at the beginning: what is between is not done */
+    static const pt_t begin[] = { { 0, 0 }, { 200, 0 }, { 700, 0 } };
+    load(loop, 11, 20);
+    route_ride_start();
+    float b = ride("the beginning, then across the far side", begin, 3, 3, same, 60);
+    for (double n = 0; n < 900; n += 6) fix((pt_t){ 700, n }, 0, 21.6, 3);
+    for (double s = 0; s < 280; s += 6) fix((pt_t){ 700 - s * 0.82, 900 + s * 0.57 }, 305, 21.6, 1);
+    for (double e = 470; e < 940; e += 6) fix((pt_t){ e, 1060 + (e - 470) * 0.2 }, 90, 21.6, 1);
+    for (double n = 1160; n > 600; n -= 6) fix((pt_t){ 940 + (1160 - n) * 0.107, n }, 174, 21.6, 1);
+    for (double e = 1000; e < 1060; e += 6) fix((pt_t){ e, 600 }, 90, 21.6, 1);
+    bool shown = true;
+    for (double n = 600; n < 900; n += 6) { b = fix((pt_t){ 1000, n }, 0, 21.6, 3); shown &= !route_behind(); }
+    expect("  what is before it is still to ride", shown && fabsf(b - 1894) < 20);
+
+    /* two laps in one route: after a way round during the second the place is on the second, not on the first */
+    static const pt_t laps[] = { { 0, 0 }, { 1500, 0 }, { 1500, 1500 }, { 0, 1500 }, { 0, 0 }, { 1500, 0 }, { 1500, 1500 }, { 0, 1500 }, { 0, 0 } };
+    static const pt_t some[] = { { 0, 0 }, { 1500, 0 }, { 1500, 1500 }, { 0, 1500 }, { 0, 0 }, { 700, 0 } };
+    load(laps, 9, 20);
+    route_ride_start();
+    float a = ride("two laps, a way round in the second", some, 6, 3, same, 60);
+    expect("  6700 m done", fabsf(a - 6700) < 20);
+    for (double n = 0; n < 700; n += 6) fix((pt_t){ 700, n }, 0, 21.6, 3);
+    for (double e = 700; e < 1500; e += 6) fix((pt_t){ e, 700 }, 90, 21.6, 3);
+    for (double n = 700; n < 1000; n += 6) a = fix((pt_t){ 1500, n }, 0, 21.6, 3);
+    expect("  on the second lap", fabsf(a - 8500) < 20 && !route_behind());
+}
+
+/* Streets with a corner every `block` metres, the course two fixes late as from a real receiver. Ridden, left, and ridden again from
+ * the start: the corners do not keep it from counting as ridden again. */
+static void ridden_again_round_corners(void)
+{
+    for (int block = 50; block <= 100; block += 25) {
+        pt_t c[42] = { { 0, 0 } };
+        int n = 1;
+        for (int i = 0; i < 40; i++, n++) c[n] = (pt_t){ c[n - 1].e + (i % 2 ? 0 : block), c[n - 1].n + (i % 2 ? block : 0) };
+        const pt_t top = c[n - 1];
+        load(c, n, 10);
+        route_ride_start();
+        ride("corners", c, n, 3, same, 60);
+        for (double s = 0; s < 600; s += 6) fix((pt_t){ top.e, top.n + s }, 0, 21.6, 3);
+        for (double s = -600; s < 0; s += 6) fix((pt_t){ s, 0 }, 90, 21.6, 3);
+        double behind_m = 0;
+        float now = 90, before = 90;                          /* the last two directions */
+        for (double s = 0; s < 600; s += 4.2) {               /* 15 km/h */
+            const int k = (int)(s / block);
+            fix((pt_t){ c[k].e + (k % 2 ? 0 : s - k * block), c[k].n + (k % 2 ? s - k * block : 0) }, before, 15, 3);
+            before = now;
+            now = k % 2 ? 0 : 90;
+            if (route_behind()) behind_m = s;
+        }
+        printf("  a corner every %d m: behind for %.0f m\n", block, behind_m);
+        expect("  ridden again", behind_m > 110 && behind_m < 180);
+    }
+}
+
+/* A path beside the route, 80 m from it: off the route, but what is left goes on. */
+static void beside_the_route(void)
+{
+    static const pt_t line[] = { { 0, 0 }, { 5000, 0 } }, first[] = { { 0, 0 }, { 1000, 0 } };
+    load(line, 2, 20);
+    route_ride_start();
+    ride("a path beside the route", first, 2, 3, same, 60);
+    bool goes_on = true;
+    for (double e = 1000; e < 4000; e += 6) {
+        float left;
+        fix((pt_t){ e, 80 }, 90, 21.6, 3);
+        goes_on &= route_left(&left, NULL) && fabsf(5000 - (float)e - left) < 30;
+    }
+    expect("  what is left goes on", goes_on);
+}
+
 static void the_other_way(void)
 {
     static const pt_t line[] = { { 0, 0 }, { 3000, 0 } }, oab[] = { { 0, 0 }, { 2000, 0 }, { 2000, 4 }, { 0, 4 } };
@@ -349,6 +482,10 @@ int main(int argc, char **argv)
 
     search_like_the_plain_one();
     the_other_way();
+    home_on_the_way_out();
+    crossed_at_a_slant();
+    ridden_again_round_corners();
+    beside_the_route();
 
     if (s_bad) { printf("FAIL: %d\n", s_bad); return 1; }
     puts("PASS: the stretch of the route the rider is on");

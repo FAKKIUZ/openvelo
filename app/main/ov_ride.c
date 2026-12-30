@@ -1,4 +1,5 @@
 /* openvelo: climbs, next point and profiles of the followed route (ui_engine). SPDX-License-Identifier: GPL-3.0-or-later */
+#include <math.h>
 #include "units.h"
 #include "board.h"
 #include "esp_log.h"
@@ -74,12 +75,15 @@ static void styles_ready(void)
     styled = true;
 }
 
+/* On a stretch done long ago without going home along it (crossed): what is ahead there is not ahead of the rider. */
+static bool on_done_stretch(void) { return route_behind() && !route_backwards(); }
+
 bool ov_ride_climb_info(ov_climb_info_t *out)
 {
     climb_sync();
     if (route_backwards()) return false;
     float left = 0, off = 0;
-    if (!ov_climb_track() || !route_remaining(&left, &off) || off > OFF_ROUTE_M) return false;
+    if (!ov_climb_track() || !route_remaining(&left, &off) || off > OFF_ROUTE_M || on_done_stretch()) return false;
     return ov_climb_info(route_length_m() - left, out);
 }
 
@@ -96,7 +100,7 @@ int ov_ride_climb_near(float within_m)
     float left = 0, off = 0;
     if (route_backwards()) return OV_CLIMBAUTO_NONE;   /* the climbs ahead on the route are behind the rider */
     if (!ov_climb_track() || !route_remaining(&left, &off)) return OV_CLIMBAUTO_NONE;
-    if (off > OFF_ROUTE_M) return OV_CLIMBAUTO_OFF;
+    if (off > OFF_ROUTE_M || on_done_stretch()) return OV_CLIMBAUTO_OFF;
     return ov_climb_near(route_length_m() - left, within_m);
 }
 
@@ -106,7 +110,7 @@ bool ov_ride_next_point(const char **name, float *metres)
     const ov_track_t *t = ov_climb_track();
     float left = 0, off = 0;
     uint32_t at_cm = 0;
-    if (!t || !t->next_point || !route_remaining(&left, &off) || off > OFF_ROUTE_M) return false;
+    if (!t || !t->next_point || !route_remaining(&left, &off) || off > OFF_ROUTE_M || on_done_stretch()) return false;
     float along = route_length_m() - left;
     if (!t->next_point(t->ctx, (uint32_t)(along > 0 ? along * 100 : 0), name, &at_cm)) return false;
     *metres = at_cm / 100.0f - along;
@@ -128,7 +132,7 @@ static const ov_track_t *profile_track(float *along_m, const char **why)
     float left = 0, off = 0;
     bool known = route_remaining(&left, &off);
     *along_m = route_length_m() - left;
-    return ov_climb_track_near(known, off, why);
+    return ov_climb_track_near(known, on_done_stretch() ? INFINITY : off, why);
 }
 
 void ov_ride_climbprof_update(lv_obj_t *obj)

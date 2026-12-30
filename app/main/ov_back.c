@@ -24,11 +24,8 @@
 
 #define MAPS_DIR   OV_ROOT "/maps"
 #define PTS        600
-#define LEAVE_M    50.0f     /* further than this from the track for LEAVE_S seconds: compute */
-#define LEAVE_S    5
-#define BACK_M     25.0f     /* this close again: done */
+#define LEAVE_S    5         /* seconds further than OV_BACK_LEAVE_M from the track: compute */
 #define ASTRAY_M   40.0f     /* this far from the computed line: compute again */
-#define ARROW_M    200.0f    /* closer than this the arrow shows the turn, further the way ahead */
 
 static SemaphoreHandle_t s_mtx;
 static int32_t *s_x, *s_y;             /* the line, PTS of them */
@@ -37,6 +34,7 @@ static size_t s_n;
 static uint32_t s_gen;
 static float s_left, s_angle, s_turn_m;
 static char s_name[OV_TURN_NAME];
+static volatile bool s_behind;         /* the line starts behind the rider; written by the task */
 static ov_turn_t s_turn;               /* the next turn, searched once and kept until it is passed */
 static char s_turn_name[OV_TURN_NAME];
 static uint32_t s_turn_gen;            /* line it belongs to */
@@ -81,6 +79,8 @@ bool ov_back_info(float *left_m, float *angle, float *turn_m, char *name)
     ov_back_unlock();
     return ok;
 }
+
+bool ov_back_behind(void) { return s_behind; }
 
 bool ov_back_enabled(void) { return !config_get()->rejoin_off; }
 
@@ -147,6 +147,7 @@ static int compute(ov_router_t *r, const gps_fix_t *fix, float from_m)
         s_n = (size_t)got;
         s_left = s_cum[got - 1];
         s_angle = 0;
+        s_behind = false;
         s_turn_m = -1;
         s_name[0] = 0;
         s_gen++;
@@ -236,22 +237,21 @@ static bool next_turn(float along)
 
 static void guide(const gps_fix_t *fix, float along)
 {
-    float angle = s_angle, turn_m = -1;
+    bool behind = s_behind;
+    float turn_m = -1;
     bool turn = next_turn(along);
     if (turn) turn_m = fmaxf(0, s_turn.at_m - along);
-    if (turn && turn_m <= ARROW_M) {
-        angle = s_turn.angle;
-    } else if (fix->speed_kmh > 3) {          /* point along the line, about 30 m ahead, against the course */
-        size_t a = 0, b;
-        while (a + 2 < s_n && s_cum[a + 1] <= along) a++;
-        for (b = a + 1; b + 1 < s_n && s_cum[b] < along + 30; b++) {}
-        float bearing = atan2f((float)(s_x[b] - s_x[a]), (float)(s_y[a] - s_y[b])) * 57.29578f;
-        angle = remainderf(bearing - fix->course_deg, 360.0f);
-    }
+    size_t a = 0, b;                          /* the line, about 30 m ahead, against the course */
+    while (a + 2 < s_n && s_cum[a + 1] <= along) a++;
+    for (b = a + 1; b + 1 < s_n && s_cum[b] < along + 30; b++) {}
+    float bearing = atan2f((float)(s_x[b] - s_x[a]), (float)(s_y[a] - s_y[b])) * 57.29578f;
+    float angle = ov_back_arrow(fix->speed_kmh, remainderf(bearing - fix->course_deg, 360.0f), turn_m, s_turn.angle, s_angle, &behind);
+    if (behind) turn = false;                 /* first the way round: that turn is told later */
     ov_back_lock();
     s_left = fmaxf(0, s_cum[s_n - 1] - along);
     s_angle = angle;
-    s_turn_m = turn_m;
+    s_behind = behind;
+    s_turn_m = turn ? turn_m : -1;
     strcpy(s_name, turn ? s_turn_name : "");
     ov_back_unlock();
 }
@@ -273,8 +273,10 @@ static void back_task(void *arg)
         if (route_generation() != gen) { gen = route_generation(); on_m = 0; out_s = 0; s_fail = OV_BACK_OK; clear(); }
         if (ride_mode() == RIDE_IDLE || !route_loaded()) { out_s = 0; on_m = 0; s_fail = OV_BACK_OK; clear(); continue; }
         if (!fresh || !route_remaining(&remaining, &off)) continue;   /* keep what is shown */
-        if (off <= BACK_M || (!s_n && off <= LEAVE_M)) {
-            if (off <= BACK_M && ov_back_enabled() && (s_n || out_s >= OV_BACK_OFF_STRIP_S)) s_arrived++;   /* was off: a line was shown, or the strip */
+        const ov_back_where_t where = ov_back_where(off, route_behind(), route_backwards(), s_n > 0);
+        if (where == OV_BACK_HOME) { out_s = 0; s_fail = OV_BACK_OK; clear(); continue; }   /* on_m stays where the route was followed */
+        if (where == OV_BACK_ON_ROUTE) {
+            if (off <= OV_BACK_ON_M && ov_back_enabled() && (s_n || out_s >= OV_BACK_OFF_STRIP_S)) s_arrived++;   /* was off: a line was shown, or the strip */
             on_m = fmaxf(0, route_length_m() - remaining - 50);
             out_s = 0;
             s_fail = OV_BACK_OK;

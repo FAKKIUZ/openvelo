@@ -21,12 +21,16 @@ static float read_m;               /* metres ridden while the map is read once, 
 static void (*reading)(void);     /* happens once, while the map is read with a card shown */
 static float shown_m;              /* the metres on the card then */
 static float other_m;              /* and at the end of that search; -1 = not over */
+static float done_from, done_to;   /* on a stretch done long ago between these metres */
+static bool home;                  /* ... and the other way */
+static int off_route, wrong_way;   /* rounds with that shown */
 static float speed = 1;            /* metres ridden between two rounds of the task */
 static float lag_m;                /* the most the metres on the card were behind, during a search */
 
 /* the cards seen: one more each time a card comes up or its turn changes */
 static struct { float at_m, then_gap_m, angle, last; char name[OV_TURN_NAME]; } card[16];
 static int cards;
+static float first_m;              /* metres ridden when the first card came */
 
 static void point(float m)
 {
@@ -57,6 +61,8 @@ void vTaskDelay(unsigned ticks)
         return;
     }
     if (other_m < 0) other_m = s_nav.dist_m;
+    off_route += s_nav.state == OV_NAV_OFF_ROUTE;
+    wrong_way += s_nav.state == OV_NAV_BACKWARDS;
     const bool was = cards && on;
     on = s_nav.state == OV_NAV_TURN;
     if (on) {
@@ -65,6 +71,7 @@ void vTaskDelay(unsigned ticks)
             card[cards].at_m = s_nav.at_m;
             card[cards].angle = s_nav.angle;
             strcpy(card[cards].name, s_nav.name);
+            if (!cards) first_m = along;
             cards++;
         }
         card[cards - 1].last = along;
@@ -90,7 +97,8 @@ size_t ov_store_load(const char *name, void *data, size_t n) { return 0; }
 int64_t esp_timer_get_time(void) { return now_ms * 1000; }
 void gps_get(gps_fix_t *f) { memset(f, 0, sizeof *f); f->valid = true; f->last_rx_ms = (uint32_t)now_ms; }
 bool route_loaded(void) { return true; }
-bool route_backwards(void) { return false; }
+bool route_backwards(void) { return home; }
+bool route_behind(void) { return along >= done_from && along < done_to; }
 uint32_t route_generation(void) { return generation; }
 float route_length_m(void) { return rcum[rn - 1]; }
 bool route_remaining(float *remaining, float *off) { *remaining = rcum[rn - 1] - along; *off = 0; return true; }
@@ -379,6 +387,94 @@ static void straight_on(void)
     roads_n = 0;
 }
 
+/* A bend of the road, and a junction so close to it that both are one change of direction. */
+static void bend_then_junction(void)
+{
+    /* a one-way loop, points only at its corners: it bends left, and 19 m on it meets a road, where the route turns left again.
+     * Seen over 25 m the bend is the sharper of the two, but it is no junction */
+    static const float k_pt[][2] = { { 0, 200 }, { 10, 223 }, { 8, 233 }, { 2, 257 }, { -16, 251 }, { -11, 236 }, { -6, 219 }, { -2, 205 } };
+    for (int same = 0; same < 2; same++) {
+        const char *const name = same ? "Prima" : "Seconda";
+        roads_n = 0;
+        street(0, 0, 0, 200, "Prima");
+        for (int i = 0; i < 4; i++) street(k_pt[i][0], k_pt[i][1], k_pt[i + 1][0], k_pt[i + 1][1], "Prima");
+        for (int i = 4; i < 7; i++) street(k_pt[i][0], k_pt[i][1], k_pt[i + 1][0], k_pt[i + 1][1], name);
+        street(-16, 251, -80, 290, name);
+        route_new(); go(0, 199);
+        for (int i = 0; i < 8; i++) {
+            const float e = px, n = py;
+            px = k_pt[i][0]; py = k_pt[i][1];
+            point(rcum[rn - 1] + hypotf(px - e, py - n));
+        }
+        const float bend = rcum[rn - 5], corner = rcum[rn - 4];
+        ov_turn_t t;
+        assert(ov_turn_next(rx, ry, rcum, rn, 200, 400, &t) && t.at_m == bend);
+        for (int from = 0; from < 20; from++) {
+            ride((float)from, corner + 30);
+            /* the road met changes its name where the loop closes: that is told too */
+            assert(cards == (same ? 1 : 2) && card[0].at_m == corner && card[0].angle < -80 && !strcmp(card[0].name, name));
+        }
+    }
+    /* the same bend with a side street 20 m on, and the route stays on its road: silent */
+    roads_n = 0;
+    street(0, 0, 0, 200, "Prima");
+    street(0, 200, -190, 260, "Prima");
+    street(-19, 206, -19, 100, "Laterale");
+    route_new(); go(0, 200); go(-72.5f, 180);
+    for (int from = 0; from < 20; from++) { ride((float)from, 360); assert(cards == 0); }
+
+    /* a bend of 50 degrees, and 14 m on a fork where the road changes its name: told in time, wherever the search begins */
+    roads_n = 0;
+    street(0, 0, 0, 186, "Prima");
+    street(0, 186, 11, 195, "Prima");
+    street(11, 195, 110, 278, "Dopo");
+    street(11, 195, -60, 250, "Laterale");
+    route_new(); go(0, 186); go(50, 160);
+    for (int from = 0; from < 20; from++) {
+        ride((float)from, 340);
+        assert(cards == 1 && fabsf(card[0].at_m - 200) < 15 && !strcmp(card[0].name, "Dopo"));
+        assert(first_m < 60);
+    }
+    roads_n = 0;
+}
+
+/* The slip road after a real turn joins the road it leads to: no "straight on" there; at a crossing further on, yes. */
+static void straight_after_turn(void)
+{
+    static const int k_d[] = { 15, 25, 60, 90 };
+    for (size_t i = 0; i < sizeof k_d / sizeof *k_d; i++) {
+        const float d = (float)k_d[i];
+        roads_n = 0;
+        street(0, 0, 0, 300, "Prima");
+        street(0, 200, d, 200, "Rampa");
+        street(d, 200, 400, 200, "Dopo");
+        street(d, 200, d, 100, "Laterale");
+        route_new(); go(0, 200); go(90, 250);
+        for (int from = 0; from < 20; from++) {
+            ride((float)from, 400);
+            assert(cards == (d < 30 ? 1 : 2) && about(card[0].at_m, 200));
+            if (cards == 2) assert(!strcmp(card[1].name, "Dopo") && fabsf(card[1].at_m - 200 - d) < 15);
+        }
+    }
+    roads_n = 0;
+}
+
+/* On a stretch done long ago its turns are not shown: off the route when only crossed, the wrong way going home. Then the turn is back. */
+static void done_stretch(void)
+{
+    route_new(); go(0, 200); go(90, 200);
+    done_from = 60; done_to = 120;
+    for (int i = 0; i < 2; i++) {
+        home = i;
+        off_route = wrong_way = 0;
+        ride(0, 130);   /* `home` holds for the whole ride: no card at all */
+        assert(off_route == (home ? 0 : 60) && (wrong_way > 0) == home);
+        assert(home ? !cards : cards == 2 && about(card[0].last, 60) && about(card[1].at_m, 200));
+    }
+    home = false;
+    done_from = done_to = 0;
+}
+
 int main(void)
 {
     s_mode = OV_NAV_STREET;
@@ -411,6 +507,9 @@ int main(void)
     assert(cards == 2 && about(card[0].at_m, 127) && about(card[1].at_m, 207));
     roundabouts();
     straight_on();
+    bend_then_junction();
+    straight_after_turn();
+    done_stretch();
     puts("nav: ok");
     return 0;
 }

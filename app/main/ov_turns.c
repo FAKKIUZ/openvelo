@@ -36,26 +36,54 @@ static void at(const int32_t *x, const int32_t *y, const float *cum, size_t n, s
     *py = (float)y[i] + t * (float)(y[i + 1] - y[i]);
 }
 
-static float angle_at(const int32_t *x, const int32_t *y, const float *cum, size_t n, size_t i, float *out)
+static float angle_over(const int32_t *x, const int32_t *y, const float *cum, size_t n, size_t i, float look_m, float *out)
 {
     float ax, ay, bx, by;
-    at(x, y, cum, n, i, cum[i] - LOOK_M, &ax, &ay);
-    at(x, y, cum, n, i, cum[i] + LOOK_M, &bx, &by);
+    at(x, y, cum, n, i, cum[i] - look_m, &ax, &ay);
+    at(x, y, cum, n, i, cum[i] + look_m, &bx, &by);
     float in = atan2f((float)x[i] - ax, ay - (float)y[i]) * DEG;
     *out = atan2f(bx - (float)x[i], (float)y[i] - by) * DEG;
     return remainderf(*out - in, 360.0f);
+}
+
+static float angle_at(const int32_t *x, const int32_t *y, const float *cum, size_t n, size_t i, float *out)
+{
+    return angle_over(x, y, cum, n, i, LOOK_M, out);
+}
+
+/* First point at m metres or after it. */
+static size_t point_from(const float *cum, size_t n, float m)
+{
+    size_t lo = 0, hi = n;
+    while (lo < hi) {
+        size_t mid = (lo + hi) / 2;
+        if (cum[mid] < m) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo;
+}
+
+bool ov_corner_next(const int32_t *x, const int32_t *y, const float *cum, size_t n, float from_m, float to_m, float *at_m)
+{
+    float out;
+    if (n < 3) return false;
+    size_t i = point_from(cum, n, from_m);
+    for (i = i ? i : 1; i + 1 < n && cum[i] <= to_m; i++) {
+        if (cum[i] <= from_m) continue;
+        const float a = fabsf(angle_over(x, y, cum, n, i, OV_CORNER_M, &out));
+        bool best = a >= MIN_ANGLE;
+        for (size_t k = i - 1; best && k > 0 && cum[i] - cum[k] <= OV_CORNER_M; k--) best = fabsf(angle_over(x, y, cum, n, k, OV_CORNER_M, &out)) < a;
+        for (size_t k = i + 1; best && k + 1 < n && cum[k] - cum[i] <= OV_CORNER_M; k++) best = fabsf(angle_over(x, y, cum, n, k, OV_CORNER_M, &out)) <= a;
+        if (best) { *at_m = cum[i]; return true; }
+    }
+    return false;
 }
 
 bool ov_turn_next(const int32_t *x, const int32_t *y, const float *cum, size_t n,
                   float from_m, float to_m, ov_turn_t *turn)
 {
     if (n < 3) return false;
-    size_t lo = 0, hi = n;
-    while (lo < hi) {
-        size_t mid = (lo + hi) / 2;
-        if (cum[mid] < from_m) lo = mid + 1;
-        else hi = mid;
-    }
+    const size_t lo = point_from(cum, n, from_m);
     for (size_t i = lo ? lo : 1; i + 1 < n && cum[i] <= to_m; i++) {
         float out, a = angle_at(x, y, cum, n, i, &out);
         if (fabsf(a) < MIN_ANGLE) continue;

@@ -21,7 +21,7 @@ static int32_t s_tz;
 app_cfg_t *config_get(void) { return &s_cfg; }
 int32_t config_tz_s(uint32_t utc) { (void)utc; return s_tz; }
 ride_mode_t ride_mode(void) { return s_mode; }
-bool route_remaining(float *left, float *off) { *left = 20000; *off = 0; return s_route; }
+bool route_left(float *left, float *off) { *left = 20000; *off = 0; return s_route; }
 bool route_tracked_within(uint32_t ms) { return s_age_ms <= ms; }
 float trip_distance_m(void) { return 10000; }
 uint32_t stats_session_ms(void) { return 1800000; }   /* 20 km at 20 km/h: one hour left */

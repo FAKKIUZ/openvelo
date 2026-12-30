@@ -1,6 +1,7 @@
 /* "Rientro": while off the loaded route, the quickest way back along the roads.
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -15,6 +16,32 @@ static inline void ov_back_window(float on_m, float *lo, float *hi)
 {
     *lo = on_m > OV_BACK_BEHIND_M ? on_m - OV_BACK_BEHIND_M : 0;
     *hi = on_m + OV_BACK_SKIP_M;
+}
+
+/* The arrow of the way back, degrees from the course. line: where the line goes, against the course; turn_m, turn: metres
+ * to its next turn (< 0: none) and the angle of that. A line that starts behind the rider asks to turn round first: the
+ * angle of a turn that comes after that would point to the wrong side. Below 3 km/h the course means nothing: *behind and
+ * the last arrow stay. */
+#define OV_BACK_ARROW_M 200.0f    /* closer than this the arrow shows the turn, further the way ahead */
+#define OV_BACK_BEHIND  120.0f    /* degrees: more than this, the line starts behind */
+#define OV_BACK_ROUND   100.0f    /* ... until it is less than this: around 120 the card does not change at every fix */
+static inline float ov_back_arrow(float kmh, float line, float turn_m, float turn, float last, bool *behind)
+{
+    if (kmh > 3) *behind = fabsf(line) > (*behind ? OV_BACK_ROUND : OV_BACK_BEHIND);
+    if (!*behind && turn_m >= 0 && turn_m <= OV_BACK_ARROW_M) return turn;
+    return kmh > 3 ? line : last;
+}
+
+/* Where the rider is for the way back, from the route: off = metres from it, shown = a way back is shown. A stretch done
+ * long ago (route_behind()) is not the route still to ride: crossed, the way back goes on; ridden the other way going
+ * home, only the strip says so. */
+#define OV_BACK_ON_M    25.0f     /* this close again: done */
+#define OV_BACK_LEAVE_M 50.0f     /* further than this from the route for some seconds: compute */
+typedef enum { OV_BACK_ON_ROUTE, OV_BACK_AWAY, OV_BACK_HOME } ov_back_where_t;
+static inline ov_back_where_t ov_back_where(float off, bool behind, bool backwards, bool shown)
+{
+    if (behind) return backwards ? OV_BACK_HOME : OV_BACK_AWAY;
+    return off <= OV_BACK_ON_M || (!shown && off <= OV_BACK_LEAVE_M) ? OV_BACK_ON_ROUTE : OV_BACK_AWAY;
 }
 
 void ov_back_start(void);              /* starts its task; roads: openvelo/maps/ *.ovroads */
@@ -34,3 +61,4 @@ size_t ov_back_points(const int32_t **x20, const int32_t **y20);
  * + = right), the metres to the next turn (< 0: none before the track) and the street it leads into
  * (name has OV_TURN_NAME bytes, "" if unknown). */
 bool ov_back_info(float *left_m, float *angle, float *turn_m, char *name);
+bool ov_back_behind(void);             /* the line starts behind the rider: first turn round */

@@ -27,7 +27,7 @@ static uint32_t gen = 1;
 uint32_t route_generation(void) { return gen; }
 float route_length_m(void) { return 1000; }
 static float left_m, off_m;
-bool route_remaining(float *l, float *o) { *l = left_m; *o = off_m; return true; }
+bool route_left(float *l, float *o) { *l = left_m; *o = off_m; return true; }
 
 static uint16_t buf[W * H], want[W * H];
 static uint8_t prio[W * H];

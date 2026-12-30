@@ -319,8 +319,32 @@ static void ring_passes(void)
     assert(!ov_ring_pass(&s_roads, tx, ty, tc, tn, 500, &south, 10, &t, &ex));
 }
 
+/* one point per 5 m: 100 m north, a corner of 90 degrees right, `gap` m east, 60 degrees left, 100 m on */
+static void corners(void)
+{
+    for (int gap = 15; gap <= 40; gap += 25) {
+        int32_t x[60], y[60];
+        float cum[60], e = 0, n = 0;
+        size_t c = 0;
+        for (int m = 0; m <= 200 + gap; m += 5) {
+            if (m) {
+                const float deg = (m <= 100 ? 0 : m <= 100 + gap ? 90 : 30) * 0.0174533f;
+                e += 5 * sinf(deg); n += 5 * cosf(deg);
+            }
+            x[c] = lrintf(e * 10); y[c] = lrintf(-n * 10); cum[c++] = (float)m;
+        }
+        float at;
+        assert(ov_corner_next(x, y, cum, c, 0, 1000, &at) && at == 100);
+        assert(ov_corner_next(x, y, cum, c, 100, 1000, &at) && at == 100 + gap);   /* from_m itself is left out */
+        assert(!ov_corner_next(x, y, cum, c, 100 + gap, 1000, &at));                /* nor the end of the corner */
+        assert(!ov_corner_next(x, y, cum, c, 0, 95, &at) && !ov_corner_next(x, y, cum, c, 100, 95 + gap, &at));
+        assert(!ov_corner_next(x, y, cum, 2, 0, 1000, &at));
+    }
+}
+
 int main(void)
 {
+    corners();
     rings();
     ring_passes();
     /* 1 px = 1 m: 200 m north, then east */

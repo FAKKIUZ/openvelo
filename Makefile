@@ -31,7 +31,7 @@ up_srcs_test_map_zoom   := firmware/components/geo/src/map_zoom.c
 up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
-.PHONY: models-fit-test cell-test theme-zone-test nav-test datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test turn-page-test graph-page-test laps-page-test keys-page-test bar-page-test remind-page-test backwards-page-test elev-page-test climbauto-page-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test roads-test android-test elev-test fit-test fitread-test route-test size-test scan-test track-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
+.PHONY: models-fit-test cell-test theme-zone-test nav-test rideroute-test datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test turn-page-test graph-page-test laps-page-test keys-page-test bar-page-test remind-page-test backwards-page-test elev-page-test climbauto-page-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test roads-test android-test elev-test fit-test fitread-test route-test size-test scan-test track-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
 test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test townsign-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test keys-test season-test logfiles-test climbauto-test eta-test remind-test hist-test ride-time-test health-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test track-test elev-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
@@ -89,7 +89,7 @@ scan-test: $(BUILD)/test_route_scan
 
 # the test includes route.c
 $(BUILD)/test_route_track: test/app/test_route_track.c app/main/route.h $(ROUTE_SCAN_SRCS) | $(BUILD)
-	$(CC) -O1 -g -std=gnu11 -D_GNU_SOURCE -pthread -w -include stdio.h -include stdlib.h -include esp_heap_caps.h -Isim/app/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -Wl,--wrap=fopen -o $@ test/app/test_route_track.c $(filter-out app/main/route.c,$(ROUTE_SCAN_SRCS)) $(LDLIBS) -lz
+	$(CC) -O1 -g -std=gnu11 $(SANFLAGS) -D_GNU_SOURCE -pthread -w -include stdio.h -include stdlib.h -include esp_heap_caps.h -Isim/app/shim -Isim/shim -Iapp/main $(addprefix -I,$(wildcard firmware/components/*/include)) -Wl,--wrap=fopen -o $@ test/app/test_route_track.c $(filter-out app/main/route.c,$(ROUTE_SCAN_SRCS)) $(LDLIBS) -lz
 
 track-test: $(BUILD)/test_route_track
 	mkdir -p $(BUILD)/track_test
@@ -597,6 +597,13 @@ NAV_SRCS := test/app/test_ov_nav.c app/main/ov_turns.c
 $(BUILD)/test_ov_nav: $(NAV_SRCS) app/main/ov_nav.c $(wildcard app/main/*.h) | $(BUILD)
 	$(CC) -std=gnu11 -O1 -g -Wall $(SANFLAGS) -D_GNU_SOURCE -DLV_CONF_SKIP -DLV_FONT_MONTSERRAT_20=1 -DLV_FONT_MONTSERRAT_28=1 -ffunction-sections -fdata-sections -Wl,--gc-sections -Isim/app/shim -Isim/shim -Iapp/main -isystem build/deps/lvgl -o $@ $(NAV_SRCS) -lm
 
+# Climbs and next point against the place on the route: app/main/ov_ride.c. Needs the LVGL headers, so it runs in `make check`.
+rideroute-test: $(BUILD)/test_ov_ride
+	$(BUILD)/test_ov_ride
+
+$(BUILD)/test_ov_ride: test/app/test_ov_ride.c app/main/ov_ride.c $(wildcard app/main/*.h) | $(BUILD)
+	$(CC) -std=gnu11 -O1 -g -Wall $(SANFLAGS) -D_GNU_SOURCE -DLV_CONF_SKIP -ffunction-sections -fdata-sections -Wl,--gc-sections -Isim/app/shim -Isim/shim -Iapp/main -Ifirmware/components/ui_engine/src $(addprefix -I,$(wildcard firmware/components/*/include)) -isystem build/deps/lvgl -o $@ test/app/test_ov_ride.c -lm
+
 # The colours of the training zones on both themes. Needs LVGL, so it runs in `make check`.
 theme-zone-test: $(BUILD)/test_theme_zone
 	$(BUILD)/test_theme_zone
@@ -708,7 +715,7 @@ policy: gen-check
 	python3 -B -I tools/ovconfig_check.py samples/openvelo
 	python3 -B -I tools/budget.py
 
-check: test policy mapdraw-test roads-test models-fit-test cell-test theme-zone-test nav-test
+check: test policy mapdraw-test roads-test models-fit-test cell-test theme-zone-test nav-test rideroute-test
 	$(MAKE) -s -C sim check
 
 # ThreadSanitizer on the registry concurrency test, plus a negative control: without the lock it MUST report a race,
@@ -752,7 +759,7 @@ SAN_IMAGE ?= localhost/openvelo-san
 # builds the image once (downloads zlib1g-dev), later runs take it from the cache
 san:
 	podman build --build-arg IDF_IMAGE=$(IDF_IMAGE) -t $(SAN_IMAGE) tools/san
-	podman run --rm --network=none --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(SAN_IMAGE) test nav-test gen-check SAN=1 BUILD=build/san
+	podman run --rm --network=none --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(SAN_IMAGE) test nav-test rideroute-test gen-check SAN=1 BUILD=build/san
 	podman run --rm --network=none --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(SAN_IMAGE) datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test SAN=1 BUILD=build/san APPSIM=build/san/appsim
 	podman run --rm --network=none --security-opt label=disable -v "$(CURDIR):/work" -w /work --entrypoint make $(SAN_IMAGE) tsan SAN=0 BUILD=build/tsan
 

@@ -278,7 +278,7 @@ void field_value(field_id_t id, char *buf, size_t n)
         break;
     case FIELD_ROUTE_LEFT: {
         float left;
-        if (route_remaining(&left, NULL)) snprintf(buf, n, left < 100000 ? "%.1f" : "%.0f", units_conv("km", left / 1000));
+        if (route_left(&left, NULL)) snprintf(buf, n, left < 100000 ? "%.1f" : "%.0f", units_conv("km", left / 1000));
         else snprintf(buf, n, "--");
         break;
     }

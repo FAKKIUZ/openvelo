@@ -1057,7 +1057,7 @@ static float route_done_m(void)
     float left, off;
     if (gen != route_generation() || ride_mode() == RIDE_IDLE) done = 0;
     gen = route_generation();
-    if (ride_mode() != RIDE_IDLE && route_remaining(&left, &off) && off <= DONE_OFF_M) done = route_length_m() - left;
+    if (ride_mode() != RIDE_IDLE && route_left(&left, &off) && off <= DONE_OFF_M) done = route_length_m() - left;
     return done;
 }
 

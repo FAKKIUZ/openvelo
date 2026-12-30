@@ -23,7 +23,7 @@ void ov_eta_text(bool arrival, char *buf, size_t n)
     float left_m, off_m;
     uint32_t left_s, now;
     snprintf(buf, n, "--");
-    if (ride_mode() == RIDE_IDLE || !route_remaining(&left_m, &off_m) || !route_tracked_within(OV_ETA_LOST_MS) ||
+    if (ride_mode() == RIDE_IDLE || !route_left(&left_m, &off_m) || !route_tracked_within(OV_ETA_LOST_MS) ||
         !ov_eta_left_s(left_m, off_m, trip_distance_m(), stats_session_ms(), &left_s)) return;
     uint32_t min = (left_s + 30) / 60;
     if (!arrival) {
