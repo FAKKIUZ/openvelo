@@ -109,6 +109,13 @@ int main(void)
     assert(step(120 * MIN - 1) == 0);
     assert(step(120 * MIN) == EAT);
 
+    /* what comes first: a turn, the way back; less after a wait */
+    assert(ov_remind_clear(-1, false, false) && ov_remind_clear(201, false, false));
+    assert(!ov_remind_clear(200, false, false) && !ov_remind_clear(0, false, false));
+    assert(!ov_remind_clear(-1, true, false) && !ov_remind_clear(500, true, false));
+    assert(ov_remind_clear(-1, true, true) && ov_remind_clear(51, true, true) && ov_remind_clear(51, false, true));
+    assert(!ov_remind_clear(50, false, true) && !ov_remind_clear(0, true, true));
+
     puts("ov_remind: ok");
     return 0;
 }

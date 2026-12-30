@@ -677,6 +677,14 @@ static void then_show(float gap_m, float angle)
     lv_obj_remove_flag(gap, LV_OBJ_FLAG_HIDDEN);
 }
 
+float ov_nav_turn_m(void)
+{
+    portENTER_CRITICAL(&s_mux);
+    float m = s_nav.state == OV_NAV_TURN ? s_nav.dist_m : -1;
+    portEXIT_CRITICAL(&s_mux);
+    return ov_nav_mode() == OV_NAV_OFF ? -1 : m;
+}
+
 static void ui_cb(lv_timer_t *t)
 {
     static uint32_t brief_until;

@@ -670,3 +670,6 @@ T("In corsa", "During a ride", "В поездке", "En ruta", "En sortie", "Wä
 T("Home", "Home", "Главная", "Inicio", "Accueil", "Startseite", "Úvod")
 T("Altre pagine", "Other pages", "Другие страницы", "Otras páginas", "Autres pages", "Andere Seiten", "Ostatní stránky")
 T("Riavvio in corso", "Restarting", "Перезагрузка", "Reiniciando", "Redémarrage", "Neustart läuft", "Restartování")
+T("\xC3\x88 ora di bere", "Time to drink", "Пора пить", "Hora de beber", "C'est l'heure de boire", "Zeit zu trinken", "Čas se napít")
+T("\xC3\x88 ora di mangiare", "Time to eat", "Пора поесть", "Hora de comer", "C'est l'heure de manger", "Zeit zu essen", "Čas se najíst")
+T("Bevi e mangia", "Drink and eat", "Попейте и поешьте", "Bebe y come", "Buvez et mangez", "Trinken und essen", "Napijte se a najezte")

@@ -16,6 +16,9 @@
 #define GAP_M 10
 #define GAP_L 12
 
+#define REMIND_DRINK 0x2F86EB   /* icons of the reminder window, readable on the day and the night panel */
+#define REMIND_EAT 0xD9822B
+
 /* disc colours of the navigation rows, one name per role; no colour on more than two roles, no two roles nearly alike (test_style_tokens.py) */
 #define DISC_ACTIVITY 0xBF531C
 #define DISC_AUDIO 0x12A5C9

@@ -21,6 +21,7 @@ typedef struct {
     char name[OV_TURN_NAME];   /* street after the turn, as in the map file; "" = none */
 } ov_nav_next_t;
 void ov_nav_next(ov_nav_next_t *out);
+float ov_nav_turn_m(void);                  /* metres to the turn the card is for, -1 = none ahead or directions off */
 
 #define OV_NAV_BLUE 0x1266f1   /* behind the arrow */
 /* Draws the white arrow on a canvas; `pix` holds side * side pixels and stays in use by the canvas. */

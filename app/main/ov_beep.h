@@ -18,6 +18,7 @@ enum {
     OV_TONE_NOTICE = 8,      /* a window or a strip asks for attention; a notification of another app */
     OV_TONE_CALL = 9,
     OV_TONE_OFF_ROUTE = 20,
+    OV_TONE_REMIND = 21,     /* time to drink or to eat (the user's choice: the original never used 21) */
     OV_TONE_GPS_FIX = 23,    /* first fix, or the fix is back after "GPS perso" */
 };
 

@@ -29,3 +29,9 @@ unsigned ov_remind_step(ov_remind_t *r, bool ride, uint32_t moving_ms, const uin
     r->due = 0;
     return now;
 }
+
+bool ov_remind_clear(float turn_m, bool way_back, bool waited)
+{
+    if (way_back && !waited) return false;
+    return turn_m < 0 || turn_m > (waited ? OV_REMIND_NEAR_M : OV_REMIND_TURN_M);
+}

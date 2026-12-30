@@ -66,6 +66,7 @@ delete rides and save Wi-Fi networks, both inside `openvelo/`. Current rules in 
 `ui.c` shows our ride screen first (2026-12-08).
 Mini menu and CC700 Pro key roles (2026-12-08): `main.c`, `ui.c`, `ride.c`, `board_cc700pro.h`. `menu.c`/`menu.h` (c606-oss settings menu) removed 2026-12-11: every screen was redrawn in `ov_pages.c`. `ov_keyflow.c`: `on_key()` of `main.c`, moved to its own file (2026-12-26) and used by the simulator too; the actions are settings (our `ov_keys.c`).
 `ui.c` shows up to ten of our pages, editable box by box (2026-12-08; removed 2026-12-26: they were never shown, the data pages cover them).
+`ui.c`: the drink and eat reminders (our `ov_remind.c`), a small window during a ride (2026-12-30). `stats.c`: `stats_session_ms()` reads under the lock (2026-12-30).
 
 openvelo changes to `usb_msc.c`: USB descriptor strings; `ov_townsign_stop()` before the card is unmounted, so that the
 background read of the town borders has no file open; `agnss_card_close()` for the

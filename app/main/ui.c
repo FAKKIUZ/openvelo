@@ -16,6 +16,7 @@
 #include "ov_notify_wire.h"
 #include "ov_bt.h"
 #include "ov_goal.h"
+#include "ov_remind.h"
 #include "lvgl_compat.h"
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
@@ -1159,6 +1160,86 @@ static void notif_tick(void)
     }
 }
 
+/* ---- drink and eat reminders -------------------------------------------- */
+#define REMIND_MS      8000
+#define REMIND_BEEP_MS 400      /* from the first of the two beeps to the second; one lasts 180 ms */
+static lv_obj_t *s_remind;
+static lv_timer_t *s_remind_timer;
+
+static void remind_hide(void)
+{
+    if (s_remind_timer) { lv_timer_delete(s_remind_timer); s_remind_timer = NULL; }
+    if (s_remind) { lv_obj_delete(s_remind); s_remind = NULL; }
+}
+static void remind_timeout_cb(lv_timer_t *t) { (void)t; s_remind_timer = NULL; remind_hide(); }   /* LVGL deletes it, once only */
+static void remind_beep_cb(lv_timer_t *t) { (void)t; ov_beep_alert(OV_TONE_REMIND); }
+static void remind_tap_cb(lv_event_t *e) { (void)e; remind_hide(); }
+
+/* A small window in the middle, not a dialog: no buttons, the page behind is not dimmed and the keys work as always. */
+static void remind_show(unsigned what)
+{
+    static const struct { const lv_image_dsc_t *img; uint32_t color; } k_icon[OV_REMIND_COUNT] = {
+        [OV_REMIND_DRINK] = { &ov_icon_bottle_48, REMIND_DRINK },
+        [OV_REMIND_EAT] = { &ov_icon_cookie_48, REMIND_EAT },
+    };
+    const theme_colors_t *tc = theme_colors();
+    remind_hide();
+    ov_power_wake();
+    ov_beep_alert(OV_TONE_REMIND);   /* a quiet tone: twice */
+    lv_timer_set_repeat_count(lv_timer_create(remind_beep_cb, REMIND_BEEP_MS, NULL), 1);
+    lv_display_trigger_activity(NULL);
+    s_remind = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_remind);
+    lv_obj_set_size(s_remind, 200, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_color(s_remind, tc->panel, 0);
+    lv_obj_set_style_bg_opa(s_remind, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(s_remind, tc->line, 0);
+    lv_obj_set_style_border_width(s_remind, 1, 0);
+    lv_obj_set_style_radius(s_remind, R_PANEL, 0);
+    lv_obj_set_style_pad_all(s_remind, 14, 0);
+    lv_obj_set_style_pad_row(s_remind, GAP, 0);
+    lv_obj_set_flex_flow(s_remind, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_remind, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t *icons = lv_obj_create(s_remind);
+    lv_obj_remove_style_all(icons);
+    lv_obj_set_size(icons, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(icons, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(icons, GAP_L, 0);
+    lv_obj_set_clickable(icons, false);
+    for (int k = 0; k < OV_REMIND_COUNT; k++) {
+        if (!(what & OV_REMIND_BIT(k))) continue;
+        lv_obj_t *im = lv_image_create(icons);
+        lv_image_set_src(im, k_icon[k].img);
+        lv_obj_set_style_image_recolor(im, lv_color_hex(k_icon[k].color), 0);
+        lv_obj_set_style_image_recolor_opa(im, LV_OPA_COVER, 0);
+    }
+    lv_obj_t *l = label(s_remind, &lv_font_montserrat_18, tc->fg);
+    lv_obj_set_width(l, LV_PCT(100));
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text(l, tr(what == OV_REMIND_BIT(OV_REMIND_DRINK) ? "\xC3\x88 ora di bere" :
+                            what == OV_REMIND_BIT(OV_REMIND_EAT) ? "\xC3\x88 ora di mangiare" : "Bevi e mangia"));
+    lv_obj_center(s_remind);
+    lv_obj_add_flag(s_remind, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_remind, remind_tap_cb, LV_EVENT_CLICKED, NULL);
+    s_remind_timer = lv_timer_create(remind_timeout_cb, REMIND_MS, NULL);
+    lv_timer_set_repeat_count(s_remind_timer, 1);
+}
+
+/* Once a second. What comes first closes an open reminder too. */
+static void remind_tick(void)
+{
+    static ov_remind_t rem;
+    static int wait_s;
+    static bool waited;         /* for the open window, as when it opened */
+    bool ride = s_mode != RIDE_IDLE;
+    if (!s_remind) waited = wait_s >= OV_REMIND_WAIT_S;
+    bool room = ride && !s_popup && !s_summary && !ov_pages_active() && ov_remind_clear(ov_nav_turn_m(), ov_back_active(), waited);
+    if (!room) remind_hide();
+    unsigned what = ov_remind_step(&rem, ride, stats_session_ms(), config_get()->remind_min, room && s_mode == RIDE_RIDING);
+    wait_s = rem.due ? wait_s + 1 : 0;
+    if (what) remind_show(what);
+}
+
 /* one second at a time: which conditions hold, and the arrival dialog */
 static void strips_tick_cb(lv_timer_t *t)
 {
@@ -1231,6 +1312,7 @@ static void strips_tick_cb(lv_timer_t *t)
     goal_line();
     strip_render();
     notif_tick();
+    remind_tick();
 
     /* the end of the route: ask once per lap, only after some riding in this ride (a loop starts where it ends) */
     if (s_mode == RIDE_IDLE) arrived_shown = false;
