@@ -42,6 +42,7 @@
 #include "config.h"
 #include "theme.h"
 #include "ov_store.h"
+#include "ov_routeprobe.h"
 
 #ifdef OV_DEVCON   /* the whole console: a development build only (see the end of the file) */
 
@@ -321,6 +322,8 @@ static void handle(char *cmd)
         char *b = strtok_r(NULL, "", &save);
         if (a && b) cmd_sdbench(b, atoi(a));
         else printf("sdbench failed\n");
+    } else if (!strcmp(w, "route")) {   /* time one search of the router, or the fixed ones: read only */
+        printf(ov_routeprobe_command(strtok_r(NULL, "", &save)) ? "ok\n" : "route failed\n");
     } else if (!strcmp(w, "beep")) {
         const char *a = strtok_r(NULL, " ", &save);
         if (a) { nrf_link_send_ctrl(2, 0x01, (uint8_t)atoi(a), 0); printf("beep %d\n", atoi(a)); }

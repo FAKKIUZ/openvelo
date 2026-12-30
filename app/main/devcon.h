@@ -23,6 +23,8 @@
  *   di2 <front> <rear> [batt%]      feed a synthetic Shimano Di2 page 0
  *   di2 speeds <ftot> <rtot>        feed a synthetic Di2 page 0x11 (the gear counts)
  *   heap              print free heap
+ *   route bench       time the fixed searches of the router (ov_routeprobe.c): "ROUTE_START" .. "ROUTE_END"
+ *   route <lat> <lon> <lat> <lon> [profile 0-3]   time one search
  *   ble on|off|(none) Bluetooth (only with OV_BLE, docs/NOTIFICHE.md): start, stop, state + heap
  * The host script of the original project (tools/devcon.py) is not in this repository: send the lines and read the replies
  * on the serial port yourself. */

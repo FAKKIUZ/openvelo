@@ -46,3 +46,26 @@ cable, which charges the battery, and for 2 h or more: the charge comes in whole
 After an update of the code around them, regenerate with `git add -N app/main/ov_batprobe.c app/main/ov_batprobe.h`, then
 `git diff -- app > tools/perf/battery-probes.patch`, with the probes as the only uncommitted change in `app`.
 Use one patch at a time: the two together are not checked.
+
+# Router probe
+
+Not a patch: `app/main/ov_routeprobe.c`, compiled only with `DEV=1`. It times the router of the firmware (`ov_router.c`,
+compiled a second time with counted reads) on the `.ovroads` files of the device. It reads only. Build with
+`DEV=1 tools/app_build/run.sh`, then send one line on the serial console, with no ride running:
+
+```
+route bench                                  # 6 fixed searches in the province of Bergamo, road and mtb profile
+route <lat> <lon> <lat> <lon> [profile 0-3]  # one search
+```
+
+Each search prints one `ROUTE` line: `result` (points; -1 no road within 100 m, -2 not reached, -3 error), metres,
+`nodes` seen, tile `reads` and `kb`, `total_ms`, `io_ms` (the part spent reading), `open_ms` (open the file and find the
+destination, not in the total) and `psram_low` (lowest free PSRAM seen while reading). The tile cache starts empty every
+time. `ROUTE_END` gives the stack left. A search of more than 5 s may also log a task watchdog warning: it does not restart.
+
+The same searches on a PC, to compare nodes and results (times say nothing about the device):
+
+```sh
+make router-test
+build/test_ov_routeprobe FILE.ovroads bench
+```

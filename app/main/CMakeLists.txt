@@ -25,6 +25,7 @@ target_link_libraries(${lvgl_lib} PRIVATE ${COMPONENT_LIB})
 # Development build (tools/app_build/run.sh, DEV=1): the developer console and the screen copy for `shot`. Never in a release.
 if(OV_DEV)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE OV_DEVCON=1 OV_SCREEN_MIRROR=1)
+    target_sources(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/ov_routeprobe.c")   # `route`: router measurements
 endif()
 if(OV_BLE)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE OV_BLE=1)
