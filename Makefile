@@ -32,7 +32,7 @@ up_srcs_test_map_header := firmware/components/geo/src/map_header.c
 
 # make route-test  .ovroute generator, C reader and GPX fallback against each other, live climb replays (part of `make test`)
 .PHONY: models-fit-test cell-test theme-zone-test nav-test datapage-test climbprof-test routeprof-test zonebar-test graph-test turncell-test turn-page-test graph-page-test laps-page-test keys-page-test backwards-page-test elev-page-test climbauto-page-test phone-page-test editor-page-test newver-page-test first-run-page-test download-key-test receive-page-test phone-script-test mapdraw-test roads-test android-test elev-test fit-test fitread-test route-test size-test scan-test track-test perf-patch-check test sim check san policy gen gen-check tsan fw-build budget clean
-test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test townsign-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test keys-test season-test logfiles-test climbauto-test eta-test hist-test ride-time-test health-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test track-test elev-test fit-test fitread-test
+test: $(addprefix $(BUILD)/,$(TESTS) $(UP_TESTS)) route-test slot-test store-test climb-c-test climb-app-test towns-test townsign-test upload-test turns-test back-test router-test recover-test bikes-test autobl-test actpages-test config-test first-store-test climbpage-test grid-test fieldfmt-test beep-test boot-test keys-test season-test logfiles-test climbauto-test eta-test remind-test hist-test ride-time-test health-test tracklog-test clock-test totcache-test notify-test notify-wire-test blebond-test ancs-test ble-test conn-test net-test netkeep-test autosync-test newver-test agnss-test autosync-esp-test gps-aid-test utc-test radio-test size-test scan-test track-test elev-test fit-test fitread-test
 	@set -e; for t in $(TESTS) $(UP_TESTS); do $(BUILD)/$$t; done
 
 $(BUILD)/ovdump: test/nav/ovdump.c $(LIB_SRCS) $(HDRS) | $(BUILD)
@@ -222,6 +222,12 @@ $(BUILD)/test_ov_eta: test/app/test_ov_eta.c app/main/ov_eta.c app/main/ov_eta.h
 
 eta-test: $(BUILD)/test_ov_eta
 	$(BUILD)/test_ov_eta
+
+$(BUILD)/test_ov_remind: test/app/test_ov_remind.c app/main/ov_remind.c app/main/ov_remind.h | $(BUILD)
+	$(CC) $(CFLAGS) -Iapp/main -o $@ test/app/test_ov_remind.c app/main/ov_remind.c
+
+remind-test: $(BUILD)/test_ov_remind
+	$(BUILD)/test_ov_remind
 
 $(BUILD)/test_ov_hist: test/app/test_ov_hist.c app/main/ov_hist.c app/main/ov_hist.h app/main/stats.c app/main/stats.h | $(BUILD)
 	$(CC) -Iapp/main -Isim/app/shim $(CFLAGS) -D_GNU_SOURCE -o $@ test/app/test_ov_hist.c app/main/ov_hist.c app/main/stats.c -lm

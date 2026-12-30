@@ -105,7 +105,10 @@ uint32_t stats_elapsed_ms(void)
 uint32_t stats_session_ms(void)
 {
     uint32_t now = now_ms();
-    return now - s_reset_ms - s_paused_total - (s_paused ? now - s_paused_since : 0);
+    portENTER_CRITICAL(&s_mux);   /* a pause that ends in between would count twice or not at all */
+    uint32_t ms = now - s_reset_ms - s_paused_total - (s_paused ? now - s_paused_since : 0);
+    portEXIT_CRITICAL(&s_mux);
+    return ms;
 }
 
 const stat_info_t *stats_info(stat_id_t id)
