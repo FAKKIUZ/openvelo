@@ -356,7 +356,7 @@ T("Registro tecnico", "Debug log", "Журнал отладки", "Registro téc
 T("Ripristina impostazioni", "Restore settings", "Сброс настроек", "Restaurar ajustes", "Restaurer réglages", "Werkseinstellung", "Obnovit nastavení")
 T("Salite", "Climbs", "Подъёмы", "Subidas", "Montées", "Anstiege", "Stoupání")
 T("ClimbPro in corsa", "ClimbPro while riding", "ClimbPro в поездке", "ClimbPro en salida", "ClimbPro en sortie", "ClimbPro aktiv", "ClimbPro v jízdě")
-T("% batteria", "Battery %", "% батареи", "% batería", "% batterie", "Akku %", "Baterie %")
+T("Numero batteria", "Battery percentage", "Процент заряда", "Porcentaje batería", "Batterie en %", "Akku in %", "Baterie v %")
 T("Barra di stato", "Status bar", "Строка состояния", "Barra de estado", "Barre d'état", "Statusleiste", "Stavový řádek")
 T("Ora, registrazione e blocco restano sempre.", "Time, recording and lock always stay.", "Время, запись и замок видны всегда.", "Hora, grabación y bloqueo siempre se ven.", "Heure, enregistrement et verrou restent affichés.", "Uhrzeit, Aufnahme und Sperre bleiben immer.", "Čas, záznam a zámek zůstávají vždy.")
 T("Schermo", "Display", "Экран", "Pantalla", "Écran", "Bildschirm", "Displej")

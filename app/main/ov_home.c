@@ -26,6 +26,9 @@
 #include "ov_tr.h"
 
 #define BAR_H 28
+#define BAR_FONT (&lv_font_montserrat_14)   /* one size for all; with everything on the bar is about full: 240 px */
+#define BAR_GAP 4                          /* between the items */
+#define BAR_GAP_IN 3                       /* between an icon and its number */
 #define CARD_W 176
 #define CARD_H 88
 #define CARD_GAP 8
@@ -49,7 +52,7 @@ static int s_shown[OV_PROFILES_MAX], s_nshown;   /* card -> activity */
 static lv_obj_t *s_greet, *s_km, *s_km_u, *s_min, *s_min_u;
 static lv_obj_t *s_row_right[ROWS], *s_row_sub[ROWS], *s_row[ROWS];
 static lv_obj_t *s_muted_img[8];
-static int s_muted_n, s_gps_state = 2;
+static int s_muted_n, s_gps_state = 2, s_live;
 static uint8_t s_pct = 100;
 
 /* Card colours: road blue, gravel orange, MTB green, trekking yellow (canvas), then red, purple, teal, grey. */
@@ -163,8 +166,8 @@ static void conn_refresh(bool force)
     }
     if (force || wifi != wifi_seen) {
         shown(s_wifi, wifi != OV_CONN_OFF);
-        lv_image_set_src(s_wifi, wifi == OV_CONN_LOW ? &ov_icon_wifi_low_14 : wifi == OV_CONN_MID ? &ov_icon_wifi_mid_14 :
-                         wifi == OV_CONN_RIDE ? &ov_icon_wifi_off_14 : &ov_icon_wifi_14);
+        lv_image_set_src(s_wifi, wifi == OV_CONN_LOW ? &ov_icon_wifi_low_bar : wifi == OV_CONN_MID ? &ov_icon_wifi_mid_bar :
+                         wifi == OV_CONN_RIDE ? &ov_icon_wifi_off_bar : &ov_icon_wifi_bar);
         lv_obj_set_style_image_recolor(s_wifi, wifi == OV_CONN_IDLE || wifi == OV_CONN_RIDE ? c->muted : c->fg, 0);
     }
     bt_seen = bt;
@@ -175,7 +178,7 @@ static void bar_colors(void)
 {
     const theme_colors_t *c = theme_colors();
     rec_colors();
-    lv_obj_set_style_image_recolor(s_sens, c->fg, 0);
+    lv_obj_set_style_image_recolor(s_sens, s_live ? c->fg : c->muted, 0);
     conn_refresh(true);
     lv_obj_set_style_image_recolor(s_lock, c->fg, 0);
     lv_obj_set_style_image_recolor(s_gps, s_gps_state == 2 ? green() : s_gps_state == 1 ? theme_status(TS_AMBER) : c->muted, 0);
@@ -225,43 +228,45 @@ static void bar_build(lv_obj_t *page)
     lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_hor(bar, 6, 0);
-    lv_obj_set_style_pad_column(bar, 5, 0);
+    lv_obj_set_style_pad_column(bar, BAR_GAP, 0);
 
-    s_time = text(bar, &lv_font_montserrat_14, &theme_st_text);
+    s_time = text(bar, BAR_FONT, &theme_st_text);
     lv_label_set_text(s_time, "--:--");
-    s_temp = text(bar, &lv_font_montserrat_12, &theme_st_muted);
+    s_temp = text(bar, BAR_FONT, &theme_st_text);
     lv_label_set_text(s_temp, "");
+    lv_obj_set_style_margin_left(s_temp, BAR_GAP, 0);   /* same size and colour as the time: a little further away */
     s_rec_dot = plain(bar);   /* recording: red dot, amber when paused (no ride time: it does not fit) */
     lv_obj_set_size(s_rec_dot, 8, 8);
     lv_obj_set_style_radius(s_rec_dot, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(s_rec_dot, theme_status(TS_RED), 0);
     lv_obj_set_style_bg_opa(s_rec_dot, LV_OPA_COVER, 0);
     lv_obj_add_flag(s_rec_dot, LV_OBJ_FLAG_HIDDEN);
-    s_lock = icon(bar, &ov_icon_lock_14, theme_colors()->fg);   /* touch locked */
+    s_lock = icon(bar, &ov_icon_lock_bar, theme_colors()->fg);   /* touch locked */
     lv_obj_add_flag(s_lock, LV_OBJ_FLAG_HIDDEN);
     lv_obj_t *sp = plain(bar);
     lv_obj_set_size(sp, 1, 1);
     lv_obj_set_flex_grow(sp, 1);
 
-    s_gps = icon(bar, &ov_icon_gps_14, theme_colors()->muted);
+    /* the icons that come and go are first, so that the others stay where they are */
+    s_wifi = icon(bar, &ov_icon_wifi_bar, theme_colors()->fg);
+    lv_obj_add_flag(s_wifi, LV_OBJ_FLAG_HIDDEN);    /* shown by conn_refresh() while the Wi-Fi switch is on */
+    s_bt = icon(bar, &ov_icon_bt_bar, theme_colors()->fg);
+    lv_obj_add_flag(s_bt, LV_OBJ_FLAG_HIDDEN);      /* shown by conn_refresh() while Bluetooth is on */
     lv_obj_t *sg = plain(bar);   /* sensor icon + count */
     lv_obj_set_size(sg, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(sg, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(sg, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(sg, 1, 0);
-    s_sens = icon(sg, &ov_icon_sens_14, theme_colors()->fg);
-    s_sens_n = text(sg, &lv_font_montserrat_12, &theme_st_text);
+    lv_obj_set_style_pad_column(sg, BAR_GAP_IN, 0);
+    s_sens = icon(sg, &ov_icon_sens_bar, theme_colors()->fg);
+    s_sens_n = text(sg, BAR_FONT, &theme_st_text);
     lv_label_set_text(s_sens_n, "0");
-    s_bt = icon(bar, &ov_icon_bt_14, theme_colors()->fg);
-    lv_obj_add_flag(s_bt, LV_OBJ_FLAG_HIDDEN);      /* shown by conn_refresh() while Bluetooth is on */
-    s_wifi = icon(bar, &ov_icon_wifi_14, theme_colors()->fg);
-    lv_obj_add_flag(s_wifi, LV_OBJ_FLAG_HIDDEN);    /* shown by conn_refresh() while the Wi-Fi switch is on */
+    s_gps = icon(bar, &ov_icon_gps_bar, theme_colors()->muted);
 
-    lv_obj_t *bt = plain(bar);   /* battery: outline, fill, percentage */
+    lv_obj_t *bt = plain(bar);   /* battery: outline, fill, percentage (no sign: it does not fit) */
     lv_obj_set_size(bt, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(bt, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bt, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(bt, 3, 0);
+    lv_obj_set_style_pad_column(bt, BAR_GAP_IN, 0);
     s_bat_box = plain(bt);
     lv_obj_set_size(s_bat_box, 18, 10);
     lv_obj_set_style_border_width(s_bat_box, 1, 0);
@@ -282,8 +287,8 @@ static void bar_build(lv_obj_t *page)
         lv_obj_add_flag(bolts[i], LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_style_image_recolor_opa(bolts[i], LV_OPA_COVER, 0);
     }
-    s_bat_pct = text(bt, &lv_font_montserrat_12, &theme_st_text);
-    lv_label_set_text(s_bat_pct, "--%");
+    s_bat_pct = text(bt, BAR_FONT, &theme_st_text);
+    lv_label_set_text(s_bat_pct, "--");
     bar_colors();
     ov_bar_apply();
     lv_timer_create(clock_timer_cb, 1000, NULL);
@@ -340,7 +345,7 @@ void ov_bar_set_battery(uint8_t pct)
     if (!s_bat_pct) return;
     if (pct > 100) pct = 100;
     s_pct = pct;
-    lv_label_set_text_fmt(s_bat_pct, "%u%%", pct);
+    lv_label_set_text_fmt(s_bat_pct, "%u", pct);
     lv_obj_set_width(s_bat_fill, pct ? 1 + pct * 13 / 100 : 0);
     bar_colors();
 }
@@ -360,7 +365,11 @@ void ov_bar_set_gps(int state)
 
 void ov_bar_set_sensors(int live)
 {
-    if (s_sens_n) lv_label_set_text_fmt(s_sens_n, "%d", live);
+    if (!s_sens_n) return;
+    lv_label_set_text_fmt(s_sens_n, "%d", live);
+    if (live == s_live) return;
+    s_live = live;
+    lv_obj_set_style_image_recolor(s_sens, live ? theme_colors()->fg : theme_colors()->muted, 0);
 }
 
 /* ---- home ------------------------------------------------------------------ */

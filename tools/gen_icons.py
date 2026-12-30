@@ -29,16 +29,21 @@ UI_FILES = {
 # Bike icons are the owner's own SVGs (assets/bike-icons/, filled shapes in currentColor); name -> file
 BIKE_FILES = {"road": "strada", "gravel": "gravel", "mtb": "mtb", "trek": "cicloturismo"}
 # (name, pixel size): one mask per use
-ICONS = [("usb", 48), ("refresh", 22), ("nav", 14), ("pause", 48), ("gps", 14), ("sens", 14), ("bt", 14), ("wifi", 14), ("wifi_low", 14), ("wifi_mid", 14), ("wifi_off", 14), ("chev", 17), ("back", 22), ("phone", 22), ("play", 22), ("trash", 22), ("stop", 22), ("sens", 17), ("route", 17), ("routeoff", 17), ("keys", 17), ("road", 17), ("mtb", 17), ("trek", 17),
+ICONS = [("usb", 48), ("refresh", 22), ("nav", 14), ("pause", 48), ("gps", 14), ("chev", 17), ("back", 22), ("phone", 22), ("play", 22), ("trash", 22), ("stop", 22), ("sens", 17), ("route", 17), ("routeoff", 17), ("keys", 17), ("road", 17), ("mtb", 17), ("trek", 17),
          ("road", 96), ("gravel", 96), ("mtb", 96), ("trek", 96),
          ("goal", 17), ("clock", 17), ("gear", 17), ("road", 30), ("gravel", 30), ("mtb", 30),
-         ("trek", 30), ("lock", 14), ("lock", 17), ("unlock", 30),
+         ("trek", 30), ("lock", 17), ("unlock", 30),
          ("pause", 17), ("map", 17), ("map", 30), ("gps", 22), ("bike", 17), ("gravel", 17), ("flag", 17), ("bt", 17), ("wifi", 17), ("phone_wifi", 17), ("heart", 17), ("speaker", 17), ("speaker", 22), ("mute", 22), ("mount", 17), ("globe", 17), ("brightness", 17), ("brightness", 22), ("sun", 22), ("moon", 22), ("themeauto", 22), ("lock", 22), ("wifi", 22), ("power", 22), ("power", 17), ("user", 17), ("batt", 17), ("bell", 17),
          ("trash", 32), ("undo", 32), ("check", 32), ("warn", 32), ("info", 32), ("sdcard", 32), ("flag", 32), ("warn", 22),
          ("plus", 22), ("minus", 22), ("bolt", 14), ("bolt_halo", 14), ("backspace", 22), ("check", 17), ("pin", 22), ("pinoff", 22), ("route", 22), ("sens", 22), ("edit", 22), ("resize", 22), ("move", 22),
          ("bottle", 48), ("cookie", 48), ("note", 17),
          ("arrow_fill", 30), ("arrow_stroke", 30), ("arrow_halo", 30),
          ("poi_water", 18), ("poi_bar", 18), ("poi_bike", 18), ("poi_wc", 18), ("poi_shop", 18), ("poi_bed", 18), ("poi_pharm", 18), ("poi_restaurant", 18), ("poi_train", 18)]
+
+# Status bar: groups of icons that share one crop (the Wi-Fi states must not move the icons next to them) and the height
+# in pixels. Cut to the drawing, so that the gaps of the bar are the real ones; thicker lines than at the larger sizes.
+BAR = [(("gps",), 12), (("sens",), 10), (("bt",), 12), (("lock",), 12), (("wifi", "wifi_low", "wifi_mid", "wifi_off"), 12)]
+BAR_STROKE = 'stroke-width="2"'
 
 
 def svg_source(name, size):
@@ -70,6 +75,24 @@ def render(name, size):
     return big.resize((size, size), Image.LANCZOS).tobytes()
 
 
+def render_bar(names, height):
+    big = []
+    for name in names:
+        svg = svg_source(name, 24).replace('stroke-width="1.5"', BAR_STROKE)
+        with tempfile.TemporaryDirectory() as d:
+            src, dst = os.path.join(d, "i.svg"), os.path.join(d, "i.png")
+            with open(src, "w") as f:
+                f.write(svg)
+            subprocess.run(["inkscape", src, "-o", dst, "-w", "384", "-h", "384"], check=True,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            big.append(Image.open(dst).convert("RGBA").split()[3])
+    boxes = [b.getbbox() for b in big]
+    box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    width = round((box[2] - box[0]) * height / (box[3] - box[1]))
+    return [("ov_icon_%s_bar" % n, width, height, b.crop(box).resize((width, height), Image.LANCZOS).tobytes())
+            for n, b in zip(names, big)]
+
+
 # Boot logo; (width, height) of tools/logo.svg (tracked) on screen
 LOGO = (170, 66)
 # Christmas boot screen: (mask, tracked file in tools/, width, height); the three hat masks lie on each other
@@ -95,6 +118,8 @@ def main():
          ' * Own icons as 8-bit alpha masks in flash. Tint with lv_obj_set_style_image_recolor(). */',
          "#pragma once", '#include "lvgl.h"', ""]
     masks = [("ov_icon_%s_%d" % (n, s), s, s, render(n, s)) for n, s in ICONS]
+    for names, height in BAR:
+        masks += render_bar(names, height)
     masks.append(("ov_icon_logo",) + LOGO + (render_tracked("logo", *LOGO),))
     masks += [("ov_icon_" + n, w, ht, render_tracked(f, w, ht)) for n, f, w, ht in XMAS]
     for sym, w, ht, data in masks:

@@ -5554,7 +5554,7 @@ static void bar_set_build(lv_obj_t *root, int arg)
     (void)arg;
     static const struct { const char *name; uint8_t bit; } k[] = {
         { "Temperatura", BAR_HIDE_TEMP }, { "GPS", BAR_HIDE_GPS }, { "Sensori", BAR_HIDE_SENSORS },
-        { "% batteria", BAR_HIDE_BATPCT },
+        { "Numero batteria", BAR_HIDE_BATPCT },
     };
     title_bar(root, "Barra di stato");
     lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);

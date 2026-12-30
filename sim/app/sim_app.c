@@ -6,6 +6,7 @@
  * Commands on stdin:  p X Y DOWN (pointer) | k KEY HOW (key_cmd) | v KMH (0 = stand still) | t 0|1 (night / day)
  *                     m DRINK EAT MIN (reminders every so many minutes, 0 = off; the clock of the ride goes MIN minutes on)
  *                     h BPM W FTP (heart rate, power, 0 = no sensor; FTP of the profile)
+ *                     x 0|1 (the status bar with everything on, as wide as it gets; 0 = the same without Bluetooth)
  *                     s 0|1 (fake heart rate sensor off / on) | r (restart the track) | f (reply: 240*320*2 bytes of RGB565) */
 #include <dirent.h>
 #include <math.h>
@@ -36,6 +37,7 @@
 #include "gps.h"
 #include "health.h"
 #include "ov_hist.h"
+#include "ov_home.h"
 #include "l10n.h"
 #include "mapview.h"
 #include "ov_keyflow.h"
@@ -394,6 +396,20 @@ static void command(char *line, lv_display_t *d)
     else if (line[0] == 'h' && n == 3) { s_bpm = a; s_watts = b; config_get()->ftp_w = c; }   /* h 150 220 250: heart rate, power (0 = no sensor), FTP */
     else if (line[0] == 'm' && n == 3 && c >= 0) { if (a >= 0) config_get()->remind_min[0] = (uint8_t)a; if (b >= 0) config_get()->remind_min[1] = (uint8_t)b; s_skip_us += c * 60000000LL; ride_step(0); }   /* a new position at once: the last one is minutes old now */
     else if (line[0] == 'g' && n == 1) s_gps_off = a;
+    else if (line[0] == 'x' && n == 1) {
+        app_cfg_t *cfg = config_get();
+        uint32_t now = (uint32_t)time(NULL);
+        cfg->tz_min = 0;
+        int tz = 20 * 60 - (int)((now + config_tz_s(now)) / 60 % 1440);   /* 20:00: wide digits */
+        cfg->tz_min = (int16_t)(tz > 720 ? tz - 1440 : tz);
+        cfg->bt_on = a != 0;
+        ov_conn_wifi_up(-50);
+        ov_bar_apply();
+        ov_bar_set_lock(true);
+        ov_bar_set_rec(2);
+        ov_bar_set_temp(-1000);
+        ov_bar_set_battery(100);
+    }
     else if (line[0] == 'w' && n == 1) s_wifi_from_phone = a;
     else if (line[0] == 'l' && n >= 2) {   /* links: phone 0/1 (1 also pairs it), signal of the network in dBm (1 = no network), 1 = forgetting the phone fails, 2 = stored phone not readable */
         ov_conn_bt_link(a != 0);
