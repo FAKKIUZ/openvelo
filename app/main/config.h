@@ -112,6 +112,7 @@ typedef struct {
     uint8_t auto_update;                /* 1 = time and GPS help are updated by themselves over Wi-Fi (default), see ov_autosync.h (version 44, tail padding) */
     uint8_t key_home[3];                /* the same three keys on Home: ov_key_home_t (version 45) */
     uint8_t key_menu[3];                /* ... and on the other pages: ov_key_menu_t (version 45) */
+    uint8_t remind_min[2];              /* reminders to drink and to eat, minutes of riding between two of them, 0 = off; order of ov_remind_kind_t (version 46) */
 } app_cfg_t;
 
 #define CFG_BL_BIAS_MAX 90   /* limit of backlight_bias */
@@ -133,6 +134,9 @@ typedef struct {
 #define CFG_CLIMB_WARN_MIN 0   /* 0 = the page opens when the climb starts */
 #define CFG_CLIMB_WARN_MAX 5
 #define CFG_CLIMB_WARN_DEF 2
+
+#define CFG_REMIND_MAX_MIN 120
+#define CFG_REMIND_STEP_MIN 5
 
 #define CFG_AUTO_PAUSE_MIN 5      /* 0.5 km/h */
 #define CFG_AUTO_PAUSE_MAX 80     /* 8.0 km/h */

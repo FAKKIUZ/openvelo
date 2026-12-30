@@ -11,6 +11,7 @@
 #include "l10n.h"
 #include "ov_bikes.h"
 #include "ov_profile.h"
+#include "ov_remind.h"
 #include "ov_store.h"
 
 /* the stored settings and the pages of the activity; nothing else is ever found */
@@ -69,6 +70,8 @@ static void stored(unsigned version, size_t len, size_t fields_end)
     c.bt_on = 1;
     c.wifi_on = 0;
     c.auto_update = 0;
+    c.remind_min[OV_REMIND_DRINK] = 15;
+    c.remind_min[OV_REMIND_EAT] = 45;
     c.version = version;
     memset(s_blob, 0, sizeof s_blob);
     memcpy(s_blob, &c, fields_end);
@@ -89,6 +92,7 @@ int main(void)
 
     config_load();   /* nothing stored */
     assert(c->wifi_on == 1 && c->auto_update == 1 && c->name[0] == 0);
+    assert(!c->remind_min[OV_REMIND_DRINK] && !c->remind_min[OV_REMIND_EAT]);
     unsigned now = c->version;
 
     stored(42, 480, offsetof(app_cfg_t, wifi_on));   /* no Wi-Fi switch yet */
@@ -106,6 +110,17 @@ int main(void)
     kept();
     assert(c->version == now && c->key_home[OV_KEY_RIGHT] == KEYHOME_START && c->key_home[OV_KEY_POWER] == KEYHOME_SCREEN_OFF);
     assert(c->key_menu[OV_KEY_LEFT] == KEYMENU_BACK && c->key_menu[OV_KEY_RIGHT] == KEYMENU_START && c->key_menu[OV_KEY_POWER] == KEYMENU_SCREEN_OFF);
+
+    stored(45, 488, offsetof(app_cfg_t, remind_min));   /* no reminders yet: off, also with rubbish after the last field */
+    s_blob[offsetof(app_cfg_t, remind_min)] = 200;
+    config_load();
+    kept();
+    assert(c->version == now && c->wifi_on == 0 && !c->remind_min[OV_REMIND_DRINK] && !c->remind_min[OV_REMIND_EAT]);
+
+    stored(now, sizeof(app_cfg_t), sizeof(app_cfg_t));   /* the two reminders as they were set */
+    config_load();
+    kept();
+    assert(c->remind_min[OV_REMIND_DRINK] == 15 && c->remind_min[OV_REMIND_EAT] == 45);
 
     c->auto_update = 0;   /* switched off: still off at the next start */
     assert(config_save() == ESP_OK);

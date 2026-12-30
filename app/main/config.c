@@ -21,12 +21,14 @@
 #include "fields.h"
 #include "l10n.h"
 #include "ov_keys.h"
+#include "ov_remind.h"
 
 static const char *TAG = "config";
 #define CFG_MAGIC   0xC606
-#define CFG_VERSION 45
+#define CFG_VERSION 46
 /* keep k_len_by_version in config_load() in sync when appending fields */
-_Static_assert(sizeof(app_cfg_t) == 488, "app_cfg_t layout changed: add its size to k_len_by_version");
+_Static_assert(sizeof(app_cfg_t) == 492, "app_cfg_t layout changed: add its size to k_len_by_version");
+_Static_assert(sizeof(((app_cfg_t *)0)->remind_min) == OV_REMIND_COUNT, "a setting for every reminder");
 #define STORE_NAME  "settings"
 
 static app_cfg_t s_cfg;
@@ -109,6 +111,7 @@ static bool valid(const app_cfg_t *c)
     if (c->climb_len_100m < CFG_CLIMB_LEN_MIN || c->climb_len_100m > CFG_CLIMB_LEN_MAX) return false;
     if (c->climb_grad10 < CFG_CLIMB_GRAD_MIN || c->climb_grad10 > CFG_CLIMB_GRAD_MAX) return false;
     if (c->climb_gain_10m > CFG_CLIMB_GAIN_MAX) return false;
+    for (int i = 0; i < OV_REMIND_COUNT; i++) if (c->remind_min[i] > CFG_REMIND_MAX_MIN) return false;
     for (int i = 0; i < CFG_ACTIVITIES; i++) {
         if (c->act_lap_m[i] > CFG_LAP_MAX_M) return false;
         if (c->act_pause10[i] < CFG_AUTO_PAUSE_MIN || c->act_pause10[i] > CFG_AUTO_PAUSE_MAX) return false;
@@ -202,7 +205,7 @@ void config_load(void)
      * appended) but their length includes the tail padding of that version,
      * so the sizes are listed explicitly. The struct was zeroed before the
      * read; fill in the defaults of the fields the blob does not have. */
-    static const size_t k_len_by_version[] = { 0, 76, 78, 80, 82, 82, 118, 132, 136, 176, 180, 180, 188, 192, 192, 192, 196, 196, 196, 212, 212, 216, 220, 244, 244, 244, 244, 248, 248, 248, 256, 256, 256, 260, 260, 264, 472, 472, 476, 476, 476, 476, 480, 484, 484 };
+    static const size_t k_len_by_version[] = { 0, 76, 78, 80, 82, 82, 118, 132, 136, 176, 180, 180, 188, 192, 192, 192, 196, 196, 196, 212, 212, 216, 220, 244, 244, 244, 244, 248, 248, 248, 256, 256, 256, 260, 260, 264, 472, 472, 476, 476, 476, 476, 480, 484, 484, 488 };
     if (tmp.magic == CFG_MAGIC && tmp.version >= 1 && tmp.version < CFG_VERSION
         && len == k_len_by_version[tmp.version]) {
         if (tmp.version < 2) tmp.theme = 0;
@@ -255,6 +258,7 @@ void config_load(void)
         if (tmp.version < 43) tmp.wifi_on = 1;   /* Wi-Fi as it always was: allowed */
         if (tmp.version < 44) tmp.auto_update = 1;   /* on unless switched off */
         if (tmp.version < 45) ov_keys_from_ride(tmp.key_act, tmp.key_home, tmp.key_menu);   /* after the line of version 25 */
+        if (tmp.version < 46) memset(tmp.remind_min, 0, sizeof tmp.remind_min);   /* no reminders unless asked for */
         ESP_LOGI(TAG, "config upgraded from version %u", tmp.version);
         tmp.version = CFG_VERSION;
         len = sizeof tmp;
