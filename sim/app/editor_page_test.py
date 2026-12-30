@@ -502,6 +502,111 @@ def climb_unique(s):                                   # climb page: the profile
     s.until("the profile, still chosen", lambda r: widget(r) and frame(r, 122, 240, 77, 180) > 200 and frame(r, 0, 240, 180, 276) == 0)
 
 
+def newest(s, act):                                    # the newest of the two saved copies of the pages of an activity
+    d = os.path.join(s.tmp.name, "openvelo/config")
+    files = [open(os.path.join(d, f), "rb").read() for f in os.listdir(d) if f.startswith("pages-%s-" % act)]
+    return max(files, key=lambda b: struct.unpack_from("<I", b, 4)[0])
+
+
+def writes(s, act): return struct.unpack_from("<I", newest(s, act), 4)[0]   # goes up by one at every write
+
+
+def pages_file(s, act):                                # the five saved pages, as bytes
+    b = newest(s, act)[17:]                            # after the header and the version
+    n = len(b) // 5
+    return [b[i * n:(i + 1) * n] for i in range(5)]
+
+
+UP, DOWN = 167, 209                                    # the arrows of a row of Reorder
+
+
+def order_y(i): return 95 + 50 * i                     # the row of page i
+
+
+def open_order(s):                                     # Data pages of the activity in use > Reorder
+    open_activity(s)
+    s.tap(120, 215)
+    s.drag(120, 280, 120, 60)
+    p.at_rest(s)
+    s.tap(120, 215)
+    s.until("the first page cannot go up, the last not down", lambda r: dark(r, 200, 218, 85, 105) > 5 and dark(r, 158, 176, 85, 105) == 0
+            and dark(r, 158, 176, 285, 305) > 5 and dark(r, 200, 218, 285, 305) == 0)
+
+
+def moved(s, x, i, to):                                # one arrow: the page moves by one and gets the yellow frame
+    s.press(x, order_y(i))
+    s.until("page %d framed" % (to + 1), lambda r: frame(r, 20, 220, order_y(to) - 26, order_y(to) - 21) > 200)
+
+
+def check_order(s, act, was, order):
+    now = pages_file(s, act)
+    if len(set(was)) != 5 or now != [was[i] for i in order]:
+        raise AssertionError("order %s, not %s" % ([was.index(b) if b in was else "?" for b in now], order))
+
+
+def two_columns(raw, y0=56):                           # the line between two cells side by side, at this height
+    return all(g.px(raw, 119, y) != g.px(raw, 112, y) or g.px(raw, 120, y) != g.px(raw, 112, y) for y in range(y0, y0 + 10))
+
+
+def big_figure(raw): return not two_columns(raw) and two_columns(raw, 224) and two_columns(raw, 276)   # wide at the top, pairs at the bottom
+
+
+def order(s):                                          # Reorder: whole pages move, one write, kept after a restart and in the ride
+    open_order(s)
+    was = pages_file(s, "road")
+    s.tap(UP, order_y(0))                              # dimmed: nothing happens
+    s.tap(DOWN, order_y(4))
+    s.wait(25)
+    check_order(s, "road", was, [0, 1, 2, 3, 4])
+    before = writes(s, "road")
+    moved(s, UP, 2, 1)
+    moved(s, UP, 1, 0)
+    moved(s, DOWN, 3, 4)                               # the page that is off moves too
+    s.cmd("k 1 0")                                     # left key: out, saved at once
+    s.wait(2)
+    check_order(s, "road", was, [2, 0, 1, 4, 3])
+    if writes(s, "road") != before + 1:
+        raise AssertionError("%d writes, not one" % (writes(s, "road") - before))
+    s.p.kill()
+    s.p.wait()
+    s.p = g.subprocess.Popen(s.p.args, stdin=g.subprocess.PIPE, stdout=g.subprocess.PIPE, stderr=g.subprocess.DEVNULL, cwd=g.ROOT)
+    s.cmd("t 1")
+    s.wait(50)
+    check_order(s, "road", was, [2, 0, 1, 4, 3])
+    s.cmd("k 2 0")                                     # right key: the ride starts
+    s.until("the page of small cells first in the ride", two_columns)
+    s.cmd("k 1 0")                                     # left key: the next page
+    s.until("then the big figure", big_figure)
+
+
+def order_off(s):                                      # an order not written yet is written before the power goes
+    open_order(s)
+    was = pages_file(s, "road")
+    moved(s, DOWN, 0, 1)
+    check_order(s, "road", was, [0, 1, 2, 3, 4])       # still the old one, or the test proves nothing
+    s.cmd("k 0 1")                                     # power key held, then pressed: off
+    s.cmd("k 0 0")
+    s.step()
+    check_order(s, "road", was, [1, 0, 2, 3, 4])
+
+
+def order_other(s):                                    # an activity not in use: only its pages move
+    open_gravel(s)                                     # a change and its undo write the file
+    s.tap(210, 298)
+    s.tap(210, 298)
+    s.wait(5)
+    s.tap(30, 298)
+    s.wait(5)
+    was, road = pages_file(s, "gravel"), pages_file(s, "road")
+    s.drag(120, 280, 120, 60)
+    p.at_rest(s)
+    s.tap(120, 215)
+    moved(s, DOWN, 0, 1)
+    s.until("saved without leaving", lambda r: pages_file(s, "gravel") != was)
+    check_order(s, "gravel", was, [1, 0, 2, 3, 4])
+    check_order(s, "road", road, [0, 1, 2, 3, 4])
+
+
 def run(case, bad):
     s = p.Sim()
     try:
@@ -516,5 +621,5 @@ def run(case, bad):
 
 if __name__ == "__main__":
     bad = []
-    g.together(run, [(c,) for c in (free_cell, model_place, empty_place, climb_page, groups, strip, in_ride, move, swap, swap_drawn, stay, nowhere, wide, choose, formats, saves, climb_unique, power_off, old_format, undo_steps, undo_format, undo_limit)], bad)
+    g.together(run, [(c,) for c in (free_cell, model_place, empty_place, climb_page, groups, strip, in_ride, move, swap, swap_drawn, stay, nowhere, wide, choose, formats, saves, climb_unique, power_off, old_format, undo_steps, undo_format, undo_limit, order, order_off, order_other)], bad)
     sys.exit("\n".join(bad) if bad else 0)
