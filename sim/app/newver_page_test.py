@@ -14,7 +14,7 @@ import guide_shots as g
 import phone_page_test as p
 
 RIDE, LEFT, HOLD = "k 2 0", "k 1 0", "k 0 1"      # board_cc700pro.h; HOLD: the power key held
-NEW = "a 0 6 0"                    # the simulator is 0.5.0
+NEW = "a 0 6 0"                    # the simulator is 0.5.1
 
 
 class Sim(p.Sim):
