@@ -233,6 +233,8 @@ T("Con nomi delle strade", "With street names", "С названием улиц�
 T("Pagina %d", "Page %d", "Страница %d", "Página %d", "Page %d", "Seite %d", "Stránka %d")
 T("Pagine dati", "Data pages", "Страницы", "Páginas de datos", "Pages données", "Datenseiten", "Datové stránky")
 T("Spenta", "Off", "Выкл", "Apagada", "Désactivée", "Aus", "Vypnuto")
+T("Riordina", "Reorder", "Порядок", "Reordenar", "Réordonner", "Neu anordnen", "Přeuspořádat")
+T("Cambia l'ordine", "Change the page order", "Порядок страниц", "Cambia el orden", "Changer l'ordre", "Reihenfolge ändern", "Změnit pořadí stránek")
 T("Libera spazio accanto", "Free the space beside it", "Освободите место рядом", "Libera espacio al lado", "Libérez la place à côté", "Platz daneben freimachen", "Uvolněte místo vedle")
 T("Dato", "Data", "Поле", "Dato", "Donnée", "Wert", "Údaj")
 T("Formato", "Format", "Формат", "Formato", "Format", "Format", "Formát")

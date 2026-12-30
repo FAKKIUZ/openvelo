@@ -4175,6 +4175,81 @@ static void page_open_cb(lv_event_t *e) { lv_async_call(pages_set_async_page, lv
 
 static void pages_copy_open_cb(lv_event_t *e);
 
+/* ---- order: every page with an arrow up and one down, a tap swaps it with its neighbour ---- */
+static int s_moved = -1;    /* the page moved last: yellow frame, so that the eye follows it */
+
+static void order_cb(lv_event_t *e)
+{
+    int ud = (int)(intptr_t)lv_event_get_user_data(e), from = ud >> 1, to = from + (ud & 1 ? 1 : -1);
+    if (to < 0 || to >= CFG_PAGES) return;
+    page_cfg_t t = *edit_page(from);
+    *edit_page(from) = *edit_page(to);
+    *edit_page(to) = t;
+    s_moved = to;
+    pages_changed_soon(0);
+    lv_async_call(async_rebuild, NULL);
+}
+
+static void order_key(lv_obj_t *row, int page, bool down)
+{
+    lv_obj_t *b = plain(row);
+    lv_obj_set_size(b, 42, LV_PCT(100));
+    lv_obj_t *i = img(b, &ov_icon_chev_17, theme_colors()->fg);
+    lv_image_set_rotation(i, down ? 900 : 2700);
+    lv_obj_center(i);
+    if (page == (down ? CFG_PAGES - 1 : 0)) {
+        lv_obj_set_style_opa(b, LV_OPA_40, 0);
+        return;
+    }
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(b, order_cb, LV_EVENT_CLICKED, (void *)(intptr_t)(page << 1 | down));
+    lv_obj_set_style_radius(b, R_ROW, 0);
+    lv_obj_set_style_bg_color(b, theme_colors()->line, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_STATE_PRESSED);
+}
+
+static void order_build(lv_obj_t *root, int arg)
+{
+    (void)arg;
+    title_bar(root, "Riordina");
+    lv_obj_t *list = list_area(root, TITLE_H, PAGE_H - TITLE_H);
+    lv_obj_set_style_pad_row(list, GAP_XS, 0);   /* all the pages in sight */
+    lv_obj_set_style_pad_top(list, GAP_XS, 0);
+    lv_obj_set_style_pad_bottom(list, 0, 0);
+    for (int i = 0; i < CFG_PAGES; i++) {
+        const page_cfg_t *p = edit_page(i);
+        char nb[24], fb[96], sub[128];
+        page_fields_text(p, fb, sizeof fb);
+        if (p->enabled) snprintf(sub, sizeof sub, "%s", fb);
+        else snprintf(sub, sizeof sub, "%s%s%s", ov_tr("Spenta"), fb[0] ? " \xC2\xB7 " : "", fb);
+        lv_obj_t *r = plain(list);
+        lv_obj_set_size(r, LV_PCT(100), ROW_H);
+        lv_obj_add_style(r, &theme_st_panel, 0);
+        lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(r, R_ROW, 0);
+        lv_obj_set_style_pad_left(r, PAD_H, 0);
+        if (i == s_moved) {   /* an outline takes no room: the texts do not shift */
+            lv_obj_set_style_outline_width(r, 2, 0);
+            lv_obj_set_style_outline_color(r, theme_colors()->sel, 0);
+        }
+        flex_row(r, 0);
+        card_text(r, page_name(i, nb, sizeof nb), "", NULL);
+        row_as_is(r, 1, sub);
+        order_key(r, i, false);
+        order_key(r, i, true);
+    }
+}
+
+static void order_close(void)
+{
+    if (s_in_rebuild) return;
+    ov_pages_save_now();
+    page_closed();   /* the list below shows the new order */
+}
+
+static void order_open_async(void *u) { (void)u; s_moved = -1; push(order_build, 0, NULL, order_close); }
+static void order_open_cb(lv_event_t *e) { (void)e; lv_async_call(order_open_async, NULL); }
+
 static void pages_set_build(lv_obj_t *root, int arg)
 {
     (void)arg;
@@ -4191,6 +4266,7 @@ static void pages_set_build(lv_obj_t *root, int arg)
         lv_obj_t *r = val_row(list, page_name(i, nb, sizeof nb), sub, cells ? cnt : "", page_open_cb, (void *)(intptr_t)i);
         if (p->enabled) row_as_is(r, 1, fb);
     }
+    val_row(list, "Riordina", "Cambia l'ordine", "", order_open_cb, NULL);
     if (ov_profile_count() > 1) val_row(list, "Copia da...", "Da un'altra attivit\xC3\xA0", "", pages_copy_open_cb, NULL);
     info(root, "Le pagine dati valgono solo per questa attivit\xC3\xA0.");
 }
